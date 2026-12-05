@@ -6,8 +6,8 @@ import kotlin.test.assertFailsWith
 
 class RankScaleTest {
 
-    private val wars = RankScale(maxKyu = 30)
-    private val kiou = RankScale(maxKyu = 10)
+    private val wars = RankScale.WARS
+    private val kiou = RankScale.KIOU
 
     @Test
     fun `ウォーズ目盛りは30級から九段まで39段階`() {
@@ -19,11 +19,13 @@ class RankScaleTest {
     }
 
     @Test
-    fun `棋桜目盛りは10級から九段まで19段階`() {
-        assertEquals(19, kiou.labels.size)
-        assertEquals("10級", kiou.labels.first())
-        assertEquals("1級", kiou.labels[9])
-        assertEquals("初段", kiou.labels[10])
+    fun `棋桜目盛りは20級から九段まで29段階`() {
+        assertEquals(29, kiou.labels.size)
+        assertEquals("20級", kiou.labels.first())
+        assertEquals(ShogiRank.Kyu(20), kiou.fromIndex(0))
+        assertEquals(10, kiou.toIndex(ShogiRank.Kyu(10)))
+        assertEquals("1級", kiou.labels[19])
+        assertEquals("初段", kiou.labels[20])
         assertEquals("九段", kiou.labels.last())
     }
 
@@ -39,13 +41,13 @@ class RankScaleTest {
     @Test
     fun `目盛り下限より低い級は最下位へ丸める`() {
         assertEquals(0, kiou.toIndex(ShogiRank.Kyu(30)))
-        assertEquals(0, kiou.toIndex(ShogiRank.Kyu(11)))
-        assertEquals(0, kiou.toIndex(ShogiRank.Kyu(10)))
+        assertEquals(0, kiou.toIndex(ShogiRank.Kyu(21)))
+        assertEquals(0, kiou.toIndex(ShogiRank.Kyu(20)))
     }
 
     @Test
     fun `範囲外インデックスは例外`() {
-        assertFailsWith<IllegalArgumentException> { kiou.fromIndex(19) }
+        assertFailsWith<IllegalArgumentException> { kiou.fromIndex(29) }
         assertFailsWith<IllegalArgumentException> { kiou.fromIndex(-1) }
     }
 }

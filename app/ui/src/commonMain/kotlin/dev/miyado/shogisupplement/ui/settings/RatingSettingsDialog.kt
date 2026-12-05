@@ -46,10 +46,6 @@ private val KIOU_RULES: List<Pair<String, String>> @Composable get() = UiStrings
 
 // ─── 将棋ウォーズ/棋桜 段級位ヘルパー ──────────────────────────────────────
 
-private val WARS_SCALE = RankScale(maxKyu = 30)
-// 棋桜はどのルールも最低10級（サービス仕様）
-private val KIOU_SCALE = RankScale(maxKyu = 10)
-
 /**
  * 段級位ピッカーの初期表示インデックス（どちらも最低級=目盛りの先頭）。
  * 1級寄りだと、未申告のまま誤操作で確定したときに「対局サービスでの最高段級位」
@@ -97,7 +93,7 @@ fun RatingSettingsDialog(
         mutableStateMapOf<String, Int>().also { map ->
             savedServiceRanks["shogi_wars"]?.forEach { (rule, raw) ->
                 val rank = ShogiRank.fromRaw(raw) ?: return@forEach
-                map[rule] = WARS_SCALE.toIndex(rank)
+                map[rule] = RankScale.WARS.toIndex(rank)
             }
         }
     }
@@ -105,7 +101,7 @@ fun RatingSettingsDialog(
         mutableStateMapOf<String, Int>().also { map ->
             savedServiceRanks["kiou"]?.forEach { (rule, raw) ->
                 val rank = ShogiRank.fromRaw(raw) ?: return@forEach
-                map[rule] = KIOU_SCALE.toIndex(rank)
+                map[rule] = RankScale.KIOU.toIndex(rank)
             }
         }
     }
@@ -163,7 +159,7 @@ fun RatingSettingsDialog(
                         WARS_RULES.forEach { (ruleId, ruleLabel) ->
                             ServiceRuleRankRow(
                                 ruleLabel = ruleLabel,
-                                scale = WARS_SCALE,
+                                scale = RankScale.WARS,
                                 currentIdx = warsRankIndices[ruleId] ?: WARS_RANK_DEFAULT_INDEX,
                                 onIdxChange = { warsRankIndices[ruleId] = it },
                             )
@@ -174,7 +170,7 @@ fun RatingSettingsDialog(
                         KIOU_RULES.forEach { (ruleId, ruleLabel) ->
                             ServiceRuleRankRow(
                                 ruleLabel = ruleLabel,
-                                scale = KIOU_SCALE,
+                                scale = RankScale.KIOU,
                                 currentIdx = kiouRankIndices[ruleId] ?: KIOU_RANK_DEFAULT_INDEX,
                                 onIdxChange = { kiouRankIndices[ruleId] = it },
                             )
@@ -187,9 +183,9 @@ fun RatingSettingsDialog(
             TextButton(onClick = {
                 // ルール別 rankRaw を収集して serviceRanks Map を作る
                 val builtServiceRanks = buildMap<String, Map<String, Int>> {
-                    val warsMap = warsRankIndices.mapValues { (_, idx) -> WARS_SCALE.fromIndex(idx).toRaw() }
+                    val warsMap = warsRankIndices.mapValues { (_, idx) -> RankScale.WARS.fromIndex(idx).toRaw() }
                     if (warsMap.isNotEmpty()) put("shogi_wars", warsMap)
-                    val kiouMap = kiouRankIndices.mapValues { (_, idx) -> KIOU_SCALE.fromIndex(idx).toRaw() }
+                    val kiouMap = kiouRankIndices.mapValues { (_, idx) -> RankScale.KIOU.fromIndex(idx).toRaw() }
                     if (kiouMap.isNotEmpty()) put("kiou", kiouMap)
                 }
                 // レーティング制サービスのレートは savedRatingRaw/serviceRatingTexts で扱う
