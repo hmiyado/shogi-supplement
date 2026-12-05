@@ -37,6 +37,15 @@ class UploadOrchestratorTest {
     }
 
     @Test
+    fun independentImportMustNotOverwriteAnotherDevice() = runTest {
+        val (orch, upload, db, _, _) = buildOrchestrator()
+        val id = saveGame(db)
+        upload.remoteState = UploadRepository.AnalysisRemoteState("other-device", false)
+        assertTrue(orch.uploadGame(id) is UploadResult.Failure)
+        assertTrue(upload.analysisTargets.isEmpty())
+    }
+
+    @Test
     fun `復元後の再解析は取得済み世代を比較元にし最新世代を上書きしない`() = runTest {
         val built = buildOrchestrator()
         val original = "1 ７六歩(77)\n2 投了"
@@ -90,7 +99,7 @@ class UploadOrchestratorTest {
     fun `再送は固定した比較世代を使い競合や旧世代を送信済みにしない`() = runTest {
         val (orch, upload, db, _, _) = buildOrchestrator()
         val id = saveGame(db)
-        upload.remoteState = UploadRepository.AnalysisRemoteState("base", false)
+        upload.remoteState = UploadRepository.AnalysisRemoteState(null, false)
         upload.analysisOutcome = UploadRepository.AnalysisUploadOutcome.Failure("network")
         assertTrue(orch.uploadGame(id) is UploadResult.Failure)
         upload.remoteState = UploadRepository.AnalysisRemoteState("deleted-new", true)
@@ -99,7 +108,7 @@ class UploadOrchestratorTest {
         upload.analysisOutcome = UploadRepository.AnalysisUploadOutcome.Superseded("newer")
         assertTrue(orch.uploadGame(id) is UploadResult.Failure)
         assertEquals(1, upload.remoteStateCalls)
-        assertTrue(upload.analysisTargets.all { it.expectedGeneration == "base" })
+        assertTrue(upload.analysisTargets.all { it.expectedGeneration == null })
         assertNull(db.getGameById(id)?.uploadedAt)
         assertTrue(upload.drillProblemCalls.isEmpty())
     }

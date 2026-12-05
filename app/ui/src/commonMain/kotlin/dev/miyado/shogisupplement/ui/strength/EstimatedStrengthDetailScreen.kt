@@ -1,5 +1,16 @@
 package dev.miyado.shogisupplement.ui.strength
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import org.jetbrains.compose.resources.vectorResource
 
 import dev.miyado.shogisupplement.ui.text.UiStrings
@@ -56,7 +67,7 @@ import dev.miyado.shogisupplement.strength.formatStrengthDecimal
 import kotlin.math.roundToInt
 
 /**
- * 推定棋力詳細画面。現在の推定棋力（対局サービスでの最高段級位を併記）／対局ごとの推移／対局サービスの3カード構成。
+ * 推定棋力詳細画面。現在の推定棋力（対局サービスでの最高段級位を併記）／推定棋力の推移／対局サービスの3カード構成。
  * 対局サービスの編集ダイアログ自体は持たず、[onEditAccounts] で呼び出し元にホイストする。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,7 +106,7 @@ fun EstimatedStrengthDetailScreen(
         ) {
             item { OverviewCard(data) }
             if (data.trend.isNotEmpty()) {
-                item { TrendCard(data.trend) }
+                item { TrendCard(data) }
             }
             item { MateStatisticsCard(data.mateStatistics) }
             item { AccountsCard(data.services, onEditAccounts) }
@@ -159,12 +170,20 @@ private fun OverviewCard(data: StrengthDetailData) {
     }
 }
 
-// ─── 対局ごとの推移 ─────────────────────────────────────────────────────────────
+// ─── 推定棋力の推移 ─────────────────────────────────────────────────────────────
 
 private const val TREND_CHART_HEIGHT_DP = 160
 
 @Composable
-private fun TrendCard(trend: List<StrengthTrendPoint>) {
+private fun TrendCard(data: StrengthDetailData) {
+    var average by rememberSaveable { mutableStateOf(true) }
+    var periodName by rememberSaveable { mutableStateOf(TrendPeriod.MONTH.name) }
+    val period = TrendPeriod.valueOf(periodName)
+    val games = remember(data, period) { data.trend.inPeriod(period) }
+    val averages = remember(data, period) { data.movingAverage.inPeriod(period) }
+    val daily = average && averages.isNotEmpty()
+    val trend = if (daily) averages else games
+    val bounds = remember(data, period) { games + averages }
     val shogiColors = MaterialTheme.shogiColors
     var selectedIndex by remember(trend) { mutableStateOf(trend.lastIndex) }
     val selected = trend[selectedIndex]
@@ -174,22 +193,34 @@ private fun TrendCard(trend: List<StrengthTrendPoint>) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 12.dp)) {
-            Row(
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(Res.string.strength_detail_trend_title), style = MaterialTheme.typography.titleLarge)
-                Text(
-                    UiStrings.strengthDetailTrendLabel(trend.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = shogiColors.ink2,
-                )
+                Text(stringResource(Res.string.strength_detail_trend_title),
+                    style = MaterialTheme.typography.titleMedium)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TrendSelector(period, TrendPeriod.entries, { option ->
+                        stringResource(when (option) {
+                            TrendPeriod.WEEK -> Res.string.strength_period_week
+                            TrendPeriod.MONTH -> Res.string.strength_period_month
+                            TrendPeriod.QUARTER -> Res.string.strength_period_quarter
+                            TrendPeriod.YEAR -> Res.string.strength_period_year
+                            TrendPeriod.ALL -> Res.string.text_game_list_filter_period_all
+                        })
+                    }) { periodName = it.name }
+                    if (averages.isNotEmpty()) {
+                        TrendSelector(daily, listOf(true, false), {
+                            stringResource(if (it) Res.string.strength_trend_average else Res.string.strength_trend_games)
+                        }) { average = it }
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
-            val minY = remember(trend) { trend.minOf { it.deviation - it.deviationWidth } - 3 }
-            val maxY = remember(trend) { trend.maxOf { it.deviation + it.deviationWidth } + 3 }
+            val minY = remember(bounds) { bounds.minOf { it.deviation - it.deviationWidth } - 3 }
+            val maxY = remember(bounds) { bounds.maxOf { it.deviation + it.deviationWidth } + 3 }
             Row(Modifier.fillMaxWidth().height(TREND_CHART_HEIGHT_DP.dp)) {
                 Column(
                     modifier = Modifier.width(48.dp).fillMaxHeight().padding(vertical = 2.dp),
@@ -209,10 +240,7 @@ private fun TrendCard(trend: List<StrengthTrendPoint>) {
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(trend.first().dateLabel, style = TextStyleData, color = shogiColors.ink3)
-                Text(trend.last().dateLabel, style = TextStyleData, color = shogiColors.ink3)
-            }
+            TrendDateLabels(trend, games.size, selectedIndex)
 
             Spacer(Modifier.height(8.dp))
             SelectedGameRow(selected)
@@ -222,6 +250,83 @@ private fun TrendCard(trend: List<StrengthTrendPoint>) {
                 style = MaterialTheme.typography.labelSmall,
                 color = shogiColors.ink2,
             )
+        }
+    }
+}
+
+@Composable
+private fun TrendDateLabels(points: List<StrengthTrendPoint>, games: Int, selectedIndex: Int) {
+    val colors = MaterialTheme.shogiColors
+    val positions = remember(points) { trendPositions(points) }
+    val crossesYear = trendYear(points.first().day) != trendYear(points.last().day)
+    val labels = remember(points, selectedIndex) {
+        val step = (points.size / 12).coerceAtLeast(1)
+        val ticks = if (points.first().gameId == null) (points.indices step step).toList() else emptyList()
+        (ticks + listOf(0, selectedIndex, points.lastIndex)).distinct().sorted()
+    }
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp),
+        content = {
+            Text(UiStrings.strengthDetailTrendLabel(games),
+                style = MaterialTheme.typography.labelMedium, color = colors.ink2)
+            labels.forEach { index ->
+                val point = points[index]
+                val label = if (crossesYear) stringResource(Res.string.strength_period_date,
+                    trendYear(point.day).toString(), point.dateLabel) else point.dateLabel
+                Text(label, style = TextStyleData,
+                    color = if (index == selectedIndex) MaterialTheme.colorScheme.primary else colors.ink3)
+            }
+        },
+    ) { children, constraints ->
+        val items = children.map { it.measure(constraints.copy(minWidth = 0)) }
+        val width = constraints.maxWidth
+        val gap = 6.dp.roundToPx()
+        layout(width, items.maxOf { it.height }) {
+            val occupied = mutableListOf<IntRange>()
+            fun place(item: Int, fraction: Float) {
+                val box = items[item]
+                val x = (fraction * width - box.width / 2f).roundToInt().coerceIn(0, width - box.width)
+                if (occupied.any { x < it.last + gap && x + box.width + gap > it.first }) return
+                box.place(x, 0)
+                occupied += x..(x + box.width)
+            }
+            place(1, positions.first())
+            if (labels.size > 1) place(labels.size, positions.last())
+            place(0, if (labels.size == 1) 1f else 0.5f)
+            for (i in 1 until labels.lastIndex) place(i + 1, positions[labels[i]])
+        }
+    }
+}
+
+@Composable
+private fun <T> TrendSelector(value: T, options: List<T>, label: @Composable (T) -> String, select: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.shogiColors
+    val primary = MaterialTheme.colorScheme.primary
+    Box {
+        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = true },
+            contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.heightIn(min = 28.dp)
+                    .border(1.dp, if (expanded) primary else colors.line, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label(value), style = MaterialTheme.typography.labelMedium, color = primary)
+                Icon(vectorResource(Res.drawable.ic_filled_keyboard_arrow_down), null, tint = primary)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { mode ->
+                val active = value == mode
+                DropdownMenuItem(
+                    modifier = Modifier.semantics { selected = active }
+                        .then(if (active) Modifier.background(colors.primarySoft) else Modifier),
+                    text = { Text(label(mode)) },
+                    leadingIcon = { if (active) Text(stringResource(Res.string.strength_trend_check), color = primary) },
+                    onClick = { select(mode); expanded = false },
+                )
+            }
         }
     }
 }
@@ -239,21 +344,21 @@ private fun TrendChart(
     val gridColor = shogiColors.line
     val lineColor = MaterialTheme.colorScheme.primary
     val confidenceColor = shogiColors.primarySoft
-    val dotFill = MaterialTheme.colorScheme.surface
-    val currentDotFill = shogiColors.highlight
-    val currentDotStroke = MaterialTheme.colorScheme.onSurface
+    val dotStroke = MaterialTheme.colorScheme.surface
+    val positions = remember(trend) { trendPositions(trend) }
     val yRange = (maxY - minY).coerceAtLeast(1.0)
 
     Canvas(
-        modifier = modifier.pointerInput(trend) {
+        modifier = modifier.testTag("strengthTrend").pointerInput(trend) {
             detectTapGestures { offset ->
-                onSelect(nearestPointIndex(offset.x, size.width, trend.size))
+                onSelect(if (trend.first().gameId != null) nearestPointIndex(offset.x, size.width, trend.size)
+                    else closestDay(positions, offset.x / size.width.coerceAtLeast(1)))
             }
         },
     ) {
         val w = size.width
         val h = size.height
-        fun xOf(i: Int): Float = if (trend.size <= 1) w / 2f else w * i / (trend.size - 1)
+        fun xOf(i: Int): Float = w * positions[i]
         fun yOf(v: Double): Float = h - h * ((v - minY) / yRange).toFloat()
 
         listOf(0f, 0.5f, 1f).forEach { frac ->
@@ -282,17 +387,20 @@ private fun TrendChart(
             }
         }
 
-        trend.forEachIndexed { i, p ->
-            val center = Offset(xOf(i), yOf(p.deviation))
-            val isLatest = i == trend.lastIndex
-            if (isLatest) {
-                drawCircle(currentDotStroke, radius = 6.dp.toPx(), center = center)
-                drawCircle(currentDotFill, radius = 4.5.dp.toPx(), center = center)
-            } else {
-                drawCircle(lineColor, radius = 5.dp.toPx(), center = center)
-                drawCircle(dotFill, radius = 3.5.dp.toPx(), center = center)
-            }
+        if (trend.size == 1) {
+            val point = trend.first()
+            val top = yOf(point.deviation + point.deviationWidth)
+            val bottom = yOf(point.deviation - point.deviationWidth)
+            val width = 24.dp.toPx().coerceAtMost(w)
+            drawRect(confidenceColor, Offset((w - width) / 2, top),
+                androidx.compose.ui.geometry.Size(width, bottom - top))
         }
+        trend.forEachIndexed { i, p ->
+            drawCircle(lineColor, radius = 3.dp.toPx(), center = Offset(xOf(i), yOf(p.deviation)))
+        }
+        val center = Offset(xOf(selectedIndex), yOf(trend[selectedIndex].deviation))
+        drawCircle(dotStroke, radius = 7.dp.toPx(), center = center)
+        drawCircle(lineColor, radius = 6.dp.toPx(), center = center)
     }
 }
 
@@ -314,11 +422,14 @@ private fun SelectedGameRow(point: StrengthTrendPoint) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val (blunders, matched, sampled) = point.counts
+        fun percent(n: Int) = (n.toDouble() / sampled * 100).roundToInt()
+        val unset = stringResource(Res.string.strength_detail_rule_unset)
         val meta = UiStrings.strengthDetailSelectedMeta(
-            point.blunderRateText ?: stringResource(Res.string.strength_detail_rule_unset),
-            point.matchRateText ?: stringResource(Res.string.strength_detail_rule_unset),
+            if (sampled > 0) UiStrings.blunderRateValue(percent(blunders), blunders, sampled) else unset,
+            if (sampled > 0) UiStrings.matchRateValue(percent(matched), matched, sampled) else unset,
         )
-        Text(meta, style = MaterialTheme.typography.labelMedium, color = shogiColors.ink2)
+        Text(meta, modifier = Modifier.weight(1f).padding(end = 6.dp), style = MaterialTheme.typography.labelMedium, color = shogiColors.ink2)
         Text(
             formatStrengthDecimal(point.deviation),
             style = TextStyleData.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),

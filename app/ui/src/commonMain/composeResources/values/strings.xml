@@ -348,7 +348,15 @@
     <string name="strength_detail_title">推定棋力</string>
     <string name="strength_detail_eyebrow">現在の推定棋力</string>
     <string name="strength_detail_best_rank_caption">対局サービスでの最高段級位</string>
-    <string name="strength_detail_trend_title">対局ごとの推移</string>
+    <string name="strength_detail_trend_title">推定棋力の推移</string>
+    <string name="strength_period_week">7日</string>
+    <string name="strength_period_month">30日</string>
+    <string name="strength_period_quarter">90日</string>
+    <string name="strength_period_year">1年</string>
+    <string name="strength_period_date">%1$s/%2$s</string>
+    <string name="strength_trend_average">7日移動平均</string>
+    <string name="strength_trend_games">対局ごと</string>
+    <string name="strength_trend_check">✓</string>
     <string name="strength_detail_trend_caption">帯は推定範囲です。対局数が増えると範囲が安定します。</string>
     <string name="strength_detail_accounts_title">対局サービス</string>
     <string name="strength_detail_accounts_lede">アカウントを登録すると、先後の自動判定や段級位の記録に使われます。</string>
@@ -630,4 +638,12 @@
     <string name="drill_mate_empty_title">出題できる詰将棋がありません。</string>
     <string name="drill_mate_empty_body">詰みを確認できた局面がある棋譜を解析すると、ここから復習できます。</string>
     <string name="home_drill_intro">自分の棋譜から復習します。</string>
+    <string name="sync_notice">ほかの端末での同期</string>
+    <string name="sync_notice_body">これから解析結果を保存した棋譜を、ほかの端末でも更新・削除するには、そちらのアプリも更新してください。</string>
+    <string name="sync_conflict">解析結果が競合しています</string>
+    <string name="sync_conflict_body">「%1$s」の解析結果が端末とサーバーで異なります。同期に使う解析結果を選んでください。削除は自動でやり直しません。</string>
+    <string name="sync_later">あとで</string>
+    <string name="sync_ack">確認しました</string>
+    <string name="sync_remote">サーバーの結果</string>
+    <string name="sync_local">端末の結果</string>
 </resources>

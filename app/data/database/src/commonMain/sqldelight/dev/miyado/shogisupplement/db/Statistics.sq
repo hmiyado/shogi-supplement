@@ -1,0 +1,175 @@
+CREATE TABLE IF NOT EXISTS stats_staging (
+    owner TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    record TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY(owner,hash)
+);
+CREATE TABLE local_game_stats (
+    game_id INTEGER NOT NULL PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL
+);
+CREATE TABLE synced_game_stats (
+    owner TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    record TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY(owner, hash)
+);
+CREATE TABLE stats_cursor (
+    owner TEXT NOT NULL PRIMARY KEY,
+    revision INTEGER NOT NULL,
+    fetched INTEGER NOT NULL
+);
+CREATE TRIGGER stats_game_insert AFTER INSERT ON game
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.id;
+END;
+CREATE TRIGGER stats_game_update AFTER UPDATE ON game
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.id;
+END;
+CREATE TRIGGER stats_game_delete AFTER DELETE ON game
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = old.id;
+END;
+CREATE TRIGGER stats_position_eval_insert AFTER INSERT ON position_eval
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER stats_position_eval_update AFTER UPDATE ON position_eval
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER stats_position_eval_delete AFTER DELETE ON position_eval
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = old.game_id;
+END;
+CREATE TRIGGER stats_blunder_report_insert AFTER INSERT ON blunder_report
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER stats_blunder_report_update AFTER UPDATE ON blunder_report
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER stats_blunder_report_delete AFTER DELETE ON blunder_report
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = old.game_id;
+END;
+
+missing:
+SELECT id FROM game WHERE id > ? AND NOT EXISTS (SELECT 1 FROM local_game_stats WHERE game_id = game.id) ORDER BY id LIMIT 16;
+
+saveLocal:
+INSERT OR REPLACE INTO local_game_stats VALUES (?, ?);
+
+locals:
+SELECT g.id, g.content_hash, s.payload, g.uploaded_at, a.generation, b.generation AS base, w.use_remote, w.revision AS expected_revision
+FROM game g JOIN local_game_stats s ON s.game_id=g.id
+LEFT JOIN analysis_sync_generation a ON a.game_id=g.id
+LEFT JOIN analysis_remote_base b ON b.game_id=g.id AND b.user_id=:owner
+LEFT JOIN stats_write_base w ON w.game_id=g.id AND w.owner=:owner AND w.generation=a.generation
+WHERE b.user_id IS NOT NULL OR (
+    NOT EXISTS (SELECT 1 FROM analysis_remote_base WHERE game_id=g.id)
+    AND NOT EXISTS (SELECT 1 FROM analysis_sync_target WHERE game_id=g.id AND user_id!=:owner)
+    AND (g.uploaded_at IS NULL OR :owner='')
+);
+
+remote:
+SELECT record FROM synced_game_stats WHERE owner=?;
+
+saveRemote:
+INSERT OR REPLACE INTO synced_game_stats(owner,hash,record,revision)
+SELECT :owner,:hash,:record,:revision
+WHERE NOT EXISTS (SELECT 1 FROM synced_game_stats WHERE owner=:owner AND hash=:hash AND revision>:revision);
+
+cursorFor:
+SELECT revision FROM stats_cursor WHERE owner=?;
+
+saveCursor:
+INSERT OR REPLACE INTO stats_cursor VALUES (?, ?, ?);
+
+clearRemote:
+DELETE FROM synced_game_stats WHERE owner != ?;
+
+clearCursor:
+DELETE FROM stats_cursor WHERE owner != ?;
+
+stage:
+INSERT OR REPLACE INTO stats_staging VALUES (?,?,?,?);
+
+staged:
+SELECT record FROM stats_staging WHERE owner=? ORDER BY revision;
+
+clearStage:
+DELETE FROM stats_staging WHERE owner=?;
+
+clearOtherStage:
+DELETE FROM stats_staging WHERE owner!=?;
+
+cachedRevision:
+SELECT revision FROM synced_game_stats WHERE owner=? AND hash=?;
+
+forgetStaged:
+DELETE FROM stats_staging WHERE owner=? AND hash=?;
+
+bindings:
+SELECT user_id FROM analysis_remote_base WHERE game_id=:id
+UNION SELECT user_id FROM analysis_sync_target WHERE game_id=:id;
+
+CREATE TABLE IF NOT EXISTS stats_mode (
+    owner TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    confirmed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS stats_write_base (
+    game_id INTEGER NOT NULL REFERENCES game(id) ON DELETE CASCADE,
+    owner TEXT NOT NULL,
+    generation TEXT NOT NULL,
+    revision INTEGER,
+    use_remote INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(game_id,owner,generation)
+);
+CREATE TRIGGER IF NOT EXISTS stats_capture_generation AFTER INSERT ON analysis_sync_generation
+BEGIN
+    INSERT OR IGNORE INTO stats_write_base(game_id,owner,generation,revision)
+    SELECT new.game_id,b.user_id,new.generation,s.revision FROM analysis_remote_base b
+    JOIN game g ON g.id=b.game_id
+    JOIN synced_game_stats s ON s.owner=b.user_id AND s.hash=g.content_hash
+    WHERE b.game_id=new.game_id;
+END;
+
+mode:
+SELECT mode FROM stats_mode WHERE owner=?;
+
+setMode:
+INSERT OR REPLACE INTO stats_mode(owner,mode,confirmed)
+VALUES (:owner,:mode,coalesce((SELECT confirmed FROM stats_mode WHERE owner=:owner),0));
+
+confirmed:
+SELECT confirmed FROM stats_mode WHERE owner=?;
+
+confirmMode:
+UPDATE stats_mode SET confirmed=1 WHERE owner=?;
+
+base:
+SELECT revision,use_remote FROM stats_write_base WHERE game_id=? AND owner=? AND generation=?;
+
+freezeBase:
+INSERT OR IGNORE INTO stats_write_base(game_id,owner,generation,revision) VALUES (?,?,?,?);
+
+chooseBase:
+INSERT OR REPLACE INTO stats_write_base VALUES (?,?,?,?,?);
+
+resetTarget:
+DELETE FROM analysis_sync_target WHERE game_id=? AND user_id=? AND generation=?;
+
+clearMode:
+DELETE FROM stats_mode WHERE owner!=?;
+
+clearGameBase:
+DELETE FROM stats_write_base WHERE game_id=?;
+
+clearBases:
+DELETE FROM stats_write_base;

@@ -35,26 +35,168 @@ class UploadOrchestrator(
     /** 自動送信と手動送信が同時に同じ棋譜を置換し、解答履歴をcascade削除する競合を防ぐ。 */
     private val uploadMutex = Mutex()
 
+    private val statsMutex = Mutex()
+    sealed interface Prompt {
+        val owner: String
+        data class Notice(override val owner: String) : Prompt
+        data class Conflict(
+            override val owner: String,
+            val gameId: Long,
+            val name: String,
+            val generation: String,
+            val remote: dev.miyado.shogisupplement.db.StatsChange,
+        ) : Prompt
+    }
+
+    private val prompt = kotlinx.coroutines.flow.MutableStateFlow<Prompt?>(null)
+    val statisticsPrompt: kotlinx.coroutines.flow.StateFlow<Prompt?> get() = prompt
+    private val deferred = mutableSetOf<Prompt>()
+    private val waiting = mutableMapOf<Long, String>()
+    val statisticsOwner get() = authRepository.currentUser.value?.id
+
+    @OptIn(ExperimentalUuidApi::class)
+    suspend fun syncStatistics(): Boolean = statsMutex.withLock {
+        val owner = statisticsOwner
+        try {
+            if (prompt.value?.owner != owner) prompt.value = null
+            deferred.removeAll { it.owner != owner }
+            dbRepository.clearOtherStatistics(owner)
+            if (owner == null) return@withLock true
+            val stage = uploadRepository.statisticsStage(owner) ?: return@withLock false
+            check(statisticsOwner == owner)
+            dbRepository.setStatisticsMode(owner, stage)
+            if (stage != "write") prompt.value = null
+            if (stage == "off") return@withLock true
+            suspend fun pull() {
+                val previous = dbRepository.statisticsCursor(owner)
+                val staged = dbRepository.stagedStatistics(owner)
+                val delta = readStatistics(staged.lastOrNull()?.revision ?: previous ?: 0, { rows ->
+                    check(statisticsOwner == owner)
+                    dbRepository.stageStatistics(owner, rows)
+                }) { after ->
+                    check(statisticsOwner == owner)
+                    uploadRepository.statisticsPage(owner, after)
+                }
+                check(statisticsOwner == owner)
+                dbRepository.commitStatistics(owner, previous, delta.latest, staged + delta.rows)
+            }
+            pull()
+            if (stage == "write" && !dbRepository.statisticsConfirmed(owner)) {
+                prompt.value = Prompt.Notice(owner).takeUnless { it in deferred }
+                return@withLock true
+            }
+            if (stage == "write" && settingsRepository.getAutoUpload()) {
+                val incomplete = dbRepository.remoteStatistics(owner).filter {
+                    it.generation != null && it.payload?.method == 0
+                }
+                if (incomplete.isNotEmpty()) {
+                    val originals = dbRepository.localStatistics(owner).associateBy { it.hash }
+                    var sent = 0
+                    for (row in incomplete) {
+                        val local = originals[row.hash] ?: continue
+                        if (local.generation != row.generation || local.base != row.generation ||
+                            !local.stats.hasRating || local.stats.analyzed == null) continue
+                        check(statisticsOwner == owner)
+                        if (!settingsRepository.getAutoUpload()) break
+                        uploadRepository.completeStatistics(owner, row, local.stats, Uuid.random().toString())
+                        if (++sent == 16) break
+                    }
+                    if (sent > 0) pull()
+                }
+            }
+            if (stage == "write") {
+                val rows = dbRepository.remoteStatistics(owner).associateBy { it.hash }
+                prompt.value = dbRepository.localStatistics(owner).firstNotNullOfOrNull { local ->
+                    val generation = local.generation
+                    val row = rows[local.hash]
+                    if (!local.pending || generation == null || row?.payload == null ||
+                        generation == row.generation ||
+                        (local.base == row.generation && local.expectedRevision == row.revision)
+                    ) return@firstNotNullOfOrNull null
+                    val game = dbRepository.getGameById(local.id) ?: return@firstNotNullOfOrNull null
+                    Prompt.Conflict(owner, local.id, game.fileName, generation, row).takeUnless { it in deferred }
+                }
+            }
+            true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun answerPrompt(shown: Prompt, local: Boolean?) {
+        val retry = uploadMutex.withLock {
+            statsMutex.withLock {
+                if (shown.owner != statisticsOwner || !prompt.compareAndSet(shown, null)) return
+                if (local == null) {
+                    deferred.add(shown)
+                    return
+                }
+                when (shown) {
+                    is Prompt.Notice -> {
+                        dbRepository.confirmStatisticsMode(shown.owner)
+                        waiting.filterValues { it == shown.owner }.keys.toList().also { waiting.clear() }
+                    }
+                    is Prompt.Conflict -> {
+                        val accepted = dbRepository.chooseStatistics(
+                            shown.gameId, shown.owner, shown.generation, shown.remote, local,
+                        )
+                        if (accepted && local) listOf(shown.gameId) else emptyList()
+                    }
+                }
+            }
+        }
+        for (id in retry) uploadForOwner(id, shown.owner)
+    }
+
     override suspend fun syncPendingAttempts() = maybeAutoUploadDrillAttempts()
 
     /**
      * 指定ゲームをアップロードする。未ログイン/既アップロード（Duplicate扱い）で
      * 実行しなかった場合は null。
      */
-    suspend fun uploadGame(gameId: Long): UploadResult? {
+    suspend fun uploadGame(gameId: Long): UploadResult? = uploadForOwner(gameId, statisticsOwner)
+
+    private suspend fun uploadForOwner(gameId: Long, owner: String?): UploadResult? {
         return uploadMutex.withLock {
             val user = authRepository.currentUser.value ?: return@withLock null  // 未ログイン
+            if (user.id != owner) return@withLock null
+            val owners = dbRepository.statisticsOwners(gameId)
+            if (owners.isNotEmpty() && user.id !in owners) {
+                return@withLock UploadResult.Failure("アカウントが変更されました")
+            }
             val snapshot = dbRepository.getAnalysisUploadSnapshot(gameId) ?: return@withLock null
             val revision = snapshot.revision
             val game = snapshot.game
             if (game.uploadedAt != null) return@withLock UploadResult.Duplicate  // 既アップロード
             val generation = snapshot.generation ?: return@withLock UploadResult.Failure("解析世代がありません")
+            val stage = dbRepository.statisticsMode(user.id) ?: try {
+                uploadRepository.statisticsStage(user.id)?.also { dbRepository.setStatisticsMode(user.id, it) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+            if (stage == "write" && !dbRepository.statisticsConfirmed(user.id)) {
+                waiting[gameId] = user.id
+                statsMutex.withLock {
+                    prompt.value = Prompt.Notice(user.id).takeUnless { it in deferred }
+                }
+                return@withLock UploadResult.Failure("同期の確認を待っています")
+            }
+            if (dbRepository.statsBase(gameId, user.id, generation)?.second == true) {
+                return@withLock UploadResult.Duplicate
+            }
             val target = dbRepository.getAnalysisSyncTarget(gameId, user.id, generation) ?: run {
                 val remote = dbRepository.getAnalysisRemoteBase(gameId, user.id)?.let {
                     UploadRepository.AnalysisRemoteState(it.generation, false)
                 } ?: uploadRepository.getAnalysisRemoteState(game.contentHash)
                     ?: return@withLock UploadResult.Failure("送信先の解析世代を確認できませんでした")
                 if (authRepository.currentUser.value?.id != user.id) return@withLock UploadResult.Failure("アカウントが変更されました")
+                if (remote.generation != null && dbRepository.getAnalysisRemoteBase(gameId, user.id) == null) {
+                    return@withLock UploadResult.Failure("別の端末で解析が更新されています")
+                }
                 // 削除済みの棋譜の再作成は、通常の自動再送からは許可しない。
                 if (remote.deleted) return@withLock UploadResult.Failure("送信先の棋譜は削除されています")
                 dbRepository.freezeAnalysisSyncTarget(gameId, user.id, generation, remote.generation,
@@ -65,7 +207,9 @@ class UploadOrchestrator(
             val sending = target.study?.let {
                 snapshot.copy(game = game.copy(studyKif = it.kif), studyRevision = it.revision)
             } ?: snapshot
-            val outcome = uploadRepository.uploadAnalysis(user.id, sending, target)
+            val outcome = uploadRepository.uploadAnalysis(user.id, sending, target.copy(
+                stage = stage, statsRevision = dbRepository.statsBase(gameId, user.id, generation)?.first,
+            ))
             if (authRepository.currentUser.value?.id != user.id) return@withLock UploadResult.Failure("アカウントが変更されました")
             when (val result = outcome) {
                 is UploadRepository.AnalysisUploadOutcome.Applied -> {
@@ -74,6 +218,7 @@ class UploadOrchestrator(
                             dbRepository.acknowledgeStudyUpload(gameId, it.revision, it.kif)
                         }
                     }
+                    result.statistic?.let { dbRepository.rememberStatistic(user.id, it) }
                     dbRepository.acknowledgeAnalysisGeneration(gameId, user.id, generation, revision, currentEpochSeconds())
                     UploadResult.Success
                 }
@@ -114,19 +259,39 @@ class UploadOrchestrator(
     @OptIn(ExperimentalUuidApi::class)
     suspend fun deleteUploadedGame(contentHash: String): Boolean = uploadMutex.withLock {
         val user = authRepository.currentUser.value ?: return@withLock false
-        val gameId = dbRepository.getByHash(contentHash) ?: return@withLock false
+        val cached = dbRepository.remoteStatistics(user.id).find { it.hash == contentHash }
+        val gameId = dbRepository.getByHash(contentHash)
+        if (gameId == null) {
+            if (cached == null) return@withLock false
+            val deleted = uploadRepository.deleteStatGame(user.id, cached.hash, cached.generation, cached.revision, Uuid.random().toString())
+            if (deleted) statsMutex.withLock { dbRepository.forgetStatistic(user.id, contentHash) }
+            return@withLock deleted && statisticsOwner == user.id
+        }
+        val owners = dbRepository.statisticsOwners(gameId)
+        if (owners.isNotEmpty() && user.id !in owners) return@withLock false
         val snapshot = dbRepository.getAnalysisUploadSnapshot(gameId) ?: return@withLock false
         val generation = snapshot.generation ?: return@withLock false
         val target = dbRepository.getAnalysisDeleteTarget(gameId, user.id, generation) ?: run {
             val remote = uploadRepository.getAnalysisRemoteState(contentHash) ?: return@withLock false
             if (authRepository.currentUser.value?.id != user.id) return@withLock false
             // 他の要求で既に削除済みなら、サーバー側を再変更する必要はない。
-            if (remote.deleted) return@withLock true
+            if (remote.deleted) {
+                statsMutex.withLock { dbRepository.forgetStatistic(user.id, contentHash) }
+                return@withLock true
+            }
+            val base = dbRepository.getAnalysisRemoteBase(gameId, user.id)
+            if (base != null && base.generation != remote.generation) return@withLock false
             dbRepository.freezeAnalysisDeleteTarget(gameId, user.id, generation,
                 GameRepository.AnalysisDeleteTarget(remote.generation, Uuid.random().toString())) ?: return@withLock false
         }
         if (authRepository.currentUser.value?.id != user.id) return@withLock false
-        val deleted = uploadRepository.deleteAnalysisGeneration(user.id, contentHash, target)
+        val deleted = if (cached != null && cached.payload != null) {
+            if (cached.generation != target.expectedGeneration) return@withLock false
+            uploadRepository.deleteStatGame(user.id, cached.hash, cached.generation, cached.revision, target.requestId)
+        } else if (dbRepository.statisticsMode(user.id) != null) {
+            uploadRepository.deleteStatGame(user.id, contentHash, target.expectedGeneration, null, target.requestId)
+        } else uploadRepository.deleteAnalysisGeneration(user.id, contentHash, target)
+        if (deleted) statsMutex.withLock { dbRepository.forgetStatistic(user.id, contentHash) }
         deleted && authRepository.currentUser.value?.id == user.id
     }
 
@@ -255,4 +420,27 @@ class UploadOrchestrator(
         }
         return result
     }
+}
+
+
+internal suspend fun readStatistics(
+    start: Long, stage: (List<dev.miyado.shogisupplement.db.StatsChange>) -> Unit = {},
+    page: suspend (Long) -> dev.miyado.shogisupplement.db.StatsPage,
+): dev.miyado.shogisupplement.db.StatsPage {
+    var after = start
+    val rows = mutableMapOf<String, dev.miyado.shogisupplement.db.StatsChange>()
+    repeat(10000) {
+        val response = page(after)
+        check(response.latest >= after)
+        for (row in response.rows) {
+            check(row.revision > after && row.revision <= response.latest)
+            rows[row.hash] = row
+            after = row.revision
+        }
+        stage(response.rows)
+        if (response.rows.isEmpty() || after == response.latest) {
+            return dev.miyado.shogisupplement.db.StatsPage(response.latest, rows.values.toList())
+        }
+    }
+    error("Statistics pagination did not finish")
 }

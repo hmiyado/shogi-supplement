@@ -6,6 +6,30 @@ import dev.miyado.shogisupplement.util.currentEpochSeconds
 /** 棋譜・悪手レポート・局面評価の永続化。 */
 interface GameRepository {
 
+    fun statisticsMode(owner: String): String? = null
+    fun setStatisticsMode(owner: String, mode: String) = Unit
+    fun statisticsConfirmed(owner: String): Boolean = false
+    fun confirmStatisticsMode(owner: String) = Unit
+    fun statsBase(gameId: Long, owner: String, generation: String): Pair<Long?, Boolean>? = null
+    fun chooseStatistics(gameId: Long, owner: String, generation: String, remote: StatsChange, local: Boolean): Boolean = false
+    fun statisticsOwners(gameId: Long): Set<String> = emptySet()
+    fun localStatistics(owner: String?): List<LocalStats> = getGamesWithUserSide().map {
+        LocalStats(it.contentHash, it.id, gameStatistics(it, getPositionEvals(it.id), getReports(it.id).size))
+    }
+    fun remoteStatistics(owner: String): List<StatsChange> = emptyList()
+    fun statistics(owner: String?): List<LocalStats> =
+        mergeStatistics(localStatistics(owner), owner?.let { account ->
+            val rows = remoteStatistics(account)
+            if (statisticsMode(account) == "off") rows.filter { it.payload == null } else rows
+        }.orEmpty())
+    fun stagedStatistics(owner: String): List<StatsChange> = emptyList()
+    fun stageStatistics(owner: String, rows: List<StatsChange>) = Unit
+    fun rememberStatistic(owner: String, row: StatsChange) = Unit
+    fun forgetStatistic(owner: String, hash: String) = Unit
+    fun statisticsCursor(owner: String): Long? = null
+    fun commitStatistics(owner: String, previous: Long?, latest: Long, rows: List<StatsChange>) = Unit
+    fun clearOtherStatistics(owner: String?) = Unit
+
     val gameListQueries: GameListReader? get() = null
 
     /** 編集済みの検討KIF。未編集なら解析元のKIFを返す。 */
@@ -34,6 +58,7 @@ interface GameRepository {
         val revision: Long,
         val studyRevision: Long = 0,
         val generation: String? = null,
+        val statistics: GameStats? = null,
     )
 
     /** 棋譜・レポート・問題・更新番号を同一DBトランザクションで取得する。 */
@@ -52,7 +77,10 @@ interface GameRepository {
     data class AnalysisDeleteTarget(val expectedGeneration: String?, val requestId: String)
     fun getAnalysisDeleteTarget(gameId: Long, userId: String, generation: String): AnalysisDeleteTarget? = null
     fun freezeAnalysisDeleteTarget(gameId: Long, userId: String, generation: String, target: AnalysisDeleteTarget): AnalysisDeleteTarget? = null
-    data class AnalysisSyncTarget(val expectedGeneration: String?, val study: FrozenStudy? = null)
+    data class AnalysisSyncTarget(
+        val expectedGeneration: String?, val study: FrozenStudy? = null,
+        val statsRevision: Long? = null, val stage: String? = null,
+    )
 
     fun getAnalysisSyncTarget(gameId: Long, userId: String, generation: String): AnalysisSyncTarget? = null
 

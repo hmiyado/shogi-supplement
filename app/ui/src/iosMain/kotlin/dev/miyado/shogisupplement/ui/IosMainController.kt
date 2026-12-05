@@ -177,6 +177,7 @@ class IosMainController(
 
     /** ホーム画面（games一覧・推定棋力カード・今日の1問）のロードを担う協力オブジェクト。 */
     private val homeViewModel = HomeViewModel(
+        statisticsOwner = { uploadOrchestrator?.statisticsOwner },
         gameRepository = gameRepository,
         drillRepository = drillRepository,
         settingsRepository = settingsRepository,
@@ -370,7 +371,21 @@ class IosMainController(
 
     /** 完了を待ってから返す（reloadHomeは投げっぱなしのため、完了順序を保証したい場面では使えない）。 */
     suspend fun reloadHomeAndWait() {
-        _homeData.value = homeViewModel.loadHomeData()
+        val owner = uploadOrchestrator?.statisticsOwner
+        val result = homeViewModel.loadHomeData()
+        if (owner != uploadOrchestrator?.statisticsOwner) return
+        _homeData.value = result
+        scope.launch {
+            kotlinx.coroutines.withContext(dev.miyado.shogisupplement.ui.common.defaultIoDispatcher) {
+                uploadOrchestrator?.syncStatistics()
+            }
+            if (owner != null && owner == uploadOrchestrator?.statisticsOwner) {
+                val refreshed = homeViewModel.loadHomeData()
+                if (owner == uploadOrchestrator?.statisticsOwner && _homeData.value == result) {
+                    _homeData.value = refreshed
+                }
+            }
+        }
     }
 
     /**
@@ -396,6 +411,7 @@ class IosMainController(
      * 再送すると二重POSTになるため。
      */
     private fun onWillEnterForeground() {
+        reloadHome()
         // 強制アップデート判定は解析再開の無進捗しきい値とは無関係の独立した関心事のため、
         // 常に（無条件で）再チェックする。
         checkForceUpdate()

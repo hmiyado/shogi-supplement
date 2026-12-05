@@ -1,0 +1,59 @@
+CREATE TABLE IF NOT EXISTS stats_staging (
+    owner TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    record TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY(owner,hash)
+);
+CREATE TABLE IF NOT EXISTS local_game_stats (
+    game_id INTEGER NOT NULL PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS synced_game_stats (
+    owner TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    record TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY(owner, hash)
+);
+CREATE TABLE IF NOT EXISTS stats_cursor (
+    owner TEXT NOT NULL PRIMARY KEY,
+    revision INTEGER NOT NULL,
+    fetched INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS stats_game_insert AFTER INSERT ON game
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_game_update AFTER UPDATE ON game
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_game_delete AFTER DELETE ON game
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_position_eval_insert AFTER INSERT ON position_eval
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_position_eval_update AFTER UPDATE ON position_eval
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_position_eval_delete AFTER DELETE ON position_eval
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = old.game_id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_blunder_report_insert AFTER INSERT ON blunder_report
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_blunder_report_update AFTER UPDATE ON blunder_report
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = new.game_id;
+END;
+CREATE TRIGGER IF NOT EXISTS stats_blunder_report_delete AFTER DELETE ON blunder_report
+BEGIN
+    DELETE FROM local_game_stats WHERE game_id = old.game_id;
+END;

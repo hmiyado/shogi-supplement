@@ -15,7 +15,11 @@ class GameDeleter(
      * @param deleteServer アップロード済みの分もサーバーから消すかどうか。
      */
     suspend fun delete(game: GameRecord, deleteServer: Boolean): DeleteGameOutcome {
-        if (deleteServer && game.uploadedAt != null) {
+        val owner = uploadOrchestrator?.statisticsOwner
+        val synchronized = game.uploadedAt != null || gameRepository.statisticsOwners(game.id).isNotEmpty() || owner != null &&
+            (gameRepository.getAnalysisRemoteBase(game.id, owner) != null ||
+                gameRepository.remoteStatistics(owner).any { it.hash == game.contentHash && it.payload != null })
+        if (deleteServer && synchronized) {
             val deleted = uploadOrchestrator?.deleteUploadedGame(game.contentHash) ?: false
             if (!deleted) return DeleteGameOutcome.ServerFailed
         }

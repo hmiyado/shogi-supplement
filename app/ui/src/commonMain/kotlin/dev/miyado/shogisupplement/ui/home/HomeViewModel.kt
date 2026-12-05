@@ -28,6 +28,7 @@ class HomeViewModel(
     private val drillRepository: DrillRepository,
     private val settingsRepository: SettingsRepository,
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher,
+    private val statisticsOwner: () -> String? = { null },
 ) {
 
     data class HomeResult(
@@ -41,7 +42,7 @@ class HomeViewModel(
     suspend fun loadHomeData(): HomeResult = withContext(ioDispatcher) {
         val recentGames = gameRepository.getRecentGames(HOME_RECENT_GAME_LIMIT)
         val drillCandidate = drillRepository.getFirstDrillCandidate()
-        val sc = computeStrengthCard(gameRepository.getGamesWithUserSide())
+        val sc = computeStrengthCard(gameRepository.statistics(statisticsOwner()).filter { it.stats.hasRating })
         val hint = drillCandidate?.let { blunder ->
             if (gameRepository.getGameById(blunder.gameId) != null) TodaysDrillHint(blunder.ply, drillRepository.hasDrillCandidates(DrillMode.MATE)) else null
         }
@@ -64,17 +65,11 @@ class HomeViewModel(
     }
 
     /** user_side設定済みゲームから強さ指標カードを計算する。Why not悪手を再集計しない: 推定器v2は局単位の予測を平均するため。 */
-    private suspend fun computeStrengthCard(games: List<GameRecord>): StrengthCardData? {
+    private suspend fun computeStrengthCard(games: List<dev.miyado.shogisupplement.db.LocalStats>): StrengthCardData? {
         val settings = settingsRepository.getRatingSettings()
         if (games.isEmpty()) return null
-        var totalMoves = 0
-        val ratings = mutableListOf<Int>()
-        for (game in games) {
-            val side = game.userSide ?: continue
-            totalMoves += userMoveCount(game.moveCount, side)
-            ratings += game.rating.toInt()
-        }
-        if (ratings.isEmpty()) return null
+        val totalMoves = games.sumOf { it.stats.moves }
+        val ratings = games.map { requireNotNull(it.stats.rating) }
         val estimate = StrengthEstimator.aggregate(ratings, totalMoves)
         // ルール別申告棋力の整形（service_rank テーブル + lishogi 単一値）
         val declaredRankLine = buildDeclaredRankLine(settings)
@@ -109,11 +104,6 @@ class HomeViewModel(
         else LocalizedStrings.strengthDeclaredLine(entries.joinToString(" ／ "))
     }
 
-    /** 総手数から user_side の手数を算出する。先手: ceil(total/2), 後手: floor(total/2)。 */
-    private fun userMoveCount(totalMoves: Long, userSide: String): Int {
-        val t = totalMoves.toInt()
-        return if (userSide == "sente") (t + 1) / 2 else t / 2
-    }
 
     private companion object {
         const val HOME_RECENT_GAME_LIMIT = 3

@@ -359,7 +359,7 @@ private fun DemoApp(
     // 「棋譜を追加する」タップで最初に出す、ファイル/クリップボードの選択ダイアログ。
     var showKifSourceDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val strengthDetailViewModel = remember { StrengthDetailViewModel(gameRepository, settingsRepository) }
+    val strengthDetailViewModel = remember { StrengthDetailViewModel(gameRepository, settingsRepository, statisticsOwner = { supabaseServices?.uploadOrchestrator?.statisticsOwner }) }
     val drillRecordDetailViewModel = remember { DrillRecordDetailViewModel(drillRepository) }
 
     // リーク厳禁: 画面（ComposeUIViewController）が破棄されるタイミングで検討エンジンを解放する。
@@ -382,7 +382,12 @@ private fun DemoApp(
     }
 
     val tabOwner = supabaseServices?.authRepository?.currentUser?.collectAsState()?.value?.id
+    supabaseServices?.uploadOrchestrator?.let { sync ->
+        StatisticsSyncDialog(sync) { controller.reloadHome() }
+    }
     LaunchedEffect(tabOwner) {
+        controller.reloadHome()
+        if (route is DemoRoute.StrengthDetail) route = DemoRoute.Home
         rootNavigation = rootNavigation.consumeCompletion()
         controller.backgroundCompletedGame.value = null
     }
@@ -613,6 +618,18 @@ private fun DemoApp(
                     },
                     onDismiss = { showEditDialog = false },
                 )
+            }
+            LaunchedEffect(tabOwner) {
+                val sync = supabaseServices?.uploadOrchestrator
+                if (tabOwner != null && sync != null) {
+                    kotlinx.coroutines.withContext(dev.miyado.shogisupplement.ui.common.defaultIoDispatcher) {
+                        sync.syncStatistics()
+                    }
+                    val updated = strengthDetailViewModel.loadStrengthDetail()
+                    if (route == r && sync.statisticsOwner == tabOwner) {
+                        route = updated?.let { DemoRoute.StrengthDetail(it) } ?: DemoRoute.Home
+                    }
+                }
             }
             EstimatedStrengthDetailScreen(
                 data = r.data,

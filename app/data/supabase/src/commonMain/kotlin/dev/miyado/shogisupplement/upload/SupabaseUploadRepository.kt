@@ -20,6 +20,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import dev.miyado.shogisupplement.db.GameStats
+import dev.miyado.shogisupplement.db.StatsChange
+import dev.miyado.shogisupplement.db.StatsPage
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,6 +39,44 @@ class SupabaseUploadRepository(
     private val supabase: SupabaseClient,
     private val transferSecretStore: TransferSecretStore,
 ) : UploadRepository {
+    override suspend fun statisticsStage(owner: String): String =
+        supabase.postgrest.rpc("statistics_stage", buildJsonObject {
+            put("p_owner", owner)
+        }).data.trim().trim('"').also { require(it in listOf("off", "read", "write")) }
+
+    private val wire = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+    override suspend fun deleteStatGame(owner: String, hash: String, generation: String?, revision: Long?, operation: String): Boolean = try {
+        supabase.postgrest.rpc("delete_stat_game", buildJsonObject {
+            put("p_owner", owner)
+            put("p_hash", hash)
+            put("p_generation", generation)
+            put("p_revision", revision)
+            put("p_operation", operation)
+        }).decodeAs<Boolean>()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        false
+    }
+
+    override suspend fun statisticsPage(owner: String, after: Long): StatsPage =
+        wire.decodeFromString<StatsPage>(supabase.postgrest.rpc("game_stats_page", buildJsonObject {
+            put("p_owner", owner)
+            put("p_after", after)
+        }).data)
+
+    override suspend fun completeStatistics(owner: String, row: StatsChange, stats: GameStats, operation: String) {
+        supabase.postgrest.rpc("complete_game_stats", buildJsonObject {
+            put("p_owner", owner)
+            put("p_hash", row.hash)
+            put("p_generation", row.generation)
+            put("p_revision", row.revision)
+            put("p_operation", operation)
+            put("p_stats", wire.encodeToJsonElement(stats))
+        })
+    }
+
 
     @Serializable
     private data class AnalysisStateResponse(val generation: String? = null, val deleted: Boolean)
@@ -41,6 +84,7 @@ class SupabaseUploadRepository(
     @Serializable
     private data class AnalysisResponse(
         val status: String,
+        val statistic: StatsChange? = null,
         val generation: String? = null,
         @SerialName("private_written") val privateWritten: Boolean = false,
         @SerialName("initial_private_written") val initialPrivateWritten: Boolean = false,
@@ -66,18 +110,23 @@ class SupabaseUploadRepository(
             ?: return UploadRepository.AnalysisUploadOutcome.Failure("解析世代がありません")
         var outcome: UploadRepository.AnalysisUploadOutcome? = null
         val result = uploadGameUsing(userId, snapshot.game, snapshot.reports) { payload ->
-            val response = supabase.postgrest.rpc("replace_analysis_generation", buildJsonObject {
+            val rpc = if (target.stage == null) "replace_analysis_generation" else "save_stat_game"
+            val response = supabase.postgrest.rpc(rpc, buildJsonObject {
+                if (target.stage != null) put("p_revision", target.statsRevision)
                 put("p_content_hash", snapshot.game.contentHash)
                 put("p_generation", generation)
                 put("p_expected_generation", target.expectedGeneration)
-                put("p_game", Json.encodeToJsonElement(payload))
+                val game = Json.encodeToJsonElement(payload).jsonObject
+                val stats = snapshot.statistics.takeIf { target.stage == "write" }
+                put("p_game", if (stats == null) game else
+                    JsonObject(game + ("statistics" to wire.encodeToJsonElement(stats))))
                 put("p_problems", Json.encodeToJsonElement(snapshot.problems.map {
                     it.toDrillProblemPayload(userId, snapshot.game.contentHash)
                 }))
             }).decodeAs<AnalysisResponse>()
             outcome = when (response.status) {
                 "applied", "already_applied" -> if (response.generation == generation) {
-                    UploadRepository.AnalysisUploadOutcome.Applied(response.privateWritten || response.initialPrivateWritten)
+                    UploadRepository.AnalysisUploadOutcome.Applied(response.privateWritten || response.initialPrivateWritten, response.statistic)
                 } else UploadRepository.AnalysisUploadOutcome.Failure("解析世代が一致しません")
                 "conflict" -> UploadRepository.AnalysisUploadOutcome.Conflict(response.generation)
                 "superseded" -> UploadRepository.AnalysisUploadOutcome.Superseded(response.generation)

@@ -44,6 +44,10 @@ private val engineLog = LoggerFactory.getLogger(UsiEngineSubprocess::class.java)
 private val applicationLog = LoggerFactory.getLogger("dev.miyado.shogisupplement.server.worker.Application")
 
 fun main(args: Array<String>) {
+    if (args.contentEquals(arrayOf("--backfill-stats-openings"))) {
+        runStatsOpeningBackfill()
+        return
+    }
     if (args.contentEquals(arrayOf("--cleanup-game-shares"))) {
         runGameShareCleanup()
         return

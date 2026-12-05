@@ -55,6 +55,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
             database.analysisSyncGenerationQueries.initializeGeneration(gameId, kotlin.uuid.Uuid.random().toString())
             GameRepository.AnalysisUploadSnapshot(
                 game = game,
+                statistics = gameStatistics(game, getPositionEvals(gameId), getReports(gameId).size),
                 reports = getReports(gameId),
                 problems = SqlDelightDrillRepository(database).getDrillCandidatesByGame(gameId),
                 revision = checkNotNull(getAnalysisRevision(gameId)),
@@ -77,6 +78,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
         if (database.analysisSyncGenerationQueries.getGeneration(gameId).executeAsOneOrNull() != generation) {
             return@transactionWithResult null
         }
+        stats.freezeBase(gameId, userId, generation, null)
         database.analysisSyncTargetQueries.freezeTarget(gameId, userId, generation, expectedGeneration, study?.kif, study?.revision)
         getAnalysisSyncTarget(gameId, userId, generation)
     }
@@ -465,6 +467,103 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
     }
 
     /** 全ゲームレコードを解析日時降順で返す。 */
+    private val stats get() = database.statisticsQueries
+    private val statsJson = Json { ignoreUnknownKeys = true }
+
+    override fun statisticsMode(owner: String) = stats.mode(owner).executeAsOneOrNull()
+    override fun setStatisticsMode(owner: String, mode: String) {
+        stats.setMode(owner, mode)
+    }
+    override fun statisticsConfirmed(owner: String) = stats.confirmed(owner).executeAsOneOrNull() == 1L
+    override fun confirmStatisticsMode(owner: String) {
+        stats.confirmMode(owner)
+    }
+    override fun statsBase(gameId: Long, owner: String, generation: String) =
+        stats.base(gameId, owner, generation).executeAsOneOrNull()?.let { it.revision to (it.use_remote == 1L) }
+
+    @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+    override fun chooseStatistics(
+        gameId: Long, owner: String, generation: String, remote: StatsChange, local: Boolean,
+    ): Boolean = database.transactionWithResult {
+        if (remote.payload == null || getByHash(remote.hash) != gameId ||
+            database.analysisSyncGenerationQueries.getGeneration(gameId).executeAsOneOrNull() != generation ||
+            stats.cachedRevision(owner, remote.hash).executeAsOneOrNull() != remote.revision
+        ) return@transactionWithResult false
+        stats.resetTarget(gameId, owner, generation)
+        database.analysisRemoteBaseQueries.saveBase(gameId, owner, remote.generation)
+        val selected = if (local) kotlin.uuid.Uuid.random().toString() else generation
+        if (local) database.analysisSyncGenerationQueries.replaceGeneration(gameId, selected)
+        stats.chooseBase(gameId, owner, selected, remote.revision, if (local) 0L else 1L)
+        true
+    }
+
+    override fun statisticsOwners(gameId: Long): Set<String> =
+        stats.bindings(gameId).executeAsList().toSet()
+
+    override fun localStatistics(owner: String?): List<LocalStats> {
+        var after = Long.MIN_VALUE
+        do {
+            val count = database.transactionWithResult {
+                val ids = stats.missing(after).executeAsList()
+                ids.lastOrNull()?.let { after = it }
+                for (id in ids) {
+                    val game = requireNotNull(getGameById(id))
+                    val row = gameStatistics(game, getPositionEvals(id), getReports(id).size)
+                    stats.saveLocal(id, statsJson.encodeToString(row))
+                }
+                ids.size
+            }
+        } while (count == 16)
+        return stats.locals(owner.orEmpty()).executeAsList().map {
+            LocalStats(it.content_hash, it.id, statsJson.decodeFromString(it.payload),
+                it.generation, it.base, it.uploaded_at == null && it.use_remote != 1L, it.expected_revision)
+        }
+    }
+
+    override fun remoteStatistics(owner: String): List<StatsChange> =
+        stats.remote(owner).executeAsList().map { statsJson.decodeFromString(it) }
+
+    override fun stagedStatistics(owner: String): List<StatsChange> =
+        stats.staged(owner).executeAsList().map { statsJson.decodeFromString(it) }
+
+    override fun stageStatistics(owner: String, rows: List<StatsChange>) {
+        database.transaction {
+            for (row in rows) stats.stage(owner, row.hash, statsJson.encodeToString(row), row.revision)
+        }
+    }
+
+    override fun rememberStatistic(owner: String, row: StatsChange) {
+        stats.saveRemote(owner, row.hash, statsJson.encodeToString(row), row.revision)
+    }
+
+    override fun forgetStatistic(owner: String, hash: String) {
+        database.transaction {
+            val version = stats.cachedRevision(owner, hash).executeAsOneOrNull() ?: 0
+            rememberStatistic(owner, StatsChange(hash, version, null, null))
+            stats.forgetStaged(owner, hash)
+        }
+    }
+
+    override fun statisticsCursor(owner: String) = stats.cursorFor(owner).executeAsOneOrNull()
+
+    override fun commitStatistics(owner: String, previous: Long?, latest: Long, rows: List<StatsChange>) {
+        database.transaction {
+            check(statisticsCursor(owner) == previous)
+            for (row in rows) rememberStatistic(owner, row)
+            stats.clearStage(owner)
+            stats.saveCursor(owner, latest, currentEpochSeconds())
+        }
+    }
+
+    override fun clearOtherStatistics(owner: String?) {
+        database.transaction {
+            stats.clearMode(owner.orEmpty())
+            stats.clearOtherStage(owner.orEmpty())
+            stats.clearRemote(owner.orEmpty())
+            stats.clearCursor(owner.orEmpty())
+        }
+    }
+
     override fun getAllGames(): List<GameRecord> {
         return database.shogiSupplementQueries
             .getAllGames()
@@ -613,6 +712,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
             database.analysisSyncGenerationQueries.deleteGeneration(gameId)
             database.analysisSyncTargetQueries.deleteTargets(gameId)
             database.analysisDeleteTargetQueries.deleteTargets(gameId)
+            stats.clearGameBase(gameId)
             database.analysisRemoteBaseQueries.deleteBases(gameId)
             database.shogiSupplementQueries.deleteAppliedAnalysisRequestsByGame(gameId)
             database.shogiSupplementQueries.deleteDrillAttemptsByGameId(gameId)
@@ -627,6 +727,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
             database.repertoireQueries.clearOutbox()
             database.repertoireQueries.clearEntries()
             database.analysisSyncGenerationQueries.deleteAllGenerations()
+            stats.clearBases()
             database.analysisSyncTargetQueries.deleteAllTargets()
             database.analysisDeleteTargetQueries.deleteAllTargets()
             database.analysisRemoteBaseQueries.deleteAllBases()

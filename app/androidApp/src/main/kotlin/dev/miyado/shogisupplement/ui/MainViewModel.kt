@@ -109,6 +109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** ホーム画面（games一覧・推定棋力カード・今日の1問）のロードを担う協力オブジェクト。 */
     private val homeViewModel: HomeViewModel by lazy {
         HomeViewModel(
+            statisticsOwner = { app.uploadOrchestrator.statisticsOwner },
             gameRepository = gameRepository,
             drillRepository = drillRepository,
             settingsRepository = settingsRepository,
@@ -117,7 +118,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 推定棋力詳細画面のロードを担う協力オブジェクト。 */
     private val strengthDetailViewModel: StrengthDetailViewModel by lazy {
-        StrengthDetailViewModel(gameRepository = gameRepository, settingsRepository = settingsRepository)
+        StrengthDetailViewModel(gameRepository, settingsRepository, statisticsOwner = { app.uploadOrchestrator.statisticsOwner })
     }
 
     /** 学習の記録の詳細画面のロードを担う協力オブジェクト。 */
@@ -171,7 +172,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 rootNavigation = rootNavigation.consumeCompletion()
                 val s = _state.value
                 if (s is MainUiState.Home) {
-                    _state.value = s.copy(isLoggedIn = user != null)
+                    _state.value = s.copy(isLoggedIn = user != null, strengthCard = null)
+                    loadHome(backgroundRefresh = true)
+                } else if (s is MainUiState.StrengthDetail) {
+                    loadHome(forceHome = true)
                 }
             }
         }
@@ -216,9 +220,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             (_state.value as? MainUiState.Home)?.visitId ?: return
         } else null
         viewModelScope.launch {
-            val isLoggedIn = app.authRepository.currentUser.value != null
+            val owner = app.uploadOrchestrator.statisticsOwner
+            val isLoggedIn = owner != null
             val result = homeViewModel.loadHomeData()
-            if (_state.value !== originState || rootNavigation.selected != originTab) return@launch
+            if (owner != app.uploadOrchestrator.statisticsOwner || _state.value !== originState || rootNavigation.selected != originTab) return@launch
             if (backgroundRefresh && (_state.value as? MainUiState.Home)?.visitId !== expectedVisit) return@launch
             _state.value = MainUiState.Home(
                 result.games,
@@ -232,6 +237,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 analyzingSessions = InProgressAnalysisRegistry.shared.sessions.value.values.toList(),
                 visitId = expectedVisit ?: Any(),
             )
+            refreshStatistics()
+
         }
     }
 
@@ -296,12 +303,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * ロード結果が null（解析済み対局が無い）の場合は何もしない
      * （カード自体がその場合は表示されないため、通常到達しない）。
      */
+    val statisticsUpload get() = app.uploadOrchestrator
+
+    fun refreshStatistics() {
+        viewModelScope.launch {
+            val owner = app.uploadOrchestrator.statisticsOwner
+            withContext(Dispatchers.IO) { app.uploadOrchestrator.syncStatistics() }
+            if (owner == null || owner != app.uploadOrchestrator.statisticsOwner) return@launch
+            val before = _state.value
+            val updated = when (before) {
+                is MainUiState.Home -> before.copy(strengthCard = homeViewModel.loadHomeData().strengthCard)
+                is MainUiState.StrengthDetail -> strengthDetailViewModel.loadStrengthDetail()?.let {
+                    MainUiState.StrengthDetail(it)
+                } ?: run { if (_state.value === before) loadHome(); return@launch }
+                else -> return@launch
+            }
+            if (_state.value === before && owner == app.uploadOrchestrator.statisticsOwner) _state.value = updated
+        }
+    }
+
     fun openStrengthDetail() {
         val origin = _state.value
         viewModelScope.launch {
             val data = strengthDetailViewModel.loadStrengthDetail() ?: return@launch
             if (_state.value !== origin) return@launch
             navigateTo(MainUiState.StrengthDetail(data))
+            refreshStatistics()
         }
     }
 

@@ -22,6 +22,24 @@ import kotlinx.coroutines.test.runTest
 /** [SupabaseUploadRepository] のドリル同期部分をPostgrest HTTPで検証する。 */
 class SupabaseDrillUploadRepositoryTest {
     @Test
+    fun statisticsPageReadsDeletionAndLegacyMissingFields() = runTest {
+        val engine = MockEngine { request ->
+            assertTrue(request.url.encodedPath.endsWith("rpc/game_stats_page"))
+            val args = kotlinx.serialization.json.Json.parseToJsonElement(request.bodyText()) as kotlinx.serialization.json.JsonObject
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("owner"), args["p_owner"])
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(7), args["p_after"])
+            respond("""{"latest":15,"rows":[
+                {"hash":"a","generation":null,"revision":10,"payload":{"side":"sente","rating":1500}},
+                {"hash":"b","generation":"deleted","revision":15,"payload":null}]}""", HttpStatusCode.OK, jsonHeaders)
+        }
+        val page = repository(engine).statisticsPage("owner", 7)
+        assertEquals(15L, page.latest)
+        assertEquals(1500, page.rows.first().payload?.rating)
+        assertEquals(null, page.rows.first().payload?.analyzed)
+        assertEquals(null, page.rows.last().payload)
+    }
+
+    @Test
     fun `旧方式では再解析の問題置換を送信しない`() = runTest {
         val engine = MockEngine { error("旧テーブルを書き換えてはいけない") }
         val result = repository(engine).syncDrillProblems("user", "hash", listOf(problem()), replaceExisting = true)

@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS stats_mode (
+    owner TEXT NOT NULL PRIMARY KEY,
+    mode TEXT NOT NULL,
+    confirmed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS stats_write_base (
+    game_id INTEGER NOT NULL REFERENCES game(id) ON DELETE CASCADE,
+    owner TEXT NOT NULL,
+    generation TEXT NOT NULL,
+    revision INTEGER,
+    use_remote INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(game_id,owner,generation)
+);
+CREATE TRIGGER IF NOT EXISTS stats_capture_generation AFTER INSERT ON analysis_sync_generation
+BEGIN
+    INSERT OR IGNORE INTO stats_write_base(game_id,owner,generation,revision)
+    SELECT new.game_id,b.user_id,new.generation,s.revision FROM analysis_remote_base b
+    JOIN game g ON g.id=b.game_id
+    JOIN synced_game_stats s ON s.owner=b.user_id AND s.hash=g.content_hash
+    WHERE b.game_id=new.game_id;
+END;

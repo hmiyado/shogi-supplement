@@ -2,11 +2,8 @@ package dev.miyado.shogisupplement.ui.strength
 
 import dev.miyado.shogisupplement.ui.text.LocalizedStrings
 
-import dev.miyado.shogisupplement.db.BlunderRecord
-import dev.miyado.shogisupplement.db.EngineMatchRate
-import dev.miyado.shogisupplement.db.GameRecord
+import dev.miyado.shogisupplement.db.LocalStats
 import dev.miyado.shogisupplement.db.GameRepository
-import dev.miyado.shogisupplement.db.PositionEvalRow
 import dev.miyado.shogisupplement.db.RatingSettings
 import dev.miyado.shogisupplement.db.SettingsRepository
 import dev.miyado.shogisupplement.rating.ShogiRank
@@ -17,7 +14,6 @@ import dev.miyado.shogisupplement.strength.StrengthEstimator
 import dev.miyado.shogisupplement.strength.StrengthNorm
 import dev.miyado.shogisupplement.ui.common.defaultIoDispatcher
 import dev.miyado.shogisupplement.ui.common.formatShortDate
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -31,35 +27,38 @@ class StrengthDetailViewModel(
     private val gameRepository: GameRepository,
     private val settingsRepository: SettingsRepository,
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher,
+    private val statisticsOwner: () -> String? = { null },
 ) {
-
-    /** 推移グラフに出す期間（30日）。 */
-    private val trendWindowSeconds = 30L * 24 * 60 * 60
 
     /** @return 解析済みでuser_sideが分かっている対局が1局も無ければ null。 */
     suspend fun loadStrengthDetail(): StrengthDetailData? = withContext(ioDispatcher) {
-        val games = gameRepository.getGamesWithUserSide()
-        var totalMoves = 0
-        val ratings = mutableListOf<Int>()
-        for (game in games) {
-            val side = game.userSide ?: continue
-            totalMoves += userMoveCount(game.moveCount, side)
-            ratings += game.rating.toInt()
-        }
-        if (ratings.isEmpty()) return@withContext null
+        val owner = statisticsOwner()
+        val records = gameRepository.statistics(owner).filter { it.stats.hasRating }
+        if (records.isEmpty()) return@withContext null
+        val ratings = records.map { requireNotNull(it.stats.rating) }
+        val totalMoves = records.sumOf { it.stats.moves }
 
         val estimate = StrengthEstimator.aggregate(ratings, totalMoves)
         val deviation = StrengthNorm.deviationScore(estimate.rating)
         val width = StrengthNorm.deviationWidth(estimate.errorMargin)
 
-        // 推移グラフは最新の解析日時から30日以内に絞り、グラフ左→右のため古い順へ戻す。
-        val latestAnalyzedAt = games.maxOf { it.analyzedAt }
-        val trendStart = latestAnalyzedAt - trendWindowSeconds
-        val recentGames = games
-            .filter { it.analyzedAt >= trendStart }
-            .sortedBy { it.analyzedAt }
+        val dated = records.filter { it.stats.analyzed != null }
+            .sortedWith(compareBy({ it.stats.analyzed }, { it.hash }))
+        val zone = kotlinx.datetime.TimeZone.currentSystemDefault()
+        val samples = dated.map { row ->
+            val stats = row.stats
+            val day = analysisDay(requireNotNull(stats.analyzed), zone)
+            val counts = if (stats.method == 1 && stats.blunders != null &&
+                stats.matched != null && stats.sampled != null) {
+                TrendCounts(requireNotNull(stats.blunders), requireNotNull(stats.matched), requireNotNull(stats.sampled))
+            } else TrendCounts()
+            TrendSample(day, requireNotNull(stats.rating), stats.moves, counts)
+        }
+        val trend = dated.zip(samples, ::buildTrendPoint)
+        val averages = movingAverage(samples, samples.firstOrNull()?.day ?: 0)
+        val localIds = records.mapTo(hashSetOf()) { it.id }
+        val games = gameRepository.getGamesWithUserSide().filter { it.id in localIds }
         val evaluations = games.associate { it.id to gameRepository.getPositionEvals(it.id) }
-        val trend = recentGames.map { buildTrendPoint(it, evaluations[it.id].orEmpty()) }
         val mateStatistics = MateStatistics.aggregate(
             opportunities = games.flatMap { game ->
                 MateOpportunities.compute(
@@ -81,44 +80,30 @@ class StrengthDetailViewModel(
         val ratingSettings = settingsRepository.getRatingSettings()
         val hasSavedRating = settingsRepository.hasUserSavedRatingSettings()
 
+        if (owner != statisticsOwner()) return@withContext null
         StrengthDetailData(
             deviation = deviation,
             rangeLow = deviation - width,
             rangeHigh = deviation + width,
             bestRank = buildBestRank(serviceRanks),
             trend = trend,
+            movingAverage = averages,
             services = buildServices(serviceRanks, serviceAccounts, ratingSettings, hasSavedRating),
             mateStatistics = mateStatistics,
         )
     }
 
-    private suspend fun buildTrendPoint(game: GameRecord, positionEvals: List<PositionEvalRow>): StrengthTrendPoint {
-        val side = requireNotNull(game.userSide)
-        val userMoves = userMoveCount(game.moveCount, side)
-        val estimate = StrengthEstimator.aggregate(listOf(game.rating.toInt()), userMoves)
-        val deviation = StrengthNorm.deviationScore(estimate.rating)
-        val width = StrengthNorm.deviationWidth(estimate.errorMargin)
-
-        val reports = gameRepository.getReports(game.id)
-        val matchResult = EngineMatchRate.compute(game.movesUsi, positionEvals, side)
-
+    private fun buildTrendPoint(game: LocalStats, sample: TrendSample): StrengthTrendPoint {
+        val estimate = StrengthEstimator.aggregate(listOf(sample.rating), sample.moves)
         return StrengthTrendPoint(
             gameId = game.id,
-            dateLabel = formatShortDate(game.analyzedAt),
-            deviation = deviation,
-            deviationWidth = width,
-            blunderRateText = blunderRateText(reports, matchResult),
-            matchRateText = matchResult?.let {
-                LocalizedStrings.matchRateValue((it.rate * 100).roundToInt(), it.matched, it.sampleMoves)
-            },
+            day = sample.day,
+            counts = sample.counts,
+            dateLabel = formatShortDate(requireNotNull(game.stats.analyzed)),
+            deviation = StrengthNorm.deviationScore(estimate.rating),
+            deviationWidth = StrengthNorm.deviationWidth(estimate.errorMargin),
         )
     }
-
-    private suspend fun blunderRateText(reports: List<BlunderRecord>, matchResult: EngineMatchRate.Result?): String? =
-        matchResult?.takeIf { it.sampleMoves > 0 }?.let {
-            val pct = (reports.size.toDouble() / it.sampleMoves * 100).roundToInt()
-            LocalizedStrings.blunderRateValue(pct, reports.size, it.sampleMoves)
-        }
 
     private suspend fun buildBestRank(serviceRanks: Map<String, Map<String, Int>>): StrengthDetailBestRank? {
         val best = bestServiceRank(serviceRanks) ?: return null
@@ -206,9 +191,4 @@ class StrengthDetailViewModel(
         return result
     }
 
-    /** 総手数から user_side の手数を算出する。先手: ceil(total/2), 後手: floor(total/2)。 */
-    private fun userMoveCount(totalMoves: Long, userSide: String): Int {
-        val t = totalMoves.toInt()
-        return if (userSide == "sente") (t + 1) / 2 else t / 2
-    }
 }

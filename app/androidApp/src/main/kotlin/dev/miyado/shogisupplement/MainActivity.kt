@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun onResume() {
         super.onResume()
+        val model: MainViewModel by viewModels()
+        model.refreshStatistics()
         (application as ShogiApp).checkForceUpdate()
     }
 
@@ -110,6 +112,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainApp(vm: MainViewModel, state: MainUiState) {
+    dev.miyado.shogisupplement.ui.StatisticsSyncDialog(vm.statisticsUpload, vm::refreshStatistics)
     val tabStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val gameListSession = dev.miyado.shogisupplement.ui.gamelist.rememberGameListSession()
     var showKifSourceSheet by remember { mutableStateOf(false) }

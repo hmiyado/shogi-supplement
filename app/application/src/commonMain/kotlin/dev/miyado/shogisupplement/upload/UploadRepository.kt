@@ -17,10 +17,19 @@ data class DrillAttemptUpload(
  * 実装: SupabaseUploadRepository（androidApp）、FakeUploadRepository（テスト）
  */
 interface UploadRepository {
+    suspend fun statisticsStage(owner: String): String? = null
+    suspend fun deleteStatGame(owner: String, hash: String, generation: String?, revision: Long?, operation: String): Boolean = false
+    suspend fun statisticsPage(owner: String, after: Long): dev.miyado.shogisupplement.db.StatsPage =
+        error("Statistics sync unavailable")
+    suspend fun completeStatistics(
+        owner: String, row: dev.miyado.shogisupplement.db.StatsChange,
+        stats: dev.miyado.shogisupplement.db.GameStats, operation: String,
+    ) = Unit
+
     data class AnalysisRemoteState(val generation: String?, val deleted: Boolean)
 
     sealed interface AnalysisUploadOutcome {
-        data class Applied(val privateWritten: Boolean) : AnalysisUploadOutcome
+        data class Applied(val privateWritten: Boolean, val statistic: dev.miyado.shogisupplement.db.StatsChange? = null) : AnalysisUploadOutcome
         data class Conflict(val currentGeneration: String?) : AnalysisUploadOutcome
         data class Superseded(val currentGeneration: String?) : AnalysisUploadOutcome
         data class Failure(val message: String) : AnalysisUploadOutcome
