@@ -56,7 +56,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0-0.6.x-compat")
             // 画面ソース（ViewModel・Composable）が参照するのは判定ロジック・UI消費型
             // （:analysis）とuse case・port（:application）、盤面表現（:kifu）のみ。
             // DBドライバ・Supabase・エンジン実行系のような具体実装は commonMain に置かない
