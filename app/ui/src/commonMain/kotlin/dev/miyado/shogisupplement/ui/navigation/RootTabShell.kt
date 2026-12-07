@@ -27,7 +27,7 @@ val LocalRootTabHost = staticCompositionLocalOf { false }
 val LocalRootDetailChanged = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 @Composable
-fun RootTabShell(selected: RootTab, visible: Boolean, screenKey: String, onSelect: (RootTab) -> Unit, holder: androidx.compose.runtime.saveable.SaveableStateHolder = rememberSaveableStateHolder(), completed: Boolean = false, onOpenCompleted: () -> Unit = {}, onResumeAnalysis: (String) -> Unit = {}, onAddGame: () -> Unit = {}, content: @Composable () -> Unit) {
+fun RootTabShell(selected: RootTab, visible: Boolean, screenKey: String, onSelect: (RootTab) -> Unit, holder: androidx.compose.runtime.saveable.SaveableStateHolder = rememberSaveableStateHolder(), completed: Boolean = false, onOpenCompleted: () -> Unit = {}, onResumeAnalysis: (String) -> Unit = {}, onAddGame: () -> Unit = {}, emptyHome: Boolean = false, content: @Composable () -> Unit) {
     val labelAnalysisCompletedBanner = stringResource(Res.string.analysis_completed_banner)
     val labelOpen = stringResource(Res.string.open)
     val labelRootAnalysisRunning = stringResource(Res.string.root_analysis_running)
@@ -56,7 +56,9 @@ fun RootTabShell(selected: RootTab, visible: Boolean, screenKey: String, onSelec
         }
         if (show && !rootTabsOverlayContent) PlatformRootTabBar(selected, onSelect, onAddGame)
     }
-    if (show && rootTabsOverlayContent) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) { PlatformRootTabBar(selected, onSelect, onAddGame) }
+    if (show && rootTabsOverlayContent) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+        CompositionLocalProvider(LocalEmptyHome provides emptyHome) { PlatformRootTabBar(selected, onSelect, onAddGame) }
+    }
     }
 }
 
@@ -81,3 +83,5 @@ expect fun PlatformGlassAction(symbol: String, label: String, icon: androidx.com
 fun StandardAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(icon, contentDescription = label) }
 }
+
+internal val LocalEmptyHome = androidx.compose.runtime.compositionLocalOf { false }

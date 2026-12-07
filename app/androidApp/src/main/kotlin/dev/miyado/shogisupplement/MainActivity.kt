@@ -88,7 +88,10 @@ class MainActivity : ComponentActivity() {
                     // コンポジションに含めない（ブロック中は他の画面を描画しない要件）。
                     ForceUpdateHost {
                         val state by vm.state.collectAsState()
-                        MainApp(vm, state)
+                        val settings = remember { dev.miyado.shogisupplement.db.AppDatabase.settingsRepository(this@MainActivity) }
+                        dev.miyado.shogisupplement.ui.walkthrough.WalkthroughGate(settings) {
+                            MainApp(vm, state)
+                        }
                     }
                 }
             }

@@ -1,0 +1,217 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>将棋サプリ｜初回紹介</title>
+<style>
+@font-face{font-family:s;src:url(../assets/fonts/ibm_plex_sans_jp_regular.ttf)}
+@font-face{font-family:h;src:url(../assets/fonts/shippori_mincho_bold.ttf)}
+@font-face{font-family:m;src:url(../assets/fonts/ibm_plex_mono_regular.ttf);unicode-range:U+0030-0039,U+002F}
+*{box-sizing:border-box}body{margin:0;background:#efe9dc;color:#211e1a;font:16px/1.65 m,s,sans-serif}
+main{margin:auto;max-width:440px;min-height:min(800px,100dvh);padding:24px;background:#f7f3ea;display:flex;flex-direction:column}
+header,label{display:flex;align-items:center;justify-content:space-between}header,b{color:#3a4b7c}
+h1{font:24px/1.5 h;margin:32px 0 16px}article,label{background:#fffdf7;border:1px solid #ddd5c4;border-radius:12px;padding:16px;margin-bottom:12px}
+p{margin:4px 0;color:#5c564c}section>p{margin-bottom:20px}b{margin-right:12px}footer{margin-top:auto;padding-top:24px}
+button,input,select{font:inherit;accent-color:#3a4b7c}button,label,select{cursor:pointer}button{width:100%;min-height:48px;color:#3a4b7c;background:none;border:0;border-radius:12px}
+#next{color:white;background:#3a4b7c}button:disabled{opacity:.45}header button{width:auto}
+label:has(input:checked){background:#e4e8f2;border-color:#3a4b7c}select,input[type=number]{width:44%;padding:8px;background:#fffdf7;border:1px solid #ddd5c4;border-radius:8px}
+#meter:not([hidden]){display:flex;gap:6px;margin-top:8px}
+i{flex:1;height:5px;border-radius:4px;background:#ddd5c4}
+i.done{background:#3a4b7c}
+figure{margin:24px auto 0;width:min(100%,340px);border:1px solid #ddd5c4;border-radius:12px;overflow:hidden;pointer-events:none}
+.report{aspect-ratio:1.28;background:center 87%/100% auto url(../../app/androidApp/src/test/snapshots/report_viewer_eval_graph_and_match_rate.png)}
+.answer{width:min(100%,250px,30vh);aspect-ratio:.68;background:top/100% auto url(../../app/androidApp/src/test/snapshots/drill_result_correct.png)}
+.trend{width:min(100%,320px,39vh);aspect-ratio:1.12;background:center 24%/100% auto url(../../app/androidApp/src/test/snapshots/strength_detail_default.png)}
+.drill{width:min(100%,310px,42vh);aspect-ratio:1.016;background:top/100% auto url(../../app/androidApp/src/test/snapshots/drill_question.png)}
+h1{margin:24px 0 12px}
+.intro{margin-block:auto;text-align:center}
+.intro p{margin:12px auto 0;max-width:20em;text-wrap:balance}
+.intro:first-of-type h1{font-size:30px;margin-top:8px}
+.art{height:min(36dvh,310px);display:grid;place-items:center}
+.art figure{margin:0}
+.drill{width:min(100%,36dvh,310px)}
+.mistake{aspect-ratio:2.35;background:center 83%/100% auto url(../../app/androidApp/src/test/snapshots/report_viewer_list_no_selection.png)}
+.progress{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:16px;font-size:14px;color:#5c564c}
+#meter:not([hidden]){margin:0;order:-1}
+i{width:7px;height:7px;flex:none}i.done{width:20px}
+.icon{width:min(168px,24dvh);border-radius:22%}
+.intro:first-of-type .art{height:auto;margin-bottom:24px}
+#count{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#skip{font-size:14px}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(42%,150px),1fr));gap:12px}
+#choices label{position:relative;aspect-ratio:1;justify-content:center;padding:6px;margin:0;font-weight:bold;font-size:14px}
+#choices input{position:absolute;top:9px;right:9px}
+#choices label:last-child{grid-column:1/-1;aspect-ratio:auto;min-height:48px;font-size:14px;font-weight:normal}
+summary{color:#3a4b7c;cursor:pointer;padding:16px 0}
+#fields p{font-size:14px}
+h1{text-wrap:balance} #choices{max-width:324px;margin:auto} main{padding:clamp(16px,5vw,24px)}
+main{position:relative;overflow:hidden;touch-action:pan-y pinch-zoom;user-select:none;height:min(850px,100dvh)}
+main>section:not([hidden]){overflow-y:auto;min-height:0}
+header,footer{flex-shrink:0}
+select{border:1px solid #ddd5c4;border-radius:6px;min-height:28px;padding:2px 8px;font-size:12px;color:#3a4b7c;width:auto}
+</style>
+<main><header><button id="back" onclick="show(step-1)">戻る</button><button id="skip" onclick="step<4?show(4):advance(false)"></button></header>
+<section class="intro">
+<div class="art"><img class="icon" alt="" src="../../app/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/Icon-1024.png"></div>
+<p>将棋サプリ</p><h1>自分の対局から、<br>棋力を伸ばす。</h1></section>
+<section class="intro" hidden><div class="art"><figure class="trend" role="img" aria-label="推定棋力の推移"></figure></div>
+<h1>今の棋力を知る</h1><p>棋譜から棋力を推定します。対局を重ねると、棋力の変化も見えてきます。</p></section>
+<section class="intro" hidden><div class="art"><figure class="mistake" role="img" aria-label="実戦の手と最善手、同じ棋力帯での悪手の頻度"></figure></div>
+<h1>直したい悪手を見つける</h1><p>同じ棋力帯の対局データをもとに、今のあなたが直せそうな悪手を見つけます。</p></section>
+<section class="intro" hidden><div class="art"><figure class="drill" role="img" aria-label="次の一手の出題局面"></figure></div>
+<h1>同じ局面でもう一度</h1><p>悪手を指した局面が「次の一手」の問題に。よりよい手を繰り返し練習できます。</p></section>
+<section hidden><h1>棋力を教えてください</h1><p>使っているサービスをすべて選んでください。次に、サービスごとに段級位やレーティングを入力します。</p><div id="choices"></div></section>
+<section hidden><h1 id="heading"></h1><p>棋譜から算出する推定棋力とは別に記録します。</p><div id="fields"></div></section>
+<section hidden><h1>初回設定はここまでです</h1><p>アプリでは規約に同意してからホームへ進みます。このモックでは入力内容を保存しません。</p>
+<a href="home-empty.html">iOSホームの表示例</a><article id="result"></article></section>
+<footer><div class="progress"><span id="count" aria-live="polite"></span>
+<div id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div><button id="next" onclick="advance()"></button></footer></main>
+<script>
+const names=['将棋ウォーズ','棋桜','将棋クエスト','lishogi','この中にはない']
+const rules=[['10分切れ負け','3分切れ負け','10秒将棋'],['真剣','カジュアル','フィッシャー','短時間']]
+let step,chosen=-1
+names.forEach((name,i)=>{
+ choices.insertAdjacentHTML('beforeend','<label>'+name+'<input type="checkbox" name="service" onchange="choose('+i+')"></label>')
+ const panel=document.createElement('div')
+ for(const rule of rules[i]||['レーティング']){
+  const label=document.createElement('label')
+  label.textContent=rule
+  const field=document.createElement(i<2?'select':'input')
+  if(i<2){
+   field.add(new Option('未入力',''))
+   for(const n of '九八七六五四三二初')field.add(new Option(n+'段'))
+   for(let n=1;n<=(i?20:30);n++)field.add(new Option(n+'級'))
+  }else{field.type='number';field.min=0;field.inputMode='numeric';field.placeholder='未入力'}
+  label.append(field);panel.append(label)
+ }
+ if(i<2){
+  const rows=[...panel.children], common=rows[0].cloneNode(true)
+  common.firstChild.textContent='段級位'
+  const select=common.lastChild
+  select.add(new Option('ルール別','mixed'))
+  select.lastChild.disabled=true
+  select.lastChild.hidden=true
+  const detail=document.createElement('details')
+  detail.innerHTML='<summary>ルール別に入力する</summary>'
+  detail.append(...rows)
+  const note=document.createElement('p')
+  note.textContent='ここで選ぶと、すべてのルールが同じ段級位になります。'
+  panel.append(common,note,detail)
+  select.onchange=()=>rows.forEach(row=>row.lastChild.value=select.value)
+  detail.onchange=()=>{
+   const values=rows.map(row=>row.lastChild.value)
+   select.value=new Set(values).size===1?values[0]:'mixed'
+  }
+ }
+ fields.append(panel)
+})
+let selected=[], none=false
+const deferred=new Set()
+function choose(index){
+ const boxes=[...choices.querySelectorAll('input')]
+ if(boxes[index].checked)boxes.forEach((box,i)=>{
+  if((index===4)!==(i===4))box.checked=false
+ })
+ none=boxes[4].checked
+ selected=[0,1,2,3].filter(i=>boxes[i].checked)
+ show(4)
+}
+function show(n){
+ step=n
+ const done=n===-1, page=done?6:Math.min(n,5)
+ chosen=selected[n-5]
+ document.querySelectorAll('section').forEach((el,i)=>el.hidden=i!==page)
+ Array.from(fields.children).forEach((el,i)=>el.hidden=i!==chosen)
+ heading.textContent=(names[chosen]||'')+'の棋力'
+ back.style.visibility=n>0?'visible':'hidden'
+ const total=5+(none?0:Math.max(1,selected.length))
+ meter.hidden=done
+ meter.innerHTML='<i></i>'.repeat(total)
+ if(!done)meter.children[n].className='done'
+ count.textContent=done?'':(n+1)+' / '+total
+ next.textContent=['次へ','次へ','次へ','次へ',none?'はじめる':'棋力を入力する',n+1===total?'はじめる':'次へ','最初から試す'][page]
+ next.disabled=n===4&&!none&&!selected.length
+ skip.hidden=done||n===3||n===4&&none
+ skip.textContent=n<4?'スキップ':n===4?'あとで':'このサービスはあとで'
+ window.scrollTo(0,0)
+}
+function rows(i){
+ return fields.children[i].querySelectorAll(i<2?'details label':'label')
+}
+function advance(save=true){
+ if(step===-1){location.reload();return}
+ if(step===4&&(!save||none)){result.textContent='サービス・棋力は未設定';show(-1);return}
+ if(step>=5){
+  if(save){
+   for(const row of rows(chosen))if(!row.lastChild.reportValidity())return
+   deferred.delete(chosen)
+  }else deferred.add(chosen)
+  if(step===4+selected.length){
+   result.replaceChildren()
+   for(const i of selected){
+    const block=document.createElement('p')
+    block.textContent=names[i]
+    if(!deferred.has(i))for(const row of rows(i)){
+     if(row.lastChild.value)block.append(document.createElement('br'),row.firstChild.textContent+'　'+row.lastChild.value)
+    }
+    if(!block.children.length)block.append('　未入力')
+    result.append(block)
+   }
+   show(-1);return
+  }
+ }
+ show(step+1)
+}
+const main=document.querySelector('main'), pages=[...main.querySelectorAll('section')]
+let drag
+main.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0||step<0||drag||e.target.closest('header,footer,input,select,summary'))return
+ drag={x:e.clientX,y:e.clientY,from:step,body:pages[Math.min(step,5)],id:e.pointerId}
+}
+window.onpointermove=e=>{
+ const d=drag
+ if(!d||d.id!==e.pointerId||d.finishing)return
+ const dx=e.clientX-d.x, dy=e.clientY-d.y
+ if(!d.preview){
+  if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy))return
+  d.dir=dx<0?1:-1
+  const target=step+d.dir
+  if(target<0||target>=meter.children.length||d.dir>0&&(next.disabled||d.body.querySelector(':invalid')))return
+  main.setPointerCapture(e.pointerId)
+  const src=pages[Math.min(target,5)], preview=src.cloneNode(true)
+  preview.inert=true
+  if(target>=5){
+   preview.querySelector('h1').textContent=names[selected[target-5]]+'の棋力'
+   Array.from(preview.querySelector('#fields').children).forEach((el,i)=>el.hidden=i!==selected[target-5])
+   preview.querySelectorAll('select').forEach((el,i)=>el.selectedIndex=src.querySelectorAll('select')[i].selectedIndex)
+  }
+  preview.hidden=false
+  const top=main.querySelector('header').offsetTop+main.querySelector('header').offsetHeight
+  const height=main.querySelector('footer').offsetTop-top
+  preview.style.cssText='position:absolute;pointer-events:none;margin:0;width:'+d.body.offsetWidth+'px;max-height:'+height+'px;left:'+d.body.offsetLeft+'px'
+  main.append(preview)
+  preview.style.top=(top+(target<4?Math.max(0,(height-preview.offsetHeight)/3):0))+'px'
+  d.preview=preview
+ }
+ d.distance=Math.max(0,Math.min(main.offsetWidth,-d.dir*dx))
+ move(d,d.distance)
+}
+function move(d,distance){
+ d.body.style.transform='translateX('+(-d.dir*distance)+'px)'
+ d.preview.style.transform='translateX('+(d.dir*(main.offsetWidth-distance))+'px)'
+}
+window.onpointerup=window.onpointercancel=e=>{
+ const d=drag
+ if(!d||d.id!==e.pointerId||d.finishing)return
+ if(!d.preview){drag=null;return}
+ d.finishing=true
+ const commit=e.type==='pointerup'&&d.distance>main.offsetWidth*.28
+ d.body.style.transition=d.preview.style.transition='transform 180ms ease-out'
+ move(d,commit?main.offsetWidth:0)
+ setTimeout(()=>{
+  d.preview.remove()
+  d.body.style.transition=d.body.style.transform=''
+  drag=null
+  if(commit&&step===d.from)d.dir>0?advance():show(step-1)
+ },185)
+}
+main.addEventListener('click',e=>{if(drag?.preview){e.preventDefault();e.stopPropagation()}},true)
+show(0)
+</script></html>

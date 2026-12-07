@@ -131,8 +131,9 @@ fun HomeScreen(
                         .adaptiveContentWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
+                    val dismiss = dev.miyado.shogisupplement.ui.walkthrough.LocalGuideDismiss.current
                     Button(
-                        onClick = onOpenKif,
+                        onClick = { dismiss?.invoke(); onOpenKif() },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(Res.string.home_open_kif))
@@ -224,7 +225,8 @@ fun HomeScreen(
             if (pastGames.isEmpty() && analyzingSessions.isEmpty()) {
                 item {
                     Text(
-                        stringResource(Res.string.home_no_games),
+                        stringResource(if (dev.miyado.shogisupplement.ui.navigation.rootTabsOverlayContent)
+                            Res.string.home_no_games_plus else Res.string.home_no_games),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )

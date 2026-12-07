@@ -34,7 +34,11 @@ actual fun PlatformRootTabBar(selected: RootTab, onSelect: (RootTab) -> Unit, on
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
     Spacer(Modifier.weight(1f))
     Box(Modifier.width(RootTabActionWidthPoints.dp).height(96.dp).padding(end = 16.dp, bottom = 8.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-        PlatformGlassAction("plus", labelHomeOpenKif, vectorResource(Res.drawable.ic_filled_add), onAddGame)
+        val dismiss = dev.miyado.shogisupplement.ui.walkthrough.LocalGuideDismiss.current
+        PlatformGlassAction("plus", labelHomeOpenKif, vectorResource(Res.drawable.ic_filled_add)) {
+            dismiss?.invoke()
+            onAddGame()
+        }
     }
     }
 }
@@ -45,12 +49,35 @@ actual val rootTabsOverlayContent: Boolean = true
 @Composable
 actual fun PlatformGlassAction(symbol: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     val callback by rememberUpdatedState(onClick)
+    val bounce = symbol == "plus" && LocalEmptyHome.current &&
+        dev.miyado.shogisupplement.ui.walkthrough.LocalGuideDismiss.current != null
+    var button by remember { mutableStateOf<UIButton?>(null) }
+    LaunchedEffect(button, bounce) {
+        val target = button ?: return@LaunchedEffect
+        if (!bounce) return@LaunchedEffect
+        val key = "firstKifu"
+        try {
+            while (true) {
+                if (target.window != null && !UIAccessibilityIsReduceMotionEnabled() &&
+                    UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
+                    val animation = platform.QuartzCore.CAKeyframeAnimation.animationWithKeyPath("transform.scale") as platform.QuartzCore.CAKeyframeAnimation
+                    animation.values = listOf(1.0, 1.55, 0.94, 1.06, 1.0)
+                    animation.duration = 0.9
+                    target.imageView?.layer?.addAnimation(animation, forKey = key)
+                }
+                kotlinx.coroutines.delay(3000)
+            }
+        } finally {
+            target.imageView?.layer?.removeAnimationForKey(key)
+        }
+    }
     val tint = androidx.compose.material3.MaterialTheme.colorScheme.primary
     androidx.compose.ui.viewinterop.UIKitView(
         factory = {
             UIButton.buttonWithType(UIButtonTypeSystem).apply {
                 configuration = if (platform.Foundation.NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 26 }) UIButtonConfiguration.glassButtonConfiguration() else UIButtonConfiguration.tintedButtonConfiguration()
                 setImage(UIImage.systemImageNamed(symbol), forState = UIControlStateNormal)
+                button = this
                 accessibilityLabel = label
                 layer.cornerRadius = 28.0
                 clipsToBounds = true

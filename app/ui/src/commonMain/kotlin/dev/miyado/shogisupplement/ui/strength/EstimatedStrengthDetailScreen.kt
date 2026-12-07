@@ -1,14 +1,8 @@
 package dev.miyado.shogisupplement.ui.strength
 
 import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import dev.miyado.shogisupplement.ui.common.CompactSelector
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import org.jetbrains.compose.resources.vectorResource
@@ -201,7 +195,7 @@ private fun TrendCard(data: StrengthDetailData) {
                 Text(stringResource(Res.string.strength_detail_trend_title),
                     style = MaterialTheme.typography.titleMedium)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TrendSelector(period, TrendPeriod.entries, { option ->
+                    CompactSelector(period, TrendPeriod.entries, { option ->
                         stringResource(when (option) {
                             TrendPeriod.WEEK -> Res.string.strength_period_week
                             TrendPeriod.MONTH -> Res.string.strength_period_month
@@ -211,7 +205,7 @@ private fun TrendCard(data: StrengthDetailData) {
                         })
                     }) { periodName = it.name }
                     if (averages.isNotEmpty()) {
-                        TrendSelector(daily, listOf(true, false), {
+                        CompactSelector(daily, listOf(true, false), {
                             stringResource(if (it) Res.string.strength_trend_average else Res.string.strength_trend_games)
                         }) { average = it }
                     }
@@ -294,39 +288,6 @@ private fun TrendDateLabels(points: List<StrengthTrendPoint>, games: Int, select
             if (labels.size > 1) place(labels.size, positions.last())
             place(0, if (labels.size == 1) 1f else 0.5f)
             for (i in 1 until labels.lastIndex) place(i + 1, positions[labels[i]])
-        }
-    }
-}
-
-@Composable
-private fun <T> TrendSelector(value: T, options: List<T>, label: @Composable (T) -> String, select: (T) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.shogiColors
-    val primary = MaterialTheme.colorScheme.primary
-    Box {
-        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = true },
-            contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.heightIn(min = 28.dp)
-                    .border(1.dp, if (expanded) primary else colors.line, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label(value), style = MaterialTheme.typography.labelMedium, color = primary)
-                Icon(vectorResource(Res.drawable.ic_filled_keyboard_arrow_down), null, tint = primary)
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { mode ->
-                val active = value == mode
-                DropdownMenuItem(
-                    modifier = Modifier.semantics { selected = active }
-                        .then(if (active) Modifier.background(colors.primarySoft) else Modifier),
-                    text = { Text(label(mode)) },
-                    leadingIcon = { if (active) Text(stringResource(Res.string.strength_trend_check), color = primary) },
-                    onClick = { select(mode); expanded = false },
-                )
-            }
         }
     }
 }

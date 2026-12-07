@@ -18,6 +18,8 @@ class FakeSettingsRepository(
 ) : SettingsRepository {
     private var ratingDeclaredAt: Long? = null
     val ratingDeclarations = mutableListOf<RatingDeclaration>()
+    val selected = mutableMapOf<String, Int?>()
+    override fun selectedServices(): Map<String, Int?> = selected
     val serviceRanks: MutableMap<String, MutableMap<String, Int>> = mutableMapOf()
     var savedServiceAccountName: String? = null
         private set

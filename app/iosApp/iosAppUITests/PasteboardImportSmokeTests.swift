@@ -64,6 +64,11 @@ final class PasteboardImportSmokeTests: XCTestCase {
         //     同意オンボーディング（iOS専用・必須）が全画面で出る（IosConsentScreenHost参照）。
         //     Supabase未設定ビルドや既に同意済みの再実行では出ないため、出たときだけ処理する
         //     （棋力設定ダイアログと同じ「出たら処理する」方式）。
+        let skip = element(labeled: "スキップ", timeout: 3)
+        if skip.exists {
+            skip.tap()
+            element(labeled: "あとで", timeout: 5).tap()
+        }
         handleConsentOnboardingIfNeeded()
 
         // 3. 「棋譜を追加する」→「クリップボードから貼り付け」
@@ -299,5 +304,60 @@ final class RootNavigationRegressionTests: XCTestCase {
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return bytes.prefix(3).map { Double($0) / 255 }
+    }
+}
+
+final class WalkthroughTests: XCTestCase {
+    func testFirstLaunch() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["walkthrough-" + UUID().uuidString]
+        app.launch()
+        func item(_ label: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        func tap(_ label: String) {
+            let target = item(label)
+            XCTAssertTrue(target.waitForExistence(timeout: 10), label)
+            target.tap()
+        }
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        XCTAssertTrue(item("スキップ").waitForExistence(timeout: 20))
+        for page in 1...4 {
+            capture("intro-\(page)")
+            app.swipeLeft()
+        }
+        XCTAssertTrue(item("棋力を教えてください").waitForExistence(timeout: 5))
+        tap("将棋ウォーズ")
+        tap("lishogi")
+        capture("services")
+        tap("棋力を入力する")
+        tap("未入力")
+        tap("九段")
+        tap("ルール別に入力する")
+        capture("ranks")
+        tap("次へ")
+        XCTAssertTrue(item("lishogiの棋力").waitForExistence(timeout: 5))
+        tap("このサービスはあとで")
+        let addButton = app.buttons["棋譜を追加する"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 10))
+        XCTAssertFalse(item("閉じる").exists)
+        capture("empty-home")
+        for _ in 0..<18 {
+            let frame = XCTAttachment(screenshot: addButton.screenshot())
+            frame.lifetime = .keepAlways
+            add(frame)
+            Thread.sleep(forTimeInterval: 0.15)
+        }
+        addButton.tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["棋譜を追加する"].waitForExistence(timeout: 10))
+        XCTAssertFalse(item("閉じる").exists)
     }
 }

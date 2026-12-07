@@ -77,9 +77,11 @@ fun RatingSettingsDialog(
     var service by remember { mutableStateOf(savedService) }
     // レーティング制サービス（lishogi・将棋クエスト）ごとの入力値。単一のstateにすると
     // サービス切替時に前のサービスの値が残ったまま別サービスとして保存されてしまうため分ける。
+    val repository = dev.miyado.shogisupplement.ui.walkthrough.LocalWalkthroughRepository.current
     val serviceRatingTexts = remember {
         mutableStateMapOf<String, String>().also { map ->
             if (savedRatingRaw != null) map[savedService] = savedRatingRaw.toString()
+            repository?.selectedServices()?.forEach { (id, rating) -> map[id] = rating?.toString().orEmpty() }
         }
     }
     // サービスごとのアカウント名（state-aware map）

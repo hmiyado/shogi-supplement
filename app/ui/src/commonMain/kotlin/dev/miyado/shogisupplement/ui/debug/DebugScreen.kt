@@ -9,6 +9,12 @@ import dev.miyado.shogisupplement.ui.generated.resources.*
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import dev.miyado.shogisupplement.db.WalkthroughStage
+import dev.miyado.shogisupplement.ui.walkthrough.LocalWalkthroughRepository
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -61,12 +67,15 @@ fun DebugScreen(
     onSave: (String) -> Boolean,
     onClear: () -> Unit,
     /** null = 削除の導線を出さない（この画面を消さずに機能だけ隠すため）。 */
-    onWipeLocalData: (() -> Unit)? = null,
+    onWipeLocalData: (suspend () -> Unit)? = null,
     backendHostInitial: String = "",
     backendIsLan: Boolean = false,
     onSaveBackend: (suspend (String?) -> Boolean)? = null,
 ) {
     var showWipeConfirm by remember { mutableStateOf(false) }
+    val wipeScope = rememberCoroutineScope()
+    var wiping by remember { mutableStateOf(false) }
+    var wipeFailed by remember { mutableStateOf(false) }
     var wiped by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf(siteBaseUrlInputInitial) }
     // 保存直後の一時フィードバック用。表示種別だけを持ち、テキストはStatusSlotが解決する
@@ -97,6 +106,29 @@ fun DebugScreen(
                 .adaptiveContentWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
+            LocalWalkthroughRepository.current?.let { repository ->
+                var seen by remember(repository) { mutableStateOf(repository.walkthroughStage() != WalkthroughStage.INTRO) }
+                var error by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().toggleable(
+                        value = seen && !wiped, enabled = !wiped && !wiping, role = Role.Switch,
+                        onValueChange = { value ->
+                            error = runCatching { repository.setWalkthroughSeen(value) }.isFailure
+                            if (!error) seen = value
+                        },
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(Res.string.debug_walkthrough_seen), Modifier.weight(1f))
+                    Switch(checked = seen && !wiped, onCheckedChange = null, enabled = !wiped && !wiping)
+                }
+                Text(
+                    stringResource(if (error) Res.string.wt_error else Res.string.debug_walkthrough_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.shogiColors.ink2,
+                )
+                Spacer(Modifier.height(16.dp))
+            }
             if (onSaveBackend != null) {
                 DebugBackendSection(backendHostInitial, backendIsLan, onSaveBackend)
             }
@@ -157,9 +189,10 @@ fun DebugScreen(
 
             if (onWipeLocalData != null) {
                 Spacer(Modifier.height(24.dp))
-                ShogiSecondaryButton(onClick = { showWipeConfirm = true }) {
+                ShogiSecondaryButton(onClick = { if (!wiping && !wiped) showWipeConfirm = true }) {
                     Text(stringResource(Res.string.debug_wipe_local_data))
                 }
+                if (wipeFailed) Text(stringResource(Res.string.debug_wipe_failed), color = MaterialTheme.colorScheme.error)
                 if (wiped) {
                     Text(
                         text = stringResource(Res.string.debug_wipe_done),
@@ -177,9 +210,21 @@ fun DebugScreen(
             text = { Text(UiStrings.DEBUG_WIPE_DIALOG_TEXT) },
             confirmButton = {
                 TextButton(onClick = {
-                    onWipeLocalData()
                     showWipeConfirm = false
-                    wiped = true
+                    wiping = true
+                    wipeFailed = false
+                    wipeScope.launch {
+                        try {
+                            onWipeLocalData()
+                            wiped = true
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            wipeFailed = true
+                        } finally {
+                            wiping = false
+                        }
+                    }
                 }) { Text(stringResource(Res.string.account_delete_confirm)) }
             },
             dismissButton = {

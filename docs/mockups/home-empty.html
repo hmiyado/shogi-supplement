@@ -1,0 +1,21 @@
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>@font-face{font-family:s;src:url(../assets/fonts/ibm_plex_sans_jp_regular.ttf)}@font-face{font-family:h;src:url(../assets/fonts/shippori_mincho_bold.ttf)}body{margin:0;background:#efe9dc;color:#211e1a;font:15px/1.8 s}main{margin:auto;max-width:390px;background:#f7f3ea;height:min(820px,100dvh);display:flex;flex-direction:column}header,footer{padding:16px;display:flex;align-items:center;justify-content:space-between}header,b{font:22px h}section{text-align:center;padding:48px 16px}p{color:#5c564c}i,nav{display:inline-grid;place-items:center;border-radius:48px;background:#fffdf7;border:1px solid #ddd5c4}i{font:24px s;width:42px;height:42px;vertical-align:middle}footer{margin-top:auto}footer i{width:56px;height:56px}nav{width:75%;height:56px}footer button{width:56px;height:56px;border-radius:50%;background:#fffdf7;color:#211e1a;font:26px s;border:1px solid #ddd5c4;cursor:pointer;box-shadow:0 3px 12px #211e1a20}
+footer button{position:relative;flex:none;background:linear-gradient(145deg,#ffffffaa,#fffdf74d);backdrop-filter:blur(16px);box-shadow:inset 0 1px 1px white,0 3px 12px #211e1a20}
+footer button span{display:block;line-height:1}
+aside{text-align:center;height:56px;display:grid;place-items:center}
+aside button{font:14px s;color:#3a4b7c;padding:8px 16px;border:1px solid #ddd5c4;border-radius:24px;background:#fffdf7;cursor:pointer}
+main{height:min(820px,calc(100dvh - 56px))}
+</style>
+<aside><button id="play">動きを再生（モック用）</button></aside><main><header>将棋サプリ <span>⚙</span></header><section><b>最初の棋譜を追加しましょう</b><p>右下の＋ボタンをタップすると、<br>棋譜の貼り付けやファイルの選択ができます。</p></section><footer><nav>ホーム　　 棋譜　　 定跡</nav><button aria-label="棋譜を追加する" id="add"><span>＋</span></button></footer></main>
+<script>
+let animation, tapped=false
+function replay(){
+ animation?.cancel()
+ animation=add.firstChild.animate([1,1.55,.94,1.06,1,1].map((scale,i)=>({offset:[0,.075,.15,.225,.3,1][i],transform:'scale('+scale+')',easing:'ease-in-out'})),{duration:3000,iterations:reduce.matches?1:Infinity})
+}
+play.onclick=replay
+add.onclick=()=>{tapped=true;animation?.cancel()}
+const reduce=matchMedia('(prefers-reduced-motion:reduce)')
+if(reduce.matches)play.textContent='自動再生オフ · 動きを試す'
+else document.fonts.ready.then(()=>setTimeout(()=>{if(!tapped&&!animation&&!reduce.matches)replay()},500))
+</script>
