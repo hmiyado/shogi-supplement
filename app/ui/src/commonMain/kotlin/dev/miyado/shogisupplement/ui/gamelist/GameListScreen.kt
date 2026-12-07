@@ -1,6 +1,7 @@
 package dev.miyado.shogisupplement.ui.gamelist
 
 
+import dev.miyado.shogisupplement.ui.common.RootTabTopBar
 import dev.miyado.shogisupplement.ui.text.title
 
 import org.jetbrains.compose.resources.vectorResource
@@ -33,7 +34,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import dev.miyado.shogisupplement.ui.common.EmptyGameListMessage
 import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -149,8 +150,7 @@ fun GameListScreen(
     Scaffold(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
-            TopAppBar(
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = if (dev.miyado.shogisupplement.ui.navigation.rootTabsOverlayContent) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface),
+            RootTabTopBar(
                 title = {
                     Text(
                         if (selectionMode) {
@@ -229,6 +229,9 @@ fun GameListScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (totalCount == 0 && (paged == null || snapshot != null)) {
+                item { EmptyGameListMessage(Modifier.padding(top = 8.dp)) }
+            }
             if (totalCount > 0) {
                 item {
                     GameListFilterHeader(

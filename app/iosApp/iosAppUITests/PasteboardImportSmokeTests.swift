@@ -308,6 +308,38 @@ final class RootNavigationRegressionTests: XCTestCase {
 }
 
 final class WalkthroughTests: XCTestCase {
+    func testRootHeadersAndEmptyGames() {
+        let app = XCUIApplication()
+        app.launchArguments = ["walkthrough-" + UUID().uuidString]
+        app.launch()
+        let skip = app.buttons["スキップ"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 20))
+        skip.tap()
+        app.buttons["あとで"].tap()
+        let home = app.staticTexts["将棋サプリ"]
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        let baseline = home.frame
+        let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "右下の＋ボタン")).firstMatch
+        XCTAssertTrue(message.exists)
+        let homeMessage = message.label
+        let tabs = app.tabBars.firstMatch
+        for (position, name) in [(0.5, "棋譜一覧"), (0.83, "定跡一覧")] {
+            tabs.coordinate(withNormalizedOffset: CGVector(dx: position, dy: 0.5)).tap()
+            let title = app.staticTexts[name]
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            XCTAssertEqual(title.frame.midY, baseline.midY, accuracy: 1)
+            XCTAssertEqual(title.frame.height, baseline.height, accuracy: 1)
+            if name == "棋譜一覧" {
+                XCTAssertTrue(message.waitForExistence(timeout: 5))
+                XCTAssertEqual(message.label, homeMessage)
+            }
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
     func testFirstLaunch() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
