@@ -138,7 +138,7 @@ VRT（Roborazzi golden）と単体テストで見える範囲は載せない。�
 
 ## 4. 渡す
 
-チェックリストは作業ログ置き場（`CLAUDE.md`参照・git管理外）へ`<バージョン>-ios-device-check.md`
+チェックリストは作業ログ置き場（`AGENTS.md`参照・git管理外）へ`<バージョン>-ios-device-check.md`
 として書き、冒頭に対象コミット範囲・構成（Debug/Debug-Engineless）・`.app`のパスを記す。
 確認結果を受け取ったら同じファイルに追記する。修正が要る指摘が出たら、
 コミット前に`self-code-review`を回す。

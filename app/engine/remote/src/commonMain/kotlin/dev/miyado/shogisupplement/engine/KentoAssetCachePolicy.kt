@@ -4,7 +4,7 @@ package dev.miyado.shogisupplement.engine
  * WASMバイナリのローカルキャッシュの版管理・完全性判定。
  *
  * I/Oとハッシュ計算はこの型の外が担う。判断だけを純粋関数で持つのは、iOSに
- * ユニットテスト基盤が無く検証をJVMテストで完結させるため（CLAUDE.md参照）。
+ * ユニットテスト基盤が無く検証をJVMテストで完結させるため（AGENTS.md参照）。
  */
 object KentoAssetCachePolicy {
 

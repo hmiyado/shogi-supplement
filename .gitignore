@@ -121,8 +121,6 @@ docs/composeResources/
 engine-wasm/upstream/
 engine-wasm/out-browser/
 
-# codex（OpenAI CLI）がローカルに生成する設定・指示ファイル。
-# 指示の正はCLAUDE.mdで、AGENTS.mdはそこから複製された古い版になりうる。
-AGENTS.md
+# Codex のローカル設定。
 .codex/
 .agents/

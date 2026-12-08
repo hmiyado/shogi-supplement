@@ -3,7 +3,7 @@ package dev.miyado.shogisupplement.engine
 /**
  * WASMバイナリ（KentoAssetCache.swift）配信元URLのDEBUGオーバーライド入力を正規化する純粋関数。
  *
- * iOSにXCTest等のユニットテスト基盤が無く検証方針がJVMテスト完結（CLAUDE.md参照）のため、
+ * iOSにXCTest等のユニットテスト基盤が無く検証方針がJVMテスト完結（AGENTS.md参照）のため、
  * 手入力の妥当性判断はここに置きjvmTestで検証できるようにする。
  *
  * http(s)スキーム必須・ホスト空文字禁止という最低限の妥当性だけを見る（TLD要否等は判定しない。
