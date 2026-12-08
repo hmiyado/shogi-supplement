@@ -14,6 +14,82 @@ import kotlin.test.assertTrue
  */
 class SettingsRepositoryTest {
 
+    @Test
+    fun walkthroughPersistsEachServiceOnceAndKeepsEstimate() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        ShogiSupplementDatabase.Schema.create(driver)
+        fun reopen() = SqlDelightSettingsRepository(ShogiSupplementDatabase(driver))
+        val repo = reopen()
+        repo.saveRating(1920)
+        assertEquals(WalkthroughStage.INTRO, repo.walkthroughStage())
+        repo.completeWalkthrough(listOf(
+            ServiceDeclaration("shogi_wars", ranks = mapOf("10min" to -2, "3min" to 1)),
+            ServiceDeclaration("kiou"),
+            ServiceDeclaration("shogi_quest", 1600),
+            ServiceDeclaration("lishogi", 1800),
+        ))
+        val restored = reopen()
+        assertEquals(WalkthroughStage.HOME_GUIDE, restored.walkthroughStage())
+        restored.completeWalkthrough(listOf(ServiceDeclaration("lishogi", 100)))
+        assertEquals(1920, restored.getRating())
+        assertEquals(mapOf("lishogi" to 1800, "shogi_quest" to 1600, "kiou" to null, "shogi_wars" to null), restored.selectedServices())
+        assertEquals(4, restored.getRatingDeclarationsAtOrBefore(Long.MAX_VALUE).size)
+        assertEquals(-2, restored.getAllServiceRanks()["shogi_wars"]?.get("10min"))
+        restored.dismissHomeGuide()
+        assertEquals(WalkthroughStage.COMPLETE, reopen().walkthroughStage())
+    }
+
+    @Test
+    fun skippedWalkthroughDoesNotDeclareDefaultRating() {
+        val repo = newRepository()
+        repo.completeWalkthrough(emptyList())
+        assertFalse(repo.hasUserSavedRatingSettings())
+        assertEquals(WalkthroughStage.HOME_GUIDE, repo.walkthroughStage())
+    }
+
+    @Test
+    fun existingInstallationSkipsIntroAndRetainsDeclaredRating() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        ShogiSupplementDatabase.Schema.create(driver)
+        val repo = SqlDelightSettingsRepository(ShogiSupplementDatabase(driver))
+        repo.saveRatingSettings("shogi_quest", 1700, null, null)
+        driver.execute(null, "DROP TABLE walkthrough", 0)
+        driver.execute(null, "DROP TABLE selected_service", 0)
+        ShogiSupplementDatabase.Schema.migrate(driver, 30, 31)
+        assertEquals(WalkthroughStage.COMPLETE, repo.walkthroughStage())
+        assertEquals(1700, repo.selectedServices()["shogi_quest"])
+    }
+
+    @Test
+    fun wipingLocalDataRestartsWalkthroughAfterReopen() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        ShogiSupplementDatabase.Schema.create(driver)
+        val database = ShogiSupplementDatabase(driver)
+        val settings = SqlDelightSettingsRepository(database)
+        settings.completeWalkthrough(listOf(ServiceDeclaration("lishogi", 1600)))
+        settings.dismissHomeGuide()
+        SqlDelightGameRepository(database).deleteAllLocalData()
+        val reopened = SqlDelightSettingsRepository(ShogiSupplementDatabase(driver))
+        assertEquals(WalkthroughStage.INTRO, reopened.walkthroughStage())
+        assertTrue(reopened.selectedServices().isEmpty())
+        reopened.completeWalkthrough(emptyList())
+        assertEquals(WalkthroughStage.HOME_GUIDE, reopened.walkthroughStage())
+    }
+
+    @Test
+    fun debugTogglePreservesRatingsEvenWhenDeferredOnReplay() {
+        val repo = newRepository()
+        repo.completeWalkthrough(listOf(ServiceDeclaration("lishogi", 1800)))
+        repo.setWalkthroughSeen(false)
+        repo.dismissHomeGuide()
+        assertEquals(WalkthroughStage.INTRO, repo.walkthroughStage())
+        repo.setWalkthroughSeen(true)
+        assertEquals(WalkthroughStage.COMPLETE, repo.walkthroughStage())
+        repo.setWalkthroughSeen(false)
+        repo.completeWalkthrough(listOf(ServiceDeclaration("lishogi")))
+        assertEquals(1800, repo.selectedServices()["lishogi"])
+    }
+
     private fun newRepository(): SettingsRepository {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         ShogiSupplementDatabase.Schema.create(driver)

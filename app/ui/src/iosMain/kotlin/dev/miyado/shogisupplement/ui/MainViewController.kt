@@ -142,14 +142,19 @@ import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 /** Supabase設定時、未同意なら他ルートを遮断し、同意処理の完了後だけホームへ進める。 */
 @OptIn(ExperimentalNativeApi::class)
 fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navigation.rootTabHostController {
-    remember { DatabaseFactory.configureNamespace(DebugBackendStore.namespace) }
+    val walkthroughTest = remember {
+        if (Platform.isDebugBinary) platform.Foundation.NSProcessInfo.processInfo.arguments
+            .filterIsInstance<String>().firstOrNull { it.matches(Regex("walkthrough-[A-Fa-f0-9-]{36}")) }
+        else null
+    }
+    remember { DatabaseFactory.configureNamespace(walkthroughTest ?: DebugBackendStore.namespace) }
     val gameRepository = remember { DatabaseFactory.gameRepository() }
     val drillRepository = remember { DatabaseFactory.drillRepository() }
     val settingsRepository = remember { DatabaseFactory.settingsRepository() }
     // Supabase設定が供給されているときだけアカウント導線と自動アップロードを有効化する
     // （未設定ビルドでは設定画面の行ごと非表示 = graceful degradation）。
     val supabaseServices = remember {
-        IosSupabaseConfig.load()?.let { config ->
+        if (walkthroughTest != null) null else IosSupabaseConfig.load()?.let { config ->
             SupabaseServices(
                 config.url,
                 config.key,
@@ -228,20 +233,24 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
                             buildNumber = currentBuildNumber(),
                             onOpenStore = { decision.storeUrl?.let { openUrl(it) } },
                         )
-                    } else if (showConsent && services != null) {
-                        IosConsentScreenHost(
-                            services = services,
-                            onAccepted = { showConsent = false },
-                        )
                     } else {
-                        DemoApp(
-                            gameRepository,
-                            drillRepository,
-                            settingsRepository,
-                            supabaseServices,
-                            controller,
-                            analysisBaseUrl,
-                        )
+                        dev.miyado.shogisupplement.ui.walkthrough.WalkthroughGate(settingsRepository) {
+                            if (showConsent && services != null) {
+                                IosConsentScreenHost(
+                                    services = services,
+                                    onAccepted = { showConsent = false },
+                                )
+                            } else {
+                                DemoApp(
+                                    gameRepository,
+                                    drillRepository,
+                                    settingsRepository,
+                                    supabaseServices,
+                                    controller,
+                                    analysisBaseUrl,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -521,6 +530,7 @@ private fun DemoApp(
     dev.miyado.shogisupplement.ui.navigation.RootTabShell(
         selected = rootNavigation.selected, visible = rootNavigation.showsTabs(route.destination),
         holder = tabStateHolder,
+        emptyHome = route == DemoRoute.Home && homeData?.games?.isEmpty() == true && analyzingSessions.isEmpty(),
         onResumeAnalysis = controller::resumeAnalyzing,
         onAddGame = { showKifSourceDialog = true },
         completed = rootNavigation.completedGameId != null,
@@ -1229,7 +1239,6 @@ private fun IosDebugScreenHost(
     gameRepository: GameRepository,
     services: SupabaseServices?,
 ) {
-    val scope = rememberCoroutineScope()
     var effectiveInfo by remember { mutableStateOf(WasmSiteOverrideStore.effectiveInfo()) }
     val savedInitial = remember { WasmSiteOverrideStore.savedValue() ?: "" }
 
@@ -1259,11 +1268,9 @@ private fun IosDebugScreenHost(
         // 解析エンジンのキャッシュは消さない: 初期状態の確認を繰り返すたびに
         // 数十MBの再取得を強いるため。
         onWipeLocalData = {
-            scope.launch {
-                services?.authRepository?.signOut()
-                services?.transferSecretStore?.clear()
-                gameRepository.deleteAllLocalData()
-            }
+            services?.authRepository?.signOut()
+            services?.transferSecretStore?.clear()
+            gameRepository.deleteAllLocalData()
         },
     )
 }

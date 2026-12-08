@@ -1,7 +1,20 @@
 package dev.miyado.shogisupplement.db
 
+enum class WalkthroughStage { INTRO, HOME_GUIDE, COMPLETE }
+
+data class ServiceDeclaration(
+    val service: String,
+    val rating: Int? = null,
+    val ranks: Map<String, Int> = emptyMap(),
+)
+
 /** user_settings・サービスアカウント・段級（service_rank）・保存条件の永続化リポジトリのインターフェース。 */
 interface SettingsRepository {
+    fun walkthroughStage(): WalkthroughStage = WalkthroughStage.COMPLETE
+    fun completeWalkthrough(services: List<ServiceDeclaration>) = Unit
+    fun setWalkthroughSeen(seen: Boolean) = Unit
+    fun dismissHomeGuide() = Unit
+    fun selectedServices(): Map<String, Int?> = emptyMap()
 
     /** ユーザーレートを保存する（upsert）。 */
     fun saveRating(rating: Int)

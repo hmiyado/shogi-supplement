@@ -580,3 +580,31 @@ SELECT EXISTS(
 
 countAttemptsForQuestion:
 SELECT COUNT(*) FROM drill_attempt WHERE blunder_report_id = ?;
+
+CREATE TABLE IF NOT EXISTS walkthrough (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    guide_pending INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS selected_service (
+    service TEXT NOT NULL PRIMARY KEY,
+    rating INTEGER
+);
+
+walkthroughState:
+SELECT guide_pending FROM walkthrough WHERE id = 1;
+
+setWalkthroughState:
+INSERT OR REPLACE INTO walkthrough VALUES (1, ?);
+
+selectedServices:
+SELECT * FROM selected_service;
+
+selectService:
+INSERT OR REPLACE INTO selected_service VALUES (?, ?);
+
+clearSelectedServices:
+DELETE FROM selected_service;
+
+resetWalkthrough:
+DELETE FROM walkthrough;

@@ -123,9 +123,10 @@ class StrengthDetailViewModel(
     ): List<StrengthDetailService> {
         val result = mutableListOf<StrengthDetailService>()
 
+        val selected = settingsRepository.selectedServices()
         val warsAccount = serviceAccounts["shogi_wars"]
         val warsRanks = serviceRanks["shogi_wars"].orEmpty()
-        if (warsAccount != null || warsRanks.isNotEmpty()) {
+        if ("shogi_wars" in selected || warsAccount != null || warsRanks.isNotEmpty()) {
             result += StrengthDetailService(
                 serviceId = "shogi_wars",
                 label = LocalizedStrings.serviceLabel("shogi_wars"),
@@ -139,16 +140,13 @@ class StrengthDetailViewModel(
             )
         }
 
-        // レーティングは単一行のsettings（rating_service列）に紐づくため、
-        // 最後に選ばれたサービスのときだけ有効になる。レート欄を空のまま保存すると
-        // 0が入るため、0は未申告として扱う。
         val lishogiAccount = serviceAccounts["lishogi"]
-        val lishogiRating = if (ratingSettings.service == "lishogi" && hasSavedRating && ratingSettings.ratingRaw > 0) {
+        val lishogiRating = selected["lishogi"] ?: if (ratingSettings.service == "lishogi" && hasSavedRating && ratingSettings.ratingRaw > 0) {
             ratingSettings.ratingRaw
         } else {
             null
         }
-        if (lishogiAccount != null || lishogiRating != null) {
+        if ("lishogi" in selected || lishogiAccount != null || lishogiRating != null) {
             result += StrengthDetailService(
                 serviceId = "lishogi",
                 label = LocalizedStrings.serviceLabel("lishogi"),
@@ -158,12 +156,12 @@ class StrengthDetailViewModel(
         }
 
         val questAccount = serviceAccounts["shogi_quest"]
-        val questRating = if (ratingSettings.service == "shogi_quest" && hasSavedRating && ratingSettings.ratingRaw > 0) {
+        val questRating = selected["shogi_quest"] ?: if (ratingSettings.service == "shogi_quest" && hasSavedRating && ratingSettings.ratingRaw > 0) {
             ratingSettings.ratingRaw
         } else {
             null
         }
-        if (questAccount != null || questRating != null) {
+        if ("shogi_quest" in selected || questAccount != null || questRating != null) {
             result += StrengthDetailService(
                 serviceId = "shogi_quest",
                 label = LocalizedStrings.serviceLabel("shogi_quest"),
@@ -174,7 +172,7 @@ class StrengthDetailViewModel(
 
         val kiouAccount = serviceAccounts["kiou"]
         val kiouRanks = serviceRanks["kiou"].orEmpty()
-        if (kiouAccount != null || kiouRanks.isNotEmpty()) {
+        if ("kiou" in selected || kiouAccount != null || kiouRanks.isNotEmpty()) {
             result += StrengthDetailService(
                 serviceId = "kiou",
                 label = LocalizedStrings.serviceLabel("kiou"),

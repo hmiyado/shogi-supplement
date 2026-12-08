@@ -239,6 +239,22 @@ class KifImportControllerTest {
     }
 
     @Test
+    fun undatedGameUsesMatchingServiceInsteadOfLastSelectedRating() {
+        val settings = FakeSettingsRepository(serviceAccounts = mutableMapOf("shogi_wars" to "miyado"))
+        settings.selected["shogi_wars"] = null
+        settings.selected["lishogi"] = 1600
+        settings.saveServiceRank("shogi_wars", "10min", -2)
+        settings.saveRatingDeclarationHistory("shogi_wars", -2, "10min", 123L)
+        settings.saveRatingSettings("lishogi", 1600, null, null)
+        val (controller, recorder) = build(settings)
+        controller.beginFromFile("game.kif", warsKif)
+        controller.confirmSide("sente", skipNext = false)
+        assertEquals("shogi_wars", recorder.last.ratingService)
+        assertEquals(-2L, recorder.last.ratingRaw)
+        assertEquals(123L, recorder.last.ratingDeclaredAt)
+    }
+
+    @Test
     fun `段級位制のサービスでは棋譜のルールで申告段級位を記録する`() {
         val settings = FakeSettingsRepository(serviceAccounts = mutableMapOf("shogi_wars" to "miyado"))
         settings.saveRatingSettings("shogi_wars", null, null, "miyado")

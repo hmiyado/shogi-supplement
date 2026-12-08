@@ -1,6 +1,7 @@
 package dev.miyado.shogisupplement.ui.home
 
 
+import dev.miyado.shogisupplement.ui.common.RootTabTopBar
 import dev.miyado.shogisupplement.ui.text.title
 
 import org.jetbrains.compose.resources.vectorResource
@@ -39,7 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import dev.miyado.shogisupplement.ui.common.EmptyGameListMessage
 import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -95,16 +96,12 @@ fun HomeScreen(
     Scaffold(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
-            TopAppBar(
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = if (dev.miyado.shogisupplement.ui.navigation.rootTabsOverlayContent) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface),
+            RootTabTopBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppTitleIcon()
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.app_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
+                        Text(stringResource(Res.string.app_title))
                     }
                 },
                 actions = {
@@ -131,8 +128,9 @@ fun HomeScreen(
                         .adaptiveContentWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
+                    val dismiss = dev.miyado.shogisupplement.ui.walkthrough.LocalGuideDismiss.current
                     Button(
-                        onClick = onOpenKif,
+                        onClick = { dismiss?.invoke(); onOpenKif() },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(Res.string.home_open_kif))
@@ -223,11 +221,7 @@ fun HomeScreen(
 
             if (pastGames.isEmpty() && analyzingSessions.isEmpty()) {
                 item {
-                    Text(
-                        stringResource(Res.string.home_no_games),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    EmptyGameListMessage(Modifier.padding(top = 8.dp))
                 }
             } else {
                 item {

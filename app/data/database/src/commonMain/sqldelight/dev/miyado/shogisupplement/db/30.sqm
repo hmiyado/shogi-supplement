@@ -1,0 +1,15 @@
+
+CREATE TABLE IF NOT EXISTS walkthrough (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    guide_pending INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS selected_service (
+    service TEXT NOT NULL PRIMARY KEY,
+    rating INTEGER
+);
+
+INSERT OR IGNORE INTO walkthrough VALUES (1, 0);
+INSERT OR IGNORE INTO selected_service
+SELECT rating_service, rating_raw FROM user_settings
+WHERE rating_service IN ('lishogi', 'shogi_quest') AND rating_raw > 0 AND rating_declared_at IS NOT NULL;

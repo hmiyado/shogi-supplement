@@ -195,6 +195,10 @@ class KifImportController(
         val gameStartedAt = runCatching { KifParser().parse(currentStep.kif.kifText).headers["開始日時"] }
             .getOrNull()
             ?.let(::parseKifStartAtJst)
+        val services = settingsRepository.selectedServices()
+        val source = currentStep.kif.sourcePlace.let { if (it == "wars") "shogi_wars" else it }
+        val useService = gameStartedAt == null && source != null && source in services
+        val ranks = settingsRepository.getAllServiceRanks()
         val history = gameStartedAt
             ?.let { settingsRepository.getRatingDeclarationsAtOrBefore(it) }
             ?.firstOrNull { declaration -> declarationMatchesGame(declaration, currentStep.kif) }
@@ -202,6 +206,12 @@ class KifImportController(
         val declared = when {
             history != null -> history
             gameStartedAt != null -> null
+            useService -> settingsRepository.getRatingDeclarationsAtOrBefore(Long.MAX_VALUE)
+                .firstOrNull { entry ->
+                    entry.service == source && declarationMatchesGame(entry, currentStep.kif) &&
+                        entry.ratingRaw == (entry.ratingRule?.let { ranks[source]?.get(it) } ?: services[source])
+                }
+            services.isNotEmpty() && source != null && source != currentSettings?.service -> null
             else -> currentSettings?.let {
                 RatingDeclaration(
                     service = it.service,
@@ -213,8 +223,8 @@ class KifImportController(
         }
         // 日時のない棋譜では、段級位制のサービスだけ現在のルールから値を引き直す。
         val rank = declaredRankForGame(
-            service = currentSettings?.service,
-            serviceRanks = settingsRepository.getAllServiceRanks(),
+            service = declared?.service,
+            serviceRanks = ranks,
             sourcePlace = currentStep.kif.sourcePlace,
             timeControlRaw = currentStep.kif.timeControlRaw,
             byoyomiRaw = currentStep.kif.byoyomiRaw,

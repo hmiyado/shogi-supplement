@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.repertoire
 
+import dev.miyado.shogisupplement.ui.common.RootTabTopBar
 import dev.miyado.shogisupplement.ui.text.title
 
 import org.jetbrains.compose.resources.stringResource
@@ -147,15 +148,28 @@ private fun RepertoireScreenContent(
     )
     Scaffold(
         contentWindowInsets = scaffoldContentInsets(),
-        topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = if (dev.miyado.shogisupplement.ui.navigation.rootTabsOverlayContent) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface), title = { Text(if (selectionMode) stringResource(Res.string.text_game_list_selected_count, deleteIds.size) else labelRepertoireListTitle) }, navigationIcon = {
-            if (selectionMode) IconButton(onClick = { exitSelection() }) { Icon(vectorResource(Res.drawable.ic_filled_close), labelSelectionFinish) }
-            else if (!dev.miyado.shogisupplement.ui.navigation.LocalRootTabHost.current) IconButton(onClick = onBack) { Icon(vectorResource(Res.drawable.ic_auto_mirrored_filled_arrow_back), labelBack) }
-        }, actions = {
-            if (lines.isNotEmpty()) IconButton(
-                onClick = { if (selectionMode) deleteTargets = lines.filter { it.id in deleteIds } else selectionMode = true },
-                enabled = !selectionMode || deleteIds.isNotEmpty(),
-            ) { Icon(vectorResource(Res.drawable.ic_outlined_delete), if (selectionMode) labelRepertoireDelete else labelRepertoireSelectDelete, tint = MaterialTheme.colorScheme.error) }
-        }) },
+        topBar = {
+            RootTabTopBar(
+                title = {
+                    Text(if (selectionMode) stringResource(Res.string.text_game_list_selected_count, deleteIds.size) else labelRepertoireListTitle)
+                },
+                navigationIcon = {
+                    if (selectionMode) {
+                        IconButton(onClick = { exitSelection() }) { Icon(vectorResource(Res.drawable.ic_filled_close), labelSelectionFinish) }
+                    } else if (!dev.miyado.shogisupplement.ui.navigation.LocalRootTabHost.current) {
+                        IconButton(onClick = onBack) { Icon(vectorResource(Res.drawable.ic_auto_mirrored_filled_arrow_back), labelBack) }
+                    }
+                },
+                actions = {
+                    if (lines.isNotEmpty()) IconButton(
+                        onClick = { if (selectionMode) deleteTargets = lines.filter { it.id in deleteIds } else selectionMode = true },
+                        enabled = !selectionMode || deleteIds.isNotEmpty(),
+                    ) {
+                        Icon(vectorResource(Res.drawable.ic_outlined_delete), if (selectionMode) labelRepertoireDelete else labelRepertoireSelectDelete, tint = MaterialTheme.colorScheme.error)
+                    }
+                },
+            )
+        },
         bottomBar = {
             Button(onClick = { openStudy(Uuid.random().toString()) }, enabled = owner != null,
                 modifier = Modifier.fillMaxWidth().padding(bottom = dev.miyado.shogisupplement.ui.navigation.LocalRootTabBottomPadding.current).padding(16.dp), shape = MaterialTheme.shapes.medium) { Text(labelRepertoireAdd) }

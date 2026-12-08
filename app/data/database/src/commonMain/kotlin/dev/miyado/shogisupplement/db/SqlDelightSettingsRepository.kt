@@ -8,6 +8,42 @@ import kotlinx.serialization.json.Json
 /** user_settings・サービスアカウント・段級（service_rank）のDB永続化リポジトリ（[SettingsRepository]のSQLDelight実装）。 */
 class SqlDelightSettingsRepository(private val database: ShogiSupplementDatabase) : SettingsRepository {
 
+    override fun walkthroughStage() = when (database.shogiSupplementQueries.walkthroughState().executeAsOneOrNull()) {
+        null -> WalkthroughStage.INTRO
+        1L -> WalkthroughStage.HOME_GUIDE
+        else -> WalkthroughStage.COMPLETE
+    }
+
+    override fun selectedServices() = database.shogiSupplementQueries.selectedServices()
+        .executeAsList().associate { it.service to it.rating?.toInt() }
+
+    override fun completeWalkthrough(services: List<ServiceDeclaration>) {
+        database.transaction {
+            if (walkthroughStage() != WalkthroughStage.INTRO) return@transaction
+            val existing = selectedServices()
+            for (entry in services.asReversed()) {
+                if (entry.rating == null && entry.ranks.isEmpty() && entry.service in existing) continue
+                database.shogiSupplementQueries.selectService(entry.service, entry.rating?.toLong())
+                if (entry.rating != null || entry.ranks.isNotEmpty()) {
+                    saveRatingSettingsBundle(
+                        entry.service, entry.rating, null, getAllServiceAccounts(),
+                        mapOf(entry.service to entry.ranks),
+                    )
+                }
+            }
+            database.shogiSupplementQueries.setWalkthroughState(1)
+        }
+    }
+
+    override fun setWalkthroughSeen(seen: Boolean) {
+        if (seen) database.shogiSupplementQueries.setWalkthroughState(0)
+        else database.shogiSupplementQueries.resetWalkthrough()
+    }
+
+    override fun dismissHomeGuide() {
+        if (walkthroughStage() == WalkthroughStage.HOME_GUIDE) setWalkthroughSeen(true)
+    }
+
     /** ユーザーレートを保存する（upsert）。 */
     override fun saveRating(rating: Int) {
         database.transaction {
@@ -33,6 +69,9 @@ class SqlDelightSettingsRepository(private val database: ShogiSupplementDatabase
     ) {
         database.transaction {
             database.shogiSupplementQueries.insertOrIgnoreDefaultSettings()
+            if (service == "lishogi" || service == "shogi_quest") {
+                database.shogiSupplementQueries.selectService(service, ratingRaw?.takeIf { it > 0 }?.toLong())
+            }
             val declaredAt = currentEpochSeconds()
             database.shogiSupplementQueries.updateRatingSettings(
                 // rating カラムは推定値保存用なのでここでは変更しない（既存値を維持するため現在値で上書き）
