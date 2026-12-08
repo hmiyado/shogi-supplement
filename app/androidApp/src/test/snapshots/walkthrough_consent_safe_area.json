@@ -1,0 +1,10 @@
+{
+  "kind": "screen",
+  "kindLabel": "画面（Screen）",
+  "category": "consent",
+  "categoryLabel": "同意",
+  "screen": "同意画面",
+  "screenLabel": "同意画面",
+  "state": "セーフエリア余白",
+  "stateLabel": "セーフエリア余白"
+}

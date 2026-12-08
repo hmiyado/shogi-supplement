@@ -1,0 +1,10 @@
+{
+  "kind": "screen",
+  "kindLabel": "画面（Screen）",
+  "category": "walkthrough",
+  "categoryLabel": "初回案内",
+  "screen": "棋力入力",
+  "screenLabel": "棋力入力",
+  "state": "ルール別段級位",
+  "stateLabel": "ルール別段級位"
+}

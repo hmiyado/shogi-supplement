@@ -1,0 +1,10 @@
+{
+  "kind": "screen",
+  "kindLabel": "画面（Screen）",
+  "category": "walkthrough",
+  "categoryLabel": "初回案内",
+  "screen": "紹介ページ",
+  "screenLabel": "紹介ページ",
+  "state": "4ページ目",
+  "stateLabel": "4ページ目"
+}

@@ -1,0 +1,10 @@
+{
+  "kind": "screen",
+  "kindLabel": "画面（Screen）",
+  "category": "walkthrough",
+  "categoryLabel": "初回案内",
+  "screen": "対局サービス選択",
+  "screenLabel": "対局サービス選択",
+  "state": "複数選択",
+  "stateLabel": "複数選択"
+}
