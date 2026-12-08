@@ -350,6 +350,10 @@ class IosMainController(
     private val _forceUpdateDecision = MutableStateFlow<ForceUpdateJudge.Decision?>(null)
     val forceUpdateDecision: StateFlow<ForceUpdateJudge.Decision?> = _forceUpdateDecision.asStateFlow()
 
+    private val homeReloadGeneration = MutableStateFlow(0L)
+    private val homeReloadMutex = Mutex()
+    private var statsSyncJob: Job? = null
+
     init {
         reloadHome()
         // 起動時チェック。フォアグラウンド復帰時は onWillEnterForeground 内で再チェックする。
@@ -362,10 +366,6 @@ class IosMainController(
             NSOperationQueue.mainQueue,
         ) { onWillEnterForeground() }
     }
-
-    private val homeReloadGeneration = MutableStateFlow(0L)
-    private val homeReloadMutex = Mutex()
-    private var statsSyncJob: Job? = null
 
     /**
      * 強制アップデート判定を実行し [forceUpdateDecision] を更新する。
