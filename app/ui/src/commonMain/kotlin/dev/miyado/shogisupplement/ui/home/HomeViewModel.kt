@@ -3,6 +3,8 @@ package dev.miyado.shogisupplement.ui.home
 import dev.miyado.shogisupplement.ui.text.LocalizedStrings
 import dev.miyado.shogisupplement.drill.DrillMode
 
+import dev.miyado.shogisupplement.crash.RecoveryDiagnostic
+import dev.miyado.shogisupplement.crash.sanitizeRecoveryDiagnostic
 import dev.miyado.shogisupplement.db.DrillRepository
 import dev.miyado.shogisupplement.ui.drillrecord.DRILL_RECORD_WINDOW_DAYS
 import dev.miyado.shogisupplement.db.GameRecord
@@ -13,6 +15,7 @@ import dev.miyado.shogisupplement.rating.ShogiRank
 import dev.miyado.shogisupplement.strength.StrengthEstimator
 import dev.miyado.shogisupplement.strength.toDisplayString
 import dev.miyado.shogisupplement.ui.common.defaultIoDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -29,6 +32,7 @@ class HomeViewModel(
     private val settingsRepository: SettingsRepository,
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher,
     private val statisticsOwner: () -> String? = { null },
+    private val onDiagnostic: (RecoveryDiagnostic) -> Unit = {},
 ) {
 
     data class HomeResult(
@@ -41,12 +45,36 @@ class HomeViewModel(
     /** ホーム画面（過去の解析一覧）表示用データをロードする。 */
     suspend fun loadHomeData(): HomeResult = withContext(ioDispatcher) {
         val recentGames = gameRepository.getRecentGames(HOME_RECENT_GAME_LIMIT)
-        val drillCandidate = drillRepository.getFirstDrillCandidate()
-        val sc = computeStrengthCard(gameRepository.statistics(statisticsOwner()).filter { it.stats.hasRating })
-        val hint = drillCandidate?.let { blunder ->
-            if (gameRepository.getGameById(blunder.gameId) != null) TodaysDrillHint(blunder.ply, drillRepository.hasDrillCandidates(DrillMode.MATE)) else null
+        val sc = try {
+            computeStrengthCard(gameRepository.statistics(statisticsOwner()).filter { it.stats.hasRating })
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            onDiagnostic(sanitizeRecoveryDiagnostic("home.statistics", e))
+            null
         }
-        val record = computeDrillRecordCard()
+        val hint = try {
+            drillRepository.getFirstDrillCandidate()?.let { blunder ->
+                if (gameRepository.getGameById(blunder.gameId) != null) {
+                    TodaysDrillHint(blunder.ply, drillRepository.hasDrillCandidates(DrillMode.MATE))
+                } else {
+                    null
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            onDiagnostic(sanitizeRecoveryDiagnostic("home.drillHint", e))
+            null
+        }
+        val record = try {
+            computeDrillRecordCard()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            onDiagnostic(sanitizeRecoveryDiagnostic("home.drillRecord", e))
+            null
+        }
         HomeResult(recentGames, sc, hint, record)
     }
 

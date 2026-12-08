@@ -21,6 +21,10 @@ import androidx.lifecycle.viewModelScope
 import dev.miyado.shogisupplement.ShogiApp
 import dev.miyado.shogisupplement.board.PieceType
 import dev.miyado.shogisupplement.board.ShogiSquare
+import dev.miyado.shogisupplement.crash.RecoveryDiagnostic
+import dev.miyado.shogisupplement.crash.SanitizedRecoveryException
+import dev.miyado.shogisupplement.crash.SentryCrashReporter
+import dev.miyado.shogisupplement.crash.sanitizeRecoveryDiagnostic
 import dev.miyado.shogisupplement.db.AppDatabase
 import dev.miyado.shogisupplement.db.DrillRepository
 import dev.miyado.shogisupplement.db.GameRecord
@@ -56,7 +60,9 @@ import dev.miyado.shogisupplement.upload.DeleteGameOutcome
 import dev.miyado.shogisupplement.upload.GameDeleter
 import dev.miyado.shogisupplement.upload.resultMessage
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -96,7 +102,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _analysisError.value = null
     }
 
-    private val appSettings = AppSettingsController(settingsRepository, viewModelScope)
+    private val crashReporter = SentryCrashReporter()
+    private var homeLoadJob: Job? = null
+    private var statisticsRefreshJob: Job? = null
+
+    private fun reportDiagnostic(diagnostic: RecoveryDiagnostic) {
+        crashReporter.captureException(SanitizedRecoveryException(diagnostic), diagnostic.toExtras())
+    }
+
+    private val appSettings = AppSettingsController(settingsRepository, viewModelScope, onDiagnostic = ::reportDiagnostic)
 
     /** テーマモード（'system' / 'light' / 'dark'）。 */
     val themeMode: StateFlow<String> = appSettings.themeMode
@@ -113,6 +127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             gameRepository = gameRepository,
             drillRepository = drillRepository,
             settingsRepository = settingsRepository,
+            onDiagnostic = ::reportDiagnostic,
         )
     }
 
@@ -219,26 +234,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val expectedVisit = if (backgroundRefresh) {
             (_state.value as? MainUiState.Home)?.visitId ?: return
         } else null
-        viewModelScope.launch {
-            val owner = app.uploadOrchestrator.statisticsOwner
-            val isLoggedIn = owner != null
-            val result = homeViewModel.loadHomeData()
-            if (owner != app.uploadOrchestrator.statisticsOwner || _state.value !== originState || rootNavigation.selected != originTab) return@launch
-            if (backgroundRefresh && (_state.value as? MainUiState.Home)?.visitId !== expectedVisit) return@launch
-            _state.value = MainUiState.Home(
-                result.games,
-                isLoggedIn = isLoggedIn,
-                strengthCard = result.strengthCard,
-                todaysDrillHint = result.todaysDrillHint,
-                drillRecordCard = result.drillRecordCard,
-                // ここで同期スナップショットを取る（init の sessions.collect は「変化」でしか
-                // 発火しないため、既に進行中のセッションがある状態でHomeへ戻ったときに
-                // 次の局面到着まで一覧が空のままになるのを防ぐ）。
-                analyzingSessions = InProgressAnalysisRegistry.shared.sessions.value.values.toList(),
-                visitId = expectedVisit ?: Any(),
-            )
-            refreshStatistics()
-
+        homeLoadJob?.cancel()
+        homeLoadJob = viewModelScope.launch {
+            try {
+                val owner = app.uploadOrchestrator.statisticsOwner
+                val isLoggedIn = owner != null
+                val result = homeViewModel.loadHomeData()
+                if (owner != app.uploadOrchestrator.statisticsOwner || _state.value !== originState || rootNavigation.selected != originTab) return@launch
+                if (backgroundRefresh && (_state.value as? MainUiState.Home)?.visitId !== expectedVisit) return@launch
+                _state.value = MainUiState.Home(
+                    result.games,
+                    isLoggedIn = isLoggedIn,
+                    strengthCard = result.strengthCard,
+                    todaysDrillHint = result.todaysDrillHint,
+                    drillRecordCard = result.drillRecordCard,
+                    // ここで同期スナップショットを取る（init の sessions.collect は「変化」でしか
+                    // 発火しないため、既に進行中のセッションがある状態でHomeへ戻ったときに
+                    // 次の局面到着まで一覧が空のままになるのを防ぐ）。
+                    analyzingSessions = InProgressAnalysisRegistry.shared.sessions.value.values.toList(),
+                    visitId = expectedVisit ?: Any(),
+                )
+                refreshStatistics()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                reportDiagnostic(sanitizeRecoveryDiagnostic("android.loadHome", e))
+            }
         }
     }
 
@@ -306,19 +327,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val statisticsUpload get() = app.uploadOrchestrator
 
     fun refreshStatistics() {
-        viewModelScope.launch {
-            val owner = app.uploadOrchestrator.statisticsOwner
-            withContext(Dispatchers.IO) { app.uploadOrchestrator.syncStatistics() }
-            if (owner == null || owner != app.uploadOrchestrator.statisticsOwner) return@launch
-            val before = _state.value
-            val updated = when (before) {
-                is MainUiState.Home -> before.copy(strengthCard = homeViewModel.loadHomeData().strengthCard)
-                is MainUiState.StrengthDetail -> strengthDetailViewModel.loadStrengthDetail()?.let {
-                    MainUiState.StrengthDetail(it)
-                } ?: run { if (_state.value === before) loadHome(); return@launch }
-                else -> return@launch
+        statisticsRefreshJob?.cancel()
+        statisticsRefreshJob = viewModelScope.launch {
+            try {
+                val owner = app.uploadOrchestrator.statisticsOwner
+                val synced = withContext(Dispatchers.IO) { app.uploadOrchestrator.syncStatistics() }
+                if (!synced || owner == null || owner != app.uploadOrchestrator.statisticsOwner) return@launch
+                val before = _state.value
+                val updated = when (before) {
+                    is MainUiState.Home -> before.copy(strengthCard = homeViewModel.loadHomeData().strengthCard)
+                    is MainUiState.StrengthDetail -> strengthDetailViewModel.loadStrengthDetail()?.let {
+                        MainUiState.StrengthDetail(it)
+                    } ?: run { if (_state.value === before) loadHome(); return@launch }
+                    else -> return@launch
+                }
+                if (_state.value === before && owner == app.uploadOrchestrator.statisticsOwner) _state.value = updated
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                reportDiagnostic(sanitizeRecoveryDiagnostic("android.refreshStatistics", e))
             }
-            if (_state.value === before && owner == app.uploadOrchestrator.statisticsOwner) _state.value = updated
         }
     }
 

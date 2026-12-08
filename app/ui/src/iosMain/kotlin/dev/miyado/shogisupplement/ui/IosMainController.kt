@@ -19,6 +19,8 @@ import dev.miyado.shogisupplement.gameshare.GameShareService
 import dev.miyado.shogisupplement.gameshare.RemoteGameShareService
 import dev.miyado.shogisupplement.db.RatingSettings
 import dev.miyado.shogisupplement.crash.NoopCrashReporter
+import dev.miyado.shogisupplement.crash.RecoveryDiagnostic
+import dev.miyado.shogisupplement.crash.sanitizeRecoveryDiagnostic
 import dev.miyado.shogisupplement.db.SettingsRepository
 import dev.miyado.shogisupplement.download.GameImportOutcome
 import dev.miyado.shogisupplement.download.ReconstructedGame
@@ -69,6 +71,7 @@ import dev.miyado.shogisupplement.util.sha256Hex
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -76,7 +79,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Instant
 import platform.Foundation.NSDate
@@ -109,6 +115,7 @@ class IosMainController(
      * 同意オンボーディングと同じgraceful degradation）。
      */
     private val forceUpdatePolicyChecker: ForceUpdatePolicyChecker? = null,
+    private val onDiagnostic: (RecoveryDiagnostic) -> Unit = { CrashDiagnosticBridge.report(it) },
 ) {
 
     /** 保存後の状態。保存までの手順は [kifImport] が持つ。 */
@@ -181,9 +188,10 @@ class IosMainController(
         gameRepository = gameRepository,
         drillRepository = drillRepository,
         settingsRepository = settingsRepository,
+        onDiagnostic = onDiagnostic,
     )
 
-    private val appSettings = AppSettingsController(settingsRepository, scope)
+    private val appSettings = AppSettingsController(settingsRepository, scope, onDiagnostic = onDiagnostic)
 
     private val gameDeleter = GameDeleter(gameRepository, uploadOrchestrator)
 
@@ -355,6 +363,10 @@ class IosMainController(
         ) { onWillEnterForeground() }
     }
 
+    private val homeReloadGeneration = MutableStateFlow(0L)
+    private val homeReloadMutex = Mutex()
+    private var statsSyncJob: Job? = null
+
     /**
      * 強制アップデート判定を実行し [forceUpdateDecision] を更新する。
      * checker自体が取得失敗→キャッシュ→fail-openの調停を担うため、ここでは結果を
@@ -362,29 +374,63 @@ class IosMainController(
      */
     private fun checkForceUpdate() {
         val checker = forceUpdatePolicyChecker ?: return
-        scope.launch { _forceUpdateDecision.value = checker.check() }
+        scope.launch {
+            try {
+                _forceUpdateDecision.value = checker.check()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                onDiagnostic(sanitizeRecoveryDiagnostic("ios.checkForceUpdate", e))
+            }
+        }
     }
 
     fun reloadHome() {
-        scope.launch { reloadHomeAndWait() }
+        val generation = homeReloadGeneration.updateAndGet { it + 1 }
+        scope.launch { runHomeReload(generation) }
     }
 
     /** 完了を待ってから返す（reloadHomeは投げっぱなしのため、完了順序を保証したい場面では使えない）。 */
     suspend fun reloadHomeAndWait() {
-        val owner = uploadOrchestrator?.statisticsOwner
-        val result = homeViewModel.loadHomeData()
-        if (owner != uploadOrchestrator?.statisticsOwner) return
-        _homeData.value = result
-        scope.launch {
-            kotlinx.coroutines.withContext(dev.miyado.shogisupplement.ui.common.defaultIoDispatcher) {
-                uploadOrchestrator?.syncStatistics()
-            }
-            if (owner != null && owner == uploadOrchestrator?.statisticsOwner) {
-                val refreshed = homeViewModel.loadHomeData()
-                if (owner == uploadOrchestrator?.statisticsOwner && _homeData.value == result) {
-                    _homeData.value = refreshed
+        val generation = homeReloadGeneration.updateAndGet { it + 1 }
+        runHomeReload(generation)
+    }
+
+    private suspend fun runHomeReload(generation: Long) {
+        try {
+            homeReloadMutex.withLock {
+                if (generation != homeReloadGeneration.value) return
+                val owner = uploadOrchestrator?.statisticsOwner
+                val result = homeViewModel.loadHomeData()
+                if (generation != homeReloadGeneration.value || owner != uploadOrchestrator?.statisticsOwner) return
+                _homeData.value = result
+                val orchestrator = uploadOrchestrator ?: return
+                statsSyncJob?.cancel()
+                statsSyncJob = scope.launch {
+                    try {
+                        val synced = withContext(defaultIoDispatcher) {
+                            orchestrator.syncStatistics()
+                        }
+                        if (!synced) return@launch
+                        if (generation != homeReloadGeneration.value || owner == null || owner != orchestrator.statisticsOwner) return@launch
+                        val refreshed = homeReloadMutex.withLock {
+                            if (generation != homeReloadGeneration.value || owner != orchestrator.statisticsOwner) return@withLock null
+                            homeViewModel.loadHomeData()
+                        } ?: return@launch
+                        if (generation == homeReloadGeneration.value && owner == orchestrator.statisticsOwner && _homeData.value == result) {
+                            _homeData.value = refreshed
+                        }
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (e: Exception) {
+                        onDiagnostic(sanitizeRecoveryDiagnostic("ios.syncStatistics", e))
+                    }
                 }
             }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            onDiagnostic(sanitizeRecoveryDiagnostic("ios.reloadHome", e))
         }
     }
 
@@ -394,14 +440,20 @@ class IosMainController(
      */
     fun resumeIfPending() {
         scope.launch {
-            val pending = PendingAnalysisStore.load() ?: return@launch
-            val contentHash = pending.contentHash ?: sha256Hex(pending.kifText)
-            val existing = gameRepository.getByHash(contentHash)?.let(gameRepository::getGameById)
-            if (!pending.forceReanalysis && existing?.analysisStatus == GameAnalysisStatus.COMPLETED) {
-                PendingAnalysisStore.clear()
-                return@launch
+            try {
+                val pending = PendingAnalysisStore.load() ?: return@launch
+                val contentHash = pending.contentHash ?: sha256Hex(pending.kifText)
+                val existing = gameRepository.getByHash(contentHash)?.let(gameRepository::getGameById)
+                if (!pending.forceReanalysis && existing?.analysisStatus == GameAnalysisStatus.COMPLETED) {
+                    PendingAnalysisStore.clear()
+                    return@launch
+                }
+                launchAnalysis(pending)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                onDiagnostic(sanitizeRecoveryDiagnostic("ios.resumeIfPending", e))
             }
-            launchAnalysis(pending)
         }
     }
 

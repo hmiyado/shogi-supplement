@@ -319,8 +319,18 @@ ORDER BY
     priority DESC
 LIMIT 1;
 
+getDrillCandidatesOrdered:
+SELECT * FROM blunder_report
+WHERE verdict LIKE '◎%' OR verdict LIKE '○%'
+ORDER BY
+    CASE WHEN verdict LIKE '◎%' THEN 0 ELSE 1 END,
+    priority DESC;
+
 getBlunderById:
 SELECT * FROM blunder_report WHERE id = ?;
+
+getBlunderCountByGame:
+SELECT COUNT(*) FROM blunder_report WHERE game_id = ?;
 
 -- 棋譜一覧の絞り込み結果に対する悪手率の分子。1局ずつgetReportsを呼ぶとN回のクエリになる。
 getBlunderCountAll:
@@ -538,10 +548,28 @@ ORDER BY COALESCE(attempts.attempt_count, 0),
     b.priority DESC, RANDOM()
 LIMIT 1;
 
+nextDrillQuestionCandidates:
+SELECT b.* FROM blunder_report AS b
+LEFT JOIN (
+    SELECT blunder_report_id, COUNT(*) AS attempt_count
+    FROM drill_attempt GROUP BY blunder_report_id
+) AS attempts ON attempts.blunder_report_id = b.id
+WHERE (b.verdict LIKE '◎%' OR b.verdict LIKE '○%')
+  AND (:mateOnly = 0 OR (b.mate_verified != 0 AND b.missed_mate_in > 0))
+ORDER BY COALESCE(attempts.attempt_count, 0),
+    CASE WHEN b.verdict LIKE '◎%' THEN 0 ELSE 1 END,
+    b.priority DESC, RANDOM();
+
 countDrillCandidates:
 SELECT COUNT(*) FROM blunder_report
 WHERE (verdict LIKE '◎%' OR verdict LIKE '○%')
   AND (:mateOnly = 0 OR (mate_verified != 0 AND missed_mate_in > 0));
+
+getLegacyStartposDrillCandidates:
+SELECT * FROM blunder_report
+WHERE (verdict LIKE '◎%' OR verdict LIKE '○%')
+  AND (:mateOnly = 0 OR (mate_verified != 0 AND missed_mate_in > 0))
+  AND sfen_before LIKE 'startpos%';
 
 hasDrillCandidates:
 SELECT EXISTS(

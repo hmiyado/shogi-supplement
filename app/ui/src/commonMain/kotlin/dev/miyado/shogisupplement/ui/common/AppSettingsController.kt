@@ -1,6 +1,9 @@
 package dev.miyado.shogisupplement.ui.common
 
+import dev.miyado.shogisupplement.crash.RecoveryDiagnostic
+import dev.miyado.shogisupplement.crash.sanitizeRecoveryDiagnostic
 import dev.miyado.shogisupplement.db.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +21,7 @@ class AppSettingsController(
     private val settingsRepository: SettingsRepository,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher,
+    private val onDiagnostic: (RecoveryDiagnostic) -> Unit = {},
 ) {
 
     private val _themeMode = MutableStateFlow("system")
@@ -32,16 +36,22 @@ class AppSettingsController(
 
     init {
         scope.launch {
-            withContext(ioDispatcher) {
-                Triple(
-                    settingsRepository.getThemeMode(),
-                    settingsRepository.getEvalDisplay(),
-                    settingsRepository.getSkipSideConfirm(),
-                )
-            }.let { (theme, eval, skip) ->
-                _themeMode.value = theme
-                _evalDisplay.value = eval
-                _skipSideConfirm.value = skip
+            try {
+                withContext(ioDispatcher) {
+                    Triple(
+                        settingsRepository.getThemeMode(),
+                        settingsRepository.getEvalDisplay(),
+                        settingsRepository.getSkipSideConfirm(),
+                    )
+                }.let { (theme, eval, skip) ->
+                    _themeMode.value = theme
+                    _evalDisplay.value = eval
+                    _skipSideConfirm.value = skip
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                onDiagnostic(sanitizeRecoveryDiagnostic("settings.load", e))
             }
         }
     }

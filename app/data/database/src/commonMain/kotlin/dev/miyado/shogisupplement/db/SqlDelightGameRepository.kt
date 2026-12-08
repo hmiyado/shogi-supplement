@@ -53,10 +53,11 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
         database.transactionWithResult {
             val game = getGameById(gameId) ?: return@transactionWithResult null
             database.analysisSyncGenerationQueries.initializeGeneration(gameId, kotlin.uuid.Uuid.random().toString())
+            val reports = getReports(gameId)
             GameRepository.AnalysisUploadSnapshot(
                 game = game,
-                statistics = gameStatistics(game, getPositionEvals(gameId), getReports(gameId).size),
-                reports = getReports(gameId),
+                statistics = gameStatistics(game, getPositionEvals(gameId), reports.size),
+                reports = reports,
                 problems = SqlDelightDrillRepository(database).getDrillCandidatesByGame(gameId),
                 revision = checkNotNull(getAnalysisRevision(gameId)),
                 studyRevision = database.studySyncQueries.getStudyRevision(gameId).executeAsOneOrNull() ?: 0,
@@ -508,7 +509,8 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
                 ids.lastOrNull()?.let { after = it }
                 for (id in ids) {
                     val game = requireNotNull(getGameById(id))
-                    val row = gameStatistics(game, getPositionEvals(id), getReports(id).size)
+                    val blunders = database.shogiSupplementQueries.getBlunderCountByGame(id).executeAsOne().toInt()
+                    val row = gameStatistics(game, getPositionEvals(id), blunders)
                     stats.saveLocal(id, statsJson.encodeToString(row))
                 }
                 ids.size
@@ -819,7 +821,14 @@ internal fun GetGamesWithUserSide.toGameRecord() = GameRecord(
     studyKif = study_kif,
 )
 
-internal fun Blunder_report.toBlunderRecord() = BlunderRecord(
+internal fun Blunder_report.toBlunderRecord() = toBlunderRecordWithSfen(
+    tryConvertLegacySfen(sfen_before) ?: sfen_before,
+)
+
+internal fun Blunder_report.toBlunderRecordOrNull(): BlunderRecord? =
+    tryConvertLegacySfen(sfen_before)?.let { toBlunderRecordWithSfen(it) }
+
+private fun Blunder_report.toBlunderRecordWithSfen(sfenBefore: String) = BlunderRecord(
     id = id,
     gameId = game_id,
     ply = ply,
@@ -827,7 +836,7 @@ internal fun Blunder_report.toBlunderRecord() = BlunderRecord(
     moveUsi = move_usi,
     bestUsi = best_usi,
     lossWp = loss_wp,
-    sfenBefore = convertLegacySfen(sfen_before),
+    sfenBefore = sfenBefore,
     category = category,
     diffMaterial = diff_material,
     punishChecks = punish_checks,
@@ -890,16 +899,23 @@ private fun buildSfenSequence(moves: List<String>): List<String> {
 
 /**
  * 旧形式（"startpos moves ..."）の sfen_before を SFEN に変換する。
- * 既に SFEN 形式（"lnsgkgsnl/..."で始まる）の場合はそのまま返す。
+ * 既に SFEN 形式（"lnsgkgsnl/..."で始まる）の場合はそのまま返し、不正な手順は null にする。
  */
-private fun convertLegacySfen(sfenBefore: String): String {
+internal fun tryConvertLegacySfen(sfenBefore: String): String? {
     if (!sfenBefore.startsWith("startpos")) return sfenBefore
     val parts = sfenBefore.split(" ")
     val moveList = if (parts.size > 2 && parts[1] == "moves") parts.drop(2) else emptyList()
     val board = ShogiBoard()
-    for (usiStr in moveList) {
-        board.push(ShogiMove.fromUsi(usiStr))
+    return try {
+        for (usiStr in moveList) {
+            board.push(ShogiMove.fromUsi(usiStr))
+        }
+        board.toSfen()
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
+    } catch (_: IndexOutOfBoundsException) {
+        null
     }
-    return board.toSfen()
-
 }
