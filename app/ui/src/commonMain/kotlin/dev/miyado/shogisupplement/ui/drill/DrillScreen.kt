@@ -139,9 +139,14 @@ fun DrillQuestionContent(
             Box(modifier = Modifier.adaptiveContentWidth()) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .then(
+                            if (twoPane) {
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
+                        .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(8.dp))
@@ -231,7 +236,10 @@ fun DrillQuestionContent(
             Column(
                 // 水平paddingをColumn全体から外している。盤はレポートと同じ全幅（=同じ駒サイズ）にし、
                 // スクロール領域側にのみ水平paddingを適用する。
-                modifier = Modifier.fillMaxSize(),
+                // 縦長/コンパクト端末でも画面中央からのスワイプで下部ボタンへ届くよう、1ペイン時は全体をスクロール可能にする。
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 boardPane()
@@ -549,9 +557,14 @@ fun DrillResultContent(
                 // ── スクロールエリア（結果バナー・解説・ナビゲーション）────────────────
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .then(
+                            if (twoPane) {
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxWidth()
+                            },
+                        )
+                        .padding(horizontal = 8.dp),
                 ) {
                     Spacer(Modifier.height(12.dp))
 
@@ -747,7 +760,10 @@ fun DrillResultContent(
         } else {
             Column(
                 // 盤は全幅にし、水平paddingは下の結果スクロール領域にのみ適用する。
-                modifier = Modifier.fillMaxSize(),
+                // 1ペイン時は盤ごとスクロール可能にし、縦が狭い端末でも下部ボタンへ確実に届くようにする。
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
             ) {
                 boardPane()
                 bodyPane()
