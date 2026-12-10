@@ -27,17 +27,16 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "SharedUi"
             isStatic = true
-            // api依存でもexportに明記しないとObjCヘッダに型が載らないため、
-            // Swift側が直接参照する切り出しモジュールも列挙する。
-            export(project(":kifu"))
-            export(project(":analysis"))
-            export(project(":application"))
-            // Swiftが直接参照する: KentoAssetCachePolicy・KentoAssetManifest（:engine:remote）、
-            // WasmStudyBridge・WasmAnalysisBridge・KentoSiteOverride（:engine:ios）、
-            // DatabaseFactory（:data:database）。
+            // Release ビルドはコードサイズ優先の最適化を有効化する（Kotlin/Native 公式オプション）。
+            if (buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE) {
+                binaryOption("smallBinary", "true")
+            }
+            // Swift側から直接参照する最小限のモジュールのみ export する
+            // （不要なモジュールを export すると Obj-C ブリッジ生成と dead stripping 抑止でバイナリが肥大化する）。
+            // - :engine:remote: KentoAssetCachePolicy・KentoAssetManifest
+            // - :engine:ios: WasmStudyBridge・WasmAnalysisBridge・KentoSiteOverride
             export(project(":engine:remote"))
             export(project(":engine:ios"))
-            export(project(":data:database"))
         }
     }
 
@@ -91,9 +90,9 @@ kotlin {
         iosMain.dependencies {
             // Why not implementation: SharedUi framework の export(...) は
             // このターゲットのapi依存であることを要求する（implementationではexport不可）。
-            api(project(":data:database"))
             api(project(":engine:remote"))
             api(project(":engine:ios"))
+            implementation(project(":data:database"))
             implementation(project(":data:supabase"))
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.darwin)

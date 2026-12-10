@@ -12,7 +12,7 @@ struct iosAppApp: App {
     init() {
         // Kotlin側ロガーの出力実行はSwiftへ委ねる（Kotlin/Nativeは可変長引数のNSLogを
         // 正しく呼べないため）。他の初期化がエラーログを出す前に最初に登録する。
-        LogSink.shared.handler = { line in NSLog("%@", line) }
+        IosLogSinkBridgeKt.registerIosLogSinkHandler { line in NSLog("%@", line) }
         #if DEBUG
         let useLocalBackend = UserDefaults.standard.string(forKey: "debug.backend.profile") != nil
         #else
