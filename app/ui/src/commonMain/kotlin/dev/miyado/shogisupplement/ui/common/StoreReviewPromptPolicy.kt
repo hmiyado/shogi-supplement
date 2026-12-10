@@ -15,18 +15,21 @@ data class StoreReviewPromptState(
 /**
  * ストアレビュー依頼の発火条件を判定する純粋ロジック。
  *
- * 当日に閉じたユニーク対局数が [DAILY_REPORT_THRESHOLD] に達した瞬間にのみ
- * OS 標準レビュー依頼を許可し、前回依頼から [COOLDOWN_DAYS] 日未満は再発火を抑止する。
- * OS の年間3回上限（365日）を数日で使い切らず、季節を跨いで自然に配分するための間隔。
+ * 保存済み棋譜が [MIN_SAVED_GAMES] 件以上あり、当日に閉じたユニーク対局数が
+ * [DAILY_REPORT_THRESHOLD] に達した瞬間にのみ OS 標準レビュー依頼を許可する。
+ * 前回依頼から [COOLDOWN_DAYS] 日未満は再発火を抑止し、OS の年間3回上限（365日）を
+ * 数日で使い切らず季節を跨いで自然に配分する。
  */
 object StoreReviewPromptPolicy {
     const val DAILY_REPORT_THRESHOLD: Int = 3
+    const val MIN_SAVED_GAMES: Int = 10
     const val COOLDOWN_DAYS: Long = 90L
 
     fun recordReportClosed(
         state: StoreReviewPromptState?,
         gameId: Long,
         todayDateKey: String,
+        savedGameCount: Int,
     ): Pair<StoreReviewPromptState, Boolean> {
         val baseIds = if (state != null && state.dateKey == todayDateKey) {
             state.closedGameIds
@@ -35,7 +38,9 @@ object StoreReviewPromptPolicy {
         }
         val nextIds = baseIds + gameId
         val inCooldown = isInCooldown(state?.lastPromptedDateKey, todayDateKey)
-        val shouldPrompt = !inCooldown && nextIds.size >= DAILY_REPORT_THRESHOLD
+        val shouldPrompt = !inCooldown &&
+            savedGameCount >= MIN_SAVED_GAMES &&
+            nextIds.size >= DAILY_REPORT_THRESHOLD
         val nextState = StoreReviewPromptState(
             dateKey = todayDateKey,
             closedGameIds = nextIds,

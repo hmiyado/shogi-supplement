@@ -367,7 +367,8 @@ private fun DemoApp(
             route = target
         }
         if (previousRoute is DemoRoute.Report && route !is DemoRoute.Report) {
-            onIosReportClosed(previousRoute.gameId)
+            val savedGameCount = controller.homeData.value?.games?.size ?: 0
+            onIosReportClosed(previousRoute.gameId, savedGameCount)
         }
     }
 

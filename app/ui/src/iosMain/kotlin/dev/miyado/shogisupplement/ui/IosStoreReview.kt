@@ -22,10 +22,10 @@ private const val KEY_GAME_IDS = "store_review_prompt_game_ids"
 private const val KEY_LAST_PROMPTED_DATE = "store_review_prompt_last_date"
 
 /**
- * レポート画面を閉じたタイミングで呼び出し、当日のユニーク対局数が3局目に達したら
- * OS 標準のストアレビュー依頼シートを要求する。
+ * レポート画面を閉じたタイミングで呼び出し、保存済み棋譜が10件以上かつ
+ * 当日のユニーク対局数が3局目に達したら OS 標準のストアレビュー依頼シートを要求する。
  */
-internal fun onIosReportClosed(gameId: Long) {
+internal fun onIosReportClosed(gameId: Long, savedGameCount: Int) {
     val defaults = NSUserDefaults.standardUserDefaults
     val today = currentLocalDateKey()
     val currentState = loadPromptState(defaults)
@@ -33,6 +33,7 @@ internal fun onIosReportClosed(gameId: Long) {
         state = currentState,
         gameId = gameId,
         todayDateKey = today,
+        savedGameCount = savedGameCount,
     )
     savePromptState(defaults, nextState)
     if (shouldPrompt) {
