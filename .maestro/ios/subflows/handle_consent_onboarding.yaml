@@ -4,6 +4,14 @@
 #
 appId: dev.miyado.shogisupplement.ios.debug
 ---
+# 初回ウォークスルー（clearState 起動時にホームより先に出る）をスキップする。
+- tapOn:
+    text: "スキップ"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "あとで"
+    optional: true
 - extendedWaitUntil:
     visible: "はじめに"
     timeout: 5000
