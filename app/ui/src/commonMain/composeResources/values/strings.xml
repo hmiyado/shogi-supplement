@@ -225,6 +225,12 @@
     <string name="eval_display_dialog_title">形勢の表示</string>
     <string name="eval_display_cp">評価値</string>
     <string name="eval_display_wp">勝率</string>
+    <string name="settings_row_board_style">盤と駒</string>
+    <string name="board_style_dialog_title">盤と駒</string>
+    <string name="board_style_normal">ノーマル</string>
+    <string name="board_style_normal_desc">木目の盤・立体駒・駒台</string>
+    <string name="board_style_simple">シンプル</string>
+    <string name="board_style_simple_desc">単色の盤・文字駒（従来の表示）</string>
     <string name="blunder_loss_mate">詰み</string>
     <string name="blunder_after_mated">詰まされ</string>
     <string name="position_eval_mate_zero_win">+詰み</string>

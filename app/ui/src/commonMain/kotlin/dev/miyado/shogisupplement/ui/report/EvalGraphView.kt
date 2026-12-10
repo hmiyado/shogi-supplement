@@ -20,7 +20,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -232,6 +241,126 @@ fun plyFromX(x: Float, widthPx: Int, effectiveMaxPly: Int): Int {
     return (ratio * effectiveMaxPly).roundToInt().coerceIn(0, effectiveMaxPly)
 }
 
+/** 縦形勢グラフ用: Y座標から手数（上=初手、下=最終手）を返す。 */
+fun plyFromY(y: Float, heightPx: Int, effectiveMaxPly: Int): Int {
+    if (heightPx <= 0) return 0
+    val ratio = (y / heightPx).coerceIn(0f, 1f)
+    return (ratio * effectiveMaxPly).roundToInt().coerceIn(0, effectiveMaxPly)
+}
+
+/**
+ * 盤の左余白に置く枠なし・凡例なしの簡易縦形勢グラフ。
+ * 上が初手、下が最終手。右=自分有利（紺青）、左=相手有利（朱）。
+ */
+@Composable
+fun VerticalEvalGraph(
+    points: List<EvalGraphPoint>,
+    maxPly: Int,
+    blunderPlies: Set<Int>,
+    currentPly: Int?,
+    modifier: Modifier = Modifier,
+    onPlyTapped: (Int) -> Unit = {},
+    onPlyDragged: (Int) -> Unit = {},
+    enabled: Boolean = true,
+) {
+    if (points.size < 2) return
+    val shogiColors = MaterialTheme.shogiColors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val lossColor = shogiColors.loss
+    val zeroLineColor = shogiColors.ink3.copy(alpha = 0.5f)
+    val cursorColor = shogiColors.ink2.copy(alpha = 0.65f)
+    val haloColor = MaterialTheme.colorScheme.background
+    val effectiveMaxPly = maxOf(maxPly, points.maxOfOrNull { it.ply } ?: 0, 1)
+
+    Canvas(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.38f)
+            .testTag("vertical_eval_graph_canvas")
+            .then(
+                if (enabled) {
+                    Modifier
+                        .pointerInput(effectiveMaxPly) {
+                            detectTapGestures { offset ->
+                                onPlyTapped(plyFromY(offset.y, size.height, effectiveMaxPly))
+                            }
+                        }
+                        .pointerInput(effectiveMaxPly) {
+                            var lastReportedPly: Int? = null
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    val ply = plyFromY(offset.y, size.height, effectiveMaxPly)
+                                    lastReportedPly = ply
+                                    onPlyDragged(ply)
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val ply = plyFromY(change.position.y, size.height, effectiveMaxPly)
+                                    if (ply != lastReportedPly) {
+                                        lastReportedPly = ply
+                                        onPlyDragged(ply)
+                                    }
+                                },
+                            )
+                        }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        val w = size.width
+        val h = size.height
+        val xMid = w / 2f
+        val padX = 3.dp.toPx()
+        val padY = 4.dp.toPx()
+        val plotH = (h - padY * 2f).coerceAtLeast(1f)
+        val cursorDash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f)
+        fun xOf(cp: Int): Float = xMid + (xMid - padX) * (cp.toFloat() / EVAL_GRAPH_CLAMP_CP)
+        fun yOf(ply: Int): Float = padY + plotH * (ply.toFloat() / effectiveMaxPly)
+
+        // 中央基準線（互角）
+        drawLine(zeroLineColor, Offset(xMid, padY), Offset(xMid, h - padY), 1.dp.toPx())
+
+        val offsets = points.map { Offset(xOf(it.clampedCp), yOf(it.ply)) }
+        val linePath = Path().apply {
+            moveTo(offsets[0].x, offsets[0].y)
+            for (i in 1 until offsets.size) {
+                lineTo(offsets[i].x, offsets[i].y)
+            }
+        }
+        val strokeStyle = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // 右=自分有利（紺青）、左=相手有利（朱）
+        clipRect(left = xMid, top = 0f, right = w, bottom = h) {
+            drawPath(path = linePath, color = primaryColor, style = strokeStyle)
+        }
+        clipRect(left = 0f, top = 0f, right = xMid, bottom = h) {
+            drawPath(path = linePath, color = lossColor, style = strokeStyle)
+        }
+
+        // 悪手ドット
+        val byPly = points.associateBy { it.ply }
+        for (ply in blunderPlies) {
+            val p = byPly[ply] ?: continue
+            val c = Offset(xOf(p.clampedCp), yOf(p.ply))
+            drawCircle(haloColor, radius = 3.5.dp.toPx(), center = c)
+            drawCircle(lossColor, radius = 3.5.dp.toPx(), center = c, style = Stroke(width = 1.6.dp.toPx()))
+        }
+
+        // 現在手カーソル
+        if (currentPly != null) {
+            val clamped = currentPly.coerceIn(0, effectiveMaxPly)
+            val y = yOf(clamped)
+            drawLine(cursorColor, Offset(0f, y), Offset(w, y), 1.dp.toPx(), pathEffect = cursorDash)
+            byPly[clamped]?.let { p ->
+                val c = Offset(xOf(p.clampedCp), y)
+                val dotColor = if (p.clampedCp >= 0) primaryColor else lossColor
+                drawCircle(dotColor, radius = 3.2.dp.toPx(), center = c)
+                drawCircle(haloColor, radius = 3.2.dp.toPx(), center = c, style = Stroke(width = 1.3.dp.toPx()))
+            }
+        }
+    }
+}
+
 /** 評価値・時間グラフで共有する、手数位置のタップ／ドラッグ入力。 */
 private fun Modifier.graphGestures(
     effectiveMaxPly: Int,
@@ -271,7 +400,30 @@ private fun Modifier.graphGestures(
     },
 )
 
-/** loss色は悪手マーカーだけに使い、形勢領域は着色しない。 */
+/** 座標列を滑らかな3次ベジェ曲線Pathへ変換する（上下限を超えないよう制御点をクランプ）。 */
+private fun buildSmoothGraphPath(points: List<Offset>, minY: Float, maxY: Float): Path {
+    val path = Path()
+    if (points.isEmpty()) return path
+    path.moveTo(points[0].x, points[0].y)
+    if (points.size == 2) {
+        path.lineTo(points[1].x, points[1].y)
+        return path
+    }
+    for (i in 0 until points.size - 1) {
+        val p0 = points[maxOf(0, i - 1)]
+        val p1 = points[i]
+        val p2 = points[i + 1]
+        val p3 = points[minOf(points.size - 1, i + 2)]
+        val cp1x = p1.x + (p2.x - p0.x) / 6f
+        val cp1y = (p1.y + (p2.y - p0.y) / 6f).coerceIn(minY, maxY)
+        val cp2x = p2.x - (p3.x - p1.x) / 6f
+        val cp2y = (p2.y - (p3.y - p1.y) / 6f).coerceIn(minY, maxY)
+        path.cubicTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y)
+    }
+    return path
+}
+
+/** 案1（計器盤エディトリアル）の形勢・持ち時間グラフカード。 */
 @Composable
 fun EvalGraphCard(
     points: List<EvalGraphPoint>,
@@ -289,12 +441,13 @@ fun EvalGraphCard(
     // 解析中と無効状態は、点がなくてもカードの領域を保つ。
     if (points.isEmpty() && timeGraphData == null && analyzingThroughPly == null && enabled) return
     val shogiColors = MaterialTheme.shogiColors
-    val lineColor = MaterialTheme.colorScheme.onSurface
-    val zeroLineColor = shogiColors.line
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val zeroLineColor = shogiColors.ink3.copy(alpha = 0.55f)
+    val gridLineColor = shogiColors.line
     val markerColor = shogiColors.loss
     val markerHaloColor = MaterialTheme.colorScheme.surface
-    val currentPlyLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-    val secondaryTimeColor = MaterialTheme.colorScheme.primary
+    val currentPlyLineColor = shogiColors.ink2.copy(alpha = 0.65f)
+    val neutralBarColor = shogiColors.ink2.copy(alpha = 0.72f)
     val hatchColor = shogiColors.ink3
     val frontierColor = shogiColors.highlight
     val effectiveMaxPly = maxOf(maxPly, points.maxOfOrNull { it.ply } ?: 0, 1)
@@ -317,7 +470,7 @@ fun EvalGraphCard(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp)
+                    .height(104.dp)
                     .padding(top = 8.dp)
                     .testTag("eval_graph_canvas")
                     .graphGestures(
@@ -330,18 +483,18 @@ fun EvalGraphCard(
             ) {
                 val w = size.width
                 val h = size.height
+                val yMid = h / 2f
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
+                val cursorDash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f)
                 fun xOf(ply: Int): Float = if (effectiveMaxPly == 0) 0f else w * ply / effectiveMaxPly
-                fun yOf(cp: Int): Float = h / 2f - (h / 2f) * (cp.toFloat() / EVAL_GRAPH_CLAMP_CP)
+                fun yOf(cp: Int): Float = yMid - (yMid - 4.dp.toPx()) * (cp.toFloat() / EVAL_GRAPH_CLAMP_CP)
 
-                drawLine(
-                    color = zeroLineColor,
-                    start = Offset(0f, h / 2f),
-                    end = Offset(w, h / 2f),
-                    strokeWidth = 1.dp.toPx(),
-                )
+                // 上下補助グリッド（破線）＋中央基準線（実線）
+                drawLine(gridLineColor, Offset(0f, h * 0.25f), Offset(w, h * 0.25f), 0.75.dp.toPx(), pathEffect = dashEffect)
+                drawLine(gridLineColor, Offset(0f, h * 0.75f), Offset(w, h * 0.75f), 0.75.dp.toPx(), pathEffect = dashEffect)
+                drawLine(zeroLineColor, Offset(0f, yMid), Offset(w, yMid), 1.dp.toPx())
 
-                // 未反映区間のハッチング（斜線）。反映済み区間の実線と対比させて
-                // 「まだ解析結果が無い」ことを一目で示す。
+                // 未反映区間のハッチング（斜線）
                 if (analyzingThroughPly != null && analyzingThroughPly < effectiveMaxPly) {
                     val hatchStartX = xOf(analyzingThroughPly.coerceAtLeast(0))
                     clipRect(left = hatchStartX, top = 0f, right = w, bottom = h) {
@@ -349,7 +502,7 @@ fun EvalGraphCard(
                         var x = hatchStartX - h
                         while (x < w) {
                             drawLine(
-                                color = hatchColor,
+                                color = hatchColor.copy(alpha = 0.35f),
                                 start = Offset(x, h),
                                 end = Offset(x + h, 0f),
                                 strokeWidth = 1.dp.toPx(),
@@ -359,27 +512,62 @@ fun EvalGraphCard(
                     }
                 }
 
-                for (i in 0 until points.size - 1) {
-                    val p0 = points[i]
-                    val p1 = points[i + 1]
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(xOf(p0.ply), yOf(p0.clampedCp)),
-                        end = Offset(xOf(p1.ply), yOf(p1.clampedCp)),
-                        strokeWidth = 1.5.dp.toPx(),
-                    )
+                if (points.size >= 2) {
+                    val offsets = points.map { Offset(xOf(it.ply), yOf(it.clampedCp)) }
+                    val linePath = buildSmoothGraphPath(offsets, minY = 2.dp.toPx(), maxY = h - 2.dp.toPx())
+                    val areaPath = Path().apply {
+                        addPath(linePath)
+                        lineTo(offsets.last().x, yMid)
+                        lineTo(offsets.first().x, yMid)
+                        close()
+                    }
+                    val strokeStyle = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+                    // 中央より上（自分有利）= 紺青グラデーション面塗り＋紺青線
+                    clipRect(left = 0f, top = 0f, right = w, bottom = yMid) {
+                        drawPath(
+                            path = areaPath,
+                            brush = Brush.verticalGradient(
+                                0f to primaryColor.copy(alpha = 0.24f),
+                                1f to primaryColor.copy(alpha = 0.03f),
+                                startY = 0f,
+                                endY = yMid,
+                            ),
+                        )
+                        drawPath(path = linePath, color = primaryColor, style = strokeStyle)
+                    }
+                    // 中央より下（相手有利）= 朱グラデーション面塗り＋朱線
+                    clipRect(left = 0f, top = yMid, right = w, bottom = h) {
+                        drawPath(
+                            path = areaPath,
+                            brush = Brush.verticalGradient(
+                                0f to markerColor.copy(alpha = 0.03f),
+                                1f to markerColor.copy(alpha = 0.20f),
+                                startY = yMid,
+                                endY = h,
+                            ),
+                        )
+                        drawPath(path = linePath, color = markerColor, style = strokeStyle)
+                    }
                 }
 
-                // ゼロ基準線と重なっても見えるよう、面色の縁取りを置く。
+                // 悪手マーカー（縦ガイド破線＋白縁朱リング）
                 val byPly = points.associateBy { it.ply }
                 for (ply in blunderPlies) {
                     val p = byPly[ply] ?: continue
                     val center = Offset(xOf(p.ply), yOf(p.clampedCp))
-                    drawCircle(color = markerHaloColor, radius = 6.dp.toPx(), center = center)
-                    drawCircle(color = markerColor, radius = 4.dp.toPx(), center = center)
+                    drawLine(
+                        color = markerColor.copy(alpha = 0.22f),
+                        start = Offset(center.x, 0f),
+                        end = Offset(center.x, h),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = dashEffect,
+                    )
+                    drawCircle(color = markerHaloColor, radius = 4.5.dp.toPx(), center = center)
+                    drawCircle(color = markerColor, radius = 4.5.dp.toPx(), center = center, style = Stroke(width = 2.dp.toPx()))
                 }
 
-                // 反映先端（watermark直前のply）の卵黄ドット——「いま注目」の位置を示す。
+                // 反映先端（watermark直前のply）の卵黄ドット
                 if (analyzingThroughPly != null) {
                     byPly[analyzingThroughPly - 1]?.let { p ->
                         val center = Offset(xOf(p.ply), yOf(p.clampedCp))
@@ -388,15 +576,24 @@ fun EvalGraphCard(
                     }
                 }
 
-                // 現在手ライン（ビューアのナビ行と同期。中立色・縦線でゼロ基準線と区別する）。
+                // 現在手カーソル（破線ガイド＋ハロー付きアクティブドット）
                 if (currentPly != null) {
-                    val x = xOf(currentPly.coerceIn(0, effectiveMaxPly))
+                    val clampedCurrent = currentPly.coerceIn(0, effectiveMaxPly)
+                    val x = xOf(clampedCurrent)
                     drawLine(
                         color = currentPlyLineColor,
                         start = Offset(x, 0f),
                         end = Offset(x, h),
-                        strokeWidth = 1.dp.toPx(),
+                        strokeWidth = 1.1.dp.toPx(),
+                        pathEffect = cursorDash,
                     )
+                    byPly[clampedCurrent]?.let { p ->
+                        val center = Offset(x, yOf(p.clampedCp))
+                        val dotColor = if (p.clampedCp >= 0) primaryColor else markerColor
+                        drawCircle(color = dotColor.copy(alpha = 0.18f), radius = 7.dp.toPx(), center = center)
+                        drawCircle(color = dotColor, radius = 3.8.dp.toPx(), center = center)
+                        drawCircle(color = markerHaloColor, radius = 3.8.dp.toPx(), center = center, style = Stroke(width = 1.5.dp.toPx()))
+                    }
                 }
             }
             if (timeGraphData != null) {
@@ -440,7 +637,7 @@ fun EvalGraphCard(
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(64.dp)
+                            .height(68.dp)
                             .padding(top = 4.dp)
                             .testTag("remaining_time_graph_canvas")
                             .graphGestures(
@@ -457,57 +654,139 @@ fun EvalGraphCard(
                         val mainMaxSeconds = timeGraphData.mainTimeMaxSeconds
                         val byoyomiMaxSeconds = timeGraphData.byoyomiMaxSeconds ?: 1
                         val byoyomiStartPly = timeGraphData.byoyomiPoints.minOfOrNull { it.ply }
+                        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
+                        val cursorDash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f)
                         fun xOf(ply: Int): Float = w * ply / effectiveMaxPly
-                        fun remainingY(seconds: Int): Float = (h - 8.dp.toPx()) *
-                            (1f - seconds.toFloat() / mainMaxSeconds)
+                        fun remainingY(seconds: Int): Float = (baseline - 4.dp.toPx()) *
+                            (1f - seconds.toFloat() / mainMaxSeconds) + 4.dp.toPx()
 
-                        // 秒読みへ移行した手数から同じレーンの背景を切り替える。
+                        // 秒読みゾーン背景（淡い卵黄面＋繊細な斜線ハッチング＋境界破線）
                         byoyomiStartPly?.let { startPly ->
                             val startX = xOf(startPly)
                             drawRect(
-                                color = shogiColors.highlightSoft,
+                                color = shogiColors.highlightSoft.copy(alpha = 0.55f),
                                 topLeft = Offset(startX, 0f),
-                                size = size.copy(width = w - startX),
+                                size = Size(w - startX, baseline),
+                            )
+                            clipRect(left = startX, top = 0f, right = w, bottom = baseline) {
+                                val step = 8.dp.toPx()
+                                var hx = startX - baseline
+                                while (hx < w) {
+                                    drawLine(
+                                        color = shogiColors.highlight.copy(alpha = 0.28f),
+                                        start = Offset(hx, baseline),
+                                        end = Offset(hx + baseline, 0f),
+                                        strokeWidth = 1.5.dp.toPx(),
+                                    )
+                                    hx += step
+                                }
+                            }
+                            drawLine(
+                                color = shogiColors.ink3.copy(alpha = 0.75f),
+                                start = Offset(startX, 0f),
+                                end = Offset(startX, baseline),
+                                strokeWidth = 1.dp.toPx(),
+                                pathEffect = cursorDash,
                             )
                         }
+
+                        // 中間補助破線＋ベースライン
+                        drawLine(gridLineColor, Offset(0f, baseline * 0.5f), Offset(w, baseline * 0.5f), 0.75.dp.toPx(), pathEffect = dashEffect)
                         drawLine(zeroLineColor, Offset(0f, baseline), Offset(w, baseline), 1.dp.toPx())
 
+                        // 持ち時間（面塗り＋滑らか曲線）
+                        val distinctSides = timeGraphData.remainingPoints.map { it.side }.distinct()
                         listOf(ClockSide.SENTE, ClockSide.GOTE).forEach { side ->
                             val sidePoints = timeGraphData.remainingPoints.filter { it.side == side }
-                            val color = if (side == ClockSide.SENTE) lineColor else secondaryTimeColor
-                            sidePoints.zipWithNext().forEach { (p0, p1) ->
-                                if (p0.seconds != null && p1.seconds != null && p1.ply - p0.ply == 2) {
-                                    drawLine(color, Offset(xOf(p0.ply), remainingY(p0.seconds)), Offset(xOf(p1.ply), remainingY(p1.seconds)), 2.dp.toPx())
+                            val isPrimaryCurve = distinctSides.size == 1 || side == ClockSide.SENTE
+                            val strokeColor = if (isPrimaryCurve) primaryColor else shogiColors.ink2
+
+                            // 連続する有効点ごとにセグメント化して曲線＋面塗り
+                            val segments = mutableListOf<MutableList<RemainingTimeGraphPoint>>()
+                            for (pt in sidePoints) {
+                                if (pt.seconds == null) {
+                                    if (segments.isNotEmpty() && segments.last().isNotEmpty()) segments += mutableListOf<RemainingTimeGraphPoint>()
+                                } else {
+                                    val current = segments.lastOrNull()
+                                    if (current == null || (current.isNotEmpty() && pt.ply - current.last().ply != 2)) {
+                                        segments += mutableListOf(pt)
+                                    } else {
+                                        current += pt
+                                    }
                                 }
                             }
-                            sidePoints.forEach { point ->
-                                point.seconds?.let { seconds ->
-                                    drawCircle(color, radius = 2.5.dp.toPx(), center = Offset(xOf(point.ply), remainingY(seconds)))
+                            for (seg in segments) {
+                                if (seg.size >= 2) {
+                                    val pts = seg.map { Offset(xOf(it.ply), remainingY(it.seconds!!)) }
+                                    val path = buildSmoothGraphPath(pts, minY = 2.dp.toPx(), maxY = baseline)
+                                    if (isPrimaryCurve) {
+                                        val area = Path().apply {
+                                            addPath(path)
+                                            lineTo(pts.last().x, baseline)
+                                            lineTo(pts.first().x, baseline)
+                                            close()
+                                        }
+                                        drawPath(
+                                            path = area,
+                                            brush = Brush.verticalGradient(
+                                                0f to strokeColor.copy(alpha = 0.18f),
+                                                1f to strokeColor.copy(alpha = 0.02f),
+                                                startY = 0f,
+                                                endY = baseline,
+                                            ),
+                                        )
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        color = strokeColor,
+                                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                    )
+                                } else if (seg.size == 1) {
+                                    val p = seg.first()
+                                    drawCircle(strokeColor, radius = 2.5.dp.toPx(), center = Offset(xOf(p.ply), remainingY(p.seconds!!)))
+                                }
+                            }
+                            // 持ち時間中の悪手点に白縁朱リング
+                            sidePoints.forEach { pt ->
+                                if (pt.seconds != null && pt.ply in blunderPlies) {
+                                    val c = Offset(xOf(pt.ply), remainingY(pt.seconds))
+                                    drawCircle(markerHaloColor, radius = 3.8.dp.toPx(), center = c)
+                                    drawCircle(markerColor, radius = 3.8.dp.toPx(), center = c, style = Stroke(width = 1.8.dp.toPx()))
                                 }
                             }
                         }
 
+                        // 秒読み消費秒数（角丸バー・悪手は朱）
+                        val barWidth = 5.dp.toPx()
+                        val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                         for (point in timeGraphData.byoyomiPoints) {
                             val x = xOf(point.ply)
                             val seconds = point.seconds
-                            val color = if (point.side == ClockSide.SENTE) lineColor else secondaryTimeColor
+                            val isBlunder = point.ply in blunderPlies
+                            val barColor = when {
+                                isBlunder -> markerColor.copy(alpha = 0.92f)
+                                distinctSides.size > 1 && point.side == ClockSide.GOTE -> primaryColor.copy(alpha = 0.72f)
+                                else -> neutralBarColor
+                            }
                             if (seconds == null) {
                                 drawLine(hatchColor, Offset(x - 3.dp.toPx(), baseline - 8.dp.toPx()), Offset(x + 3.dp.toPx(), baseline - 2.dp.toPx()), 1.dp.toPx())
                                 drawLine(hatchColor, Offset(x - 3.dp.toPx(), baseline - 2.dp.toPx()), Offset(x + 3.dp.toPx(), baseline - 8.dp.toPx()), 1.dp.toPx())
                             } else if (seconds == 0) {
-                                drawCircle(color, radius = 2.5.dp.toPx(), center = Offset(x, baseline))
+                                drawCircle(barColor, radius = 2.5.dp.toPx(), center = Offset(x, baseline))
                             } else {
-                                val barHeight = (h - 16.dp.toPx()) * seconds / byoyomiMaxSeconds
-                                drawLine(color, Offset(x, baseline), Offset(x, baseline - barHeight), 3.dp.toPx())
-                            }
-                            if (point.ply in blunderPlies) {
-                                drawCircle(markerColor, radius = 3.dp.toPx(), center = Offset(x, baseline + 4.dp.toPx()))
+                                val barHeight = ((baseline - 8.dp.toPx()) * seconds / byoyomiMaxSeconds).coerceAtLeast(3.dp.toPx())
+                                drawRoundRect(
+                                    color = barColor,
+                                    topLeft = Offset(x - barWidth / 2f, baseline - barHeight),
+                                    size = Size(barWidth, barHeight),
+                                    cornerRadius = corner,
+                                )
                             }
                         }
 
                         currentPly?.let { ply ->
                             val x = xOf(ply.coerceIn(0, effectiveMaxPly))
-                            drawLine(currentPlyLineColor, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
+                            drawLine(currentPlyLineColor, Offset(x, 0f), Offset(x, h), 1.1.dp.toPx(), pathEffect = cursorDash)
                         }
                     }
                     Text(

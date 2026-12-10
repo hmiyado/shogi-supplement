@@ -23,6 +23,10 @@ class AppSettingsController(
     private val _themeMode = MutableStateFlow("system")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
+    /** 盤と駒の表示スタイル（"normal" or "simple"）。 */
+    private val _boardStyle = MutableStateFlow("normal")
+    val boardStyle: StateFlow<String> = _boardStyle.asStateFlow()
+
     /** 形勢の表示単位（"cp" or "wp"）。 */
     private val _evalDisplay = MutableStateFlow("cp")
     val evalDisplay: StateFlow<String> = _evalDisplay.asStateFlow()
@@ -32,21 +36,24 @@ class AppSettingsController(
 
     init {
         scope.launch {
-            withContext(ioDispatcher) {
-                Triple(
-                    settingsRepository.getThemeMode(),
-                    settingsRepository.getEvalDisplay(),
-                    settingsRepository.getSkipSideConfirm(),
+            val loaded = withContext(ioDispatcher) {
+                LoadedSettings(
+                    themeMode = settingsRepository.getThemeMode(),
+                    boardStyle = settingsRepository.getBoardStyle(),
+                    evalDisplay = settingsRepository.getEvalDisplay(),
+                    skipSideConfirm = settingsRepository.getSkipSideConfirm(),
                 )
-            }.let { (theme, eval, skip) ->
-                _themeMode.value = theme
-                _evalDisplay.value = eval
-                _skipSideConfirm.value = skip
             }
+            _themeMode.value = loaded.themeMode
+            _boardStyle.value = loaded.boardStyle
+            _evalDisplay.value = loaded.evalDisplay
+            _skipSideConfirm.value = loaded.skipSideConfirm
         }
     }
 
     fun saveThemeMode(mode: String) = save(mode, _themeMode, settingsRepository::saveThemeMode)
+
+    fun saveBoardStyle(style: String) = save(style, _boardStyle, settingsRepository::saveBoardStyle)
 
     fun saveEvalDisplay(mode: String) = save(mode, _evalDisplay, settingsRepository::saveEvalDisplay)
 
@@ -59,4 +66,11 @@ class AppSettingsController(
             state.value = value
         }
     }
+
+    private data class LoadedSettings(
+        val themeMode: String,
+        val boardStyle: String,
+        val evalDisplay: String,
+        val skipSideConfirm: Boolean,
+    )
 }

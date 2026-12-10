@@ -115,6 +115,11 @@ CREATE TABLE user_settings (
     saved_game_filters TEXT
 );
 
+CREATE TABLE IF NOT EXISTS board_appearance (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    board_style TEXT NOT NULL DEFAULT 'normal'
+);
+
 CREATE TABLE rating_declaration_history (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     rating_service TEXT,
@@ -282,6 +287,12 @@ UPDATE user_settings SET saved_game_filters = ? WHERE id = 1;
 
 updateThemeMode:
 UPDATE user_settings SET theme_mode = ? WHERE id = 1;
+
+getBoardStyle:
+SELECT board_style FROM board_appearance WHERE id = 1;
+
+upsertBoardStyle:
+INSERT OR REPLACE INTO board_appearance (id, board_style) VALUES (1, ?);
 
 -- ─── drill_attempt ─────────────────────────────────────────────────────────
 

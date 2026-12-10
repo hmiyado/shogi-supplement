@@ -221,6 +221,10 @@ object UiStrings {
     fun evalDisplayLabel(mode: String): String = if (mode == "cp") EVAL_DISPLAY_CP else EVAL_DISPLAY_WP
 
     @Composable
+    fun boardStyleLabel(style: String): String =
+        if (style == "simple") stringResource(Res.string.board_style_simple) else stringResource(Res.string.board_style_normal)
+
+    @Composable
     fun blunderLossCp(cpLoss: Int): String = stringResource(Res.string.text_blunder_loss_cp, cpLoss)
 
     @Composable

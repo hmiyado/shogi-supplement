@@ -7,13 +7,17 @@ import dev.miyado.shogisupplement.ui.text.UiStrings
 import org.jetbrains.compose.resources.stringResource
 import dev.miyado.shogisupplement.ui.generated.resources.*
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,10 +39,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import dev.miyado.shogisupplement.ui.common.MiniBoardStylePreview
 import dev.miyado.shogisupplement.ui.common.adaptiveContentWidth
 import dev.miyado.shogisupplement.ui.common.scaffoldContentInsets
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.miyado.shogisupplement.ui.theme.BoardStyle
+import dev.miyado.shogisupplement.ui.theme.LocalIsDarkTheme
 import dev.miyado.shogisupplement.ui.theme.ShogiTheme
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 
@@ -48,6 +57,7 @@ import dev.miyado.shogisupplement.ui.theme.shogiColors
 fun SettingsScreen(
     versionName: String,
     themeMode: String = "system",
+    boardStyle: String = BoardStyle.NORMAL,
     evalDisplay: String = "cp",
     onBack: () -> Unit,
     /** null = アカウント行・「データ」節ごと非表示（Supabase未設定ビルド等）。 */
@@ -59,6 +69,7 @@ fun SettingsScreen(
     /** null = 非表示。アカウントを作らずに使っている端末にだけ、あとから作る入口を出す。 */
     onCreateAccount: (() -> Unit)? = null,
     onThemeChange: (String) -> Unit = {},
+    onBoardStyleChange: (String) -> Unit = {},
     onEvalDisplayChange: (String) -> Unit = {},
     /** 先後確認の省略設定（アカウント名一致時にダイアログを出さない）。 */
     skipSideConfirm: Boolean = false,
@@ -73,6 +84,7 @@ fun SettingsScreen(
     /** 駒台配置を左右にする実験トグル。null = 非表示（[onOpenDebug] と同じ規約）。 */
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showBoardStyleDialog by remember { mutableStateOf(false) }
     var showEvalDisplayDialog by remember { mutableStateOf(false) }
     if (showThemeDialog) {
         ThemeDialog(
@@ -81,6 +93,16 @@ fun SettingsScreen(
             onSelect = { mode ->
                 onThemeChange(mode)
                 showThemeDialog = false
+            },
+        )
+    }
+    if (showBoardStyleDialog) {
+        BoardStyleDialog(
+            currentStyle = boardStyle,
+            onDismiss = { showBoardStyleDialog = false },
+            onSelect = { style ->
+                onBoardStyleChange(style)
+                showBoardStyleDialog = false
             },
         )
     }
@@ -183,6 +205,11 @@ fun SettingsScreen(
                 onClick = { showThemeDialog = true },
             )
             SettingsRow(
+                label = stringResource(Res.string.settings_row_board_style),
+                sub = UiStrings.boardStyleLabel(boardStyle),
+                onClick = { showBoardStyleDialog = true },
+            )
+            SettingsRow(
                 label = stringResource(Res.string.settings_row_eval_display),
                 sub = UiStrings.evalDisplayLabel(evalDisplay),
                 onClick = { showEvalDisplayDialog = true },
@@ -271,6 +298,82 @@ private fun ThemeDialog(
                             onClick = { onSelect(mode) },
                         )
                         Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.cancel))
+            }
+        },
+    )
+}
+
+/**
+ * 盤と駒の表示スタイル選択ダイアログ（ノーマル / シンプル）。
+ * ミニ盤駒プレビューを添え、選択即確定とする。
+ */
+@Composable
+private fun BoardStyleDialog(
+    currentStyle: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val darkTheme = LocalIsDarkTheme.current
+    val shogiColors = MaterialTheme.shogiColors
+    val options = listOf(
+        Triple(
+            BoardStyle.NORMAL,
+            stringResource(Res.string.board_style_normal),
+            stringResource(Res.string.board_style_normal_desc),
+        ),
+        Triple(
+            BoardStyle.SIMPLE,
+            stringResource(Res.string.board_style_simple),
+            stringResource(Res.string.board_style_simple_desc),
+        ),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.board_style_dialog_title)) },
+        text = {
+            Column {
+                options.forEach { (style, label, desc) ->
+                    val selected = (currentStyle == style) ||
+                        (style == BoardStyle.NORMAL && currentStyle != BoardStyle.SIMPLE)
+                    val shape = RoundedCornerShape(8.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(shape)
+                            .background(
+                                if (selected) shogiColors.primarySoft.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else shogiColors.line,
+                                shape = shape,
+                            )
+                            .clickable { onSelect(style) }
+                            .padding(10.dp),
+                    ) {
+                        MiniBoardStylePreview(
+                            isNormal = style == BoardStyle.NORMAL,
+                            darkTheme = darkTheme,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.titleSmall)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = shogiColors.ink2)
+                        }
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelect(style) },
+                        )
                     }
                 }
             }

@@ -1,0 +1,1495 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>将棋サプリ｜盤駒UIリッチ化モック</title>
+<style>
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMincho'; src: url(../assets/fonts/shippori_mincho_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_semi_bold.ttf); font-weight: 600; }
+
+:root {
+  --bg: #F7F3EA;
+  --surface: #FFFDF7;
+  --surface2: #EFE9DC;
+  --ink: #211E1A;
+  --ink2: #5C564C;
+  --ink3: #8C857B;
+  --line: #DDD5C4;
+  --primary: #3A4B7C;
+  --primary-soft: #E4E8F2;
+  --highlight: #EEDD77;
+  --highlight-soft: #F7EFC5;
+  --loss: #C73E3A;
+  --loss-soft: #F5E0DE;
+  --board-flat: #E9C98E;
+  --board-line-flat: #A98B54;
+  --page-backdrop: #E9E2D2;
+  --shadow-card: 0 1px 3px rgba(33,30,26,.06);
+}
+
+[data-mode="dark"] {
+  --bg: #1A1815;
+  --surface: #242119;
+  --surface2: #2E2A21;
+  --ink: #EAE4D6;
+  --ink2: #B5AC9C;
+  --ink3: #857D6E;
+  --line: #3B362B;
+  --primary: #8FA3D4;
+  --primary-soft: #2A3147;
+  --highlight: #D9C766;
+  --highlight-soft: #3B371F;
+  --loss: #E06B62;
+  --loss-soft: #43261F;
+  --board-flat: #B69A62;
+  --board-line-flat: #8A7040;
+  --page-backdrop: #11100E;
+  --shadow-card: 0 2px 6px rgba(0,0,0,.35);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page-backdrop);
+  color: var(--ink);
+  font-family: 'ShogiSans', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── ツールバー ───────────────────────────────────────────────────────────── */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 20px;
+}
+.toolbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.toolbar-title {
+  font-family: 'ShogiMincho', serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-right: auto;
+  white-space: nowrap;
+}
+.toolbar-title span {
+  font-family: 'ShogiSans', sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink3);
+  margin-left: 8px;
+}
+.ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface2);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.ctrl-group button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  font-family: 'ShogiSans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s, color .15s;
+}
+.ctrl-group button.active {
+  background: var(--primary);
+  color: #FFFDF7;
+}
+[data-mode="dark"] .ctrl-group button.active {
+  color: #1A1815;
+}
+
+/* ── レイアウト ───────────────────────────────────────────────────────────── */
+.stage {
+  max-width: 1120px;
+  margin: 24px auto 48px;
+  padding: 0 16px;
+}
+.preset-summary {
+  max-width: 860px;
+  margin: 0 auto 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  box-shadow: var(--shadow-card);
+}
+.preset-summary h2 {
+  font-family: 'ShogiMincho', serif;
+  font-size: 17px;
+  margin: 0;
+  color: var(--ink);
+}
+.preset-summary p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink2);
+  flex: 1 1 360px;
+}
+.preset-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.phones-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 28px;
+  align-items: flex-start;
+}
+
+/* ── 端末フレーム ─────────────────────────────────────────────────────────── */
+.phone-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.phone-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  letter-spacing: .04em;
+}
+.phone {
+  width: 390px;
+  max-width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(20, 16, 10, .16), 0 2px 6px rgba(20, 16, 10, .08);
+  display: flex;
+  flex-direction: column;
+}
+[data-mode="dark"] .phone {
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255,255,255,.04);
+}
+
+/* ── トップバー ───────────────────────────────────────────────────────────── */
+.topbar {
+  height: 48px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid transparent;
+}
+.topbar-title {
+  font-family: 'ShogiMincho', serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+  font-size: 16px;
+  border-radius: 6px;
+}
+.topbar-icon.danger { color: var(--loss); }
+
+/* ── 盤面セクション ───────────────────────────────────────────────────────── */
+.board-section {
+  padding: 4px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ── 持ち駒 / 駒台 ────────────────────────────────────────────────────────── */
+.hand-row {
+  width: 354px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  min-height: 42px;
+}
+.hand-label {
+  font-size: 11px;
+  color: var(--ink2);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 44px;
+}
+.hand-pieces {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+}
+
+/* 現行スタイルの持ち駒 */
+.style-current .hand-item-flat {
+  min-width: 28px;
+  height: 34px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* リッチ駒台（共通ベース） */
+.komadai {
+  width: 354px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  min-height: 44px;
+  position: relative;
+  transition: box-shadow .2s, border-color .2s;
+}
+.komadai-side {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  padding-right: 6px;
+  border-right: 1px solid rgba(128,100,60,.24);
+}
+.turn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.komadai.active-turn .turn-dot {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.komadai-pieces {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+.komadai-empty {
+  font-size: 12px;
+  opacity: .55;
+}
+.hand-piece-btn {
+  position: relative;
+  width: 30px;
+  height: 33px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  transition: transform .15s ease;
+}
+.hand-piece-btn:hover { transform: translateY(-2px); }
+.hand-piece-btn.selected { transform: translateY(-3px) scale(1.08); }
+.hand-count {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-family: 'ShogiMono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  background: #211E1A;
+  color: #FFFDF7;
+  box-shadow: 0 1px 2px rgba(0,0,0,.35);
+}
+
+/* 案A 駒台: 静かな本榧・控えめ木製トレイ */
+.style-a .komadai {
+  background: linear-gradient(180deg, #E8DFC8 0%, #DFD3B6 100%);
+  border: 1px solid #C9B996;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 1px 2px rgba(40,30,15,.08);
+  color: #3C3224;
+}
+[data-mode="dark"] .style-a .komadai {
+  background: linear-gradient(180deg, #302A20 0%, #262119 100%);
+  border: 1px solid #483E2E;
+  box-shadow: inset 0 1px 0 rgba(255,245,220,.06), 0 1px 3px rgba(0,0,0,.35);
+  color: #D2C7B4;
+}
+.style-a .komadai.active-turn {
+  border-color: color-mix(in srgb, var(--primary) 55%, #C9B996);
+}
+
+/* 案B 駒台: 棋桜風・重厚ウォールナット駒台 */
+.style-b .komadai {
+  background:
+    repeating-linear-gradient(90deg, rgba(255,225,180,.03) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #6E4B2E 0%, #563820 55%, #4A2F1A 100%);
+  border: 1px solid #3E2513;
+  box-shadow: inset 0 1px 0 rgba(255,220,170,.22), 0 2px 5px rgba(30,15,5,.26);
+  color: #F2E4CE;
+}
+.style-b .komadai-side { border-right-color: rgba(255,230,190,.22); }
+.style-b .komadai.active-turn {
+  box-shadow: inset 0 1px 0 rgba(255,220,170,.35), 0 0 0 1.5px #E5C16B, 0 2px 6px rgba(30,15,5,.3);
+}
+.style-b .komadai.active-turn .turn-dot {
+  background: #F2D17B;
+  box-shadow: 0 0 6px rgba(242,209,123,.7);
+}
+.style-b .hand-count {
+  background: #2C1A0E;
+  color: #F7E8CC;
+  border: 1px solid rgba(240,210,150,.35);
+}
+
+/* 案C 駒台: ウォーズ風・濃色モダンプレート */
+.style-c .komadai {
+  background: linear-gradient(180deg, #2D323E 0%, #222630 100%);
+  border: 1px solid #3C4354;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 2px 6px rgba(15,18,28,.22);
+  color: #E9ECF5;
+}
+.style-c .komadai-side { border-right-color: rgba(255,255,255,.14); }
+.style-c .komadai.active-turn {
+  border-color: #E8B84B;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 0 1px rgba(232,184,75,.55), 0 2px 8px rgba(15,18,28,.28);
+}
+.style-c .komadai.active-turn .turn-dot {
+  background: #F2C44D;
+  box-shadow: 0 0 8px rgba(242,196,77,.8);
+}
+.style-c .hand-count {
+  background: #3A4B7C;
+  color: #FFFFFF;
+  border: 1px solid rgba(255,255,255,.35);
+}
+
+/* ── 形勢バー（案Cで表示） ────────────────────────────────────────────────── */
+.eval-bar-wrap {
+  width: 354px;
+  margin: 4px 0 6px;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+.style-c .eval-bar-wrap { display: flex; }
+.eval-bar-labels {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'ShogiMono', monospace;
+  font-size: 11px;
+  color: var(--ink2);
+}
+.eval-bar-labels .eval-val {
+  font-weight: 600;
+  color: var(--primary);
+}
+.eval-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #333845;
+  overflow: hidden;
+  display: flex;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.25);
+}
+.eval-bar-sente {
+  width: 63%;
+  background: linear-gradient(90deg, #3A4B7C 0%, #5870B2 100%);
+  transition: width .3s ease;
+}
+
+/* ── 盤面ラッパー & 座標 ──────────────────────────────────────────────────── */
+.board-outer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 4px 0;
+}
+.file-labels {
+  display: flex;
+  padding-right: 18px;
+  margin-bottom: 2px;
+}
+.file-label {
+  width: 36px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--ink2);
+  font-family: 'ShogiMono', monospace;
+}
+.board-mid {
+  display: flex;
+  align-items: stretch;
+}
+.rank-labels {
+  display: flex;
+  flex-direction: column;
+  margin-left: 3px;
+  width: 15px;
+}
+.rank-label {
+  height: 39px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--ink2);
+}
+
+/* 盤本体フレーム */
+.board-frame {
+  position: relative;
+  border-radius: 2px;
+  transition: box-shadow .2s, padding .2s, background .2s;
+}
+.style-current .board-frame {
+  padding: 0;
+  background: var(--board-flat);
+  border: 1px solid var(--board-line-flat);
+}
+.style-a .board-frame {
+  padding: 5px;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #B8935A 0%, #96723E 55%, #7D5D30 100%);
+  box-shadow:
+    0 5px 14px rgba(45, 32, 14, .18),
+    0 1px 3px rgba(45, 32, 14, .14),
+    inset 0 1px 0 rgba(255, 240, 205, .38);
+}
+[data-mode="dark"] .style-a .board-frame {
+  background: linear-gradient(145deg, #7C6238 0%, #5F4927 55%, #4B391D 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 235, 190, .18);
+}
+
+.style-b .board-frame {
+  padding: 7px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #754E2A 0%, #54351A 50%, #3E240F 100%);
+  box-shadow:
+    0 8px 22px rgba(32, 18, 6, .30),
+    0 2px 5px rgba(32, 18, 6, .22),
+    inset 0 1px 0 rgba(255, 224, 175, .32),
+    inset 0 -1px 0 rgba(0, 0, 0, .35);
+}
+[data-mode="dark"] .style-b .board-frame {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .62), inset 0 1px 0 rgba(255, 220, 165, .2);
+}
+
+.style-c .board-frame {
+  padding: 5px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #3C4252 0%, #262A35 100%);
+  box-shadow:
+    0 8px 22px rgba(15, 20, 35, .28),
+    0 2px 5px rgba(15, 20, 35, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+
+/* 9x9 グリッド本体 */
+.board-surface {
+  position: relative;
+  width: 324px; /* 9 * 36 */
+  height: 351px; /* 9 * 39 (実物の将棋盤に近い縦長比率 1 : 1.083) */
+  overflow: hidden;
+  user-select: none;
+}
+.style-current .board-surface {
+  height: 324px; /* 現行は正方形 36x36 */
+}
+.style-current .rank-label {
+  height: 36px;
+}
+
+.board-wood-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.board-cells {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  width: 100%;
+  height: 100%;
+}
+
+/* マス */
+.sq {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.style-current .sq {
+  border-right: 0.5px solid var(--board-line-flat);
+  border-bottom: 0.5px solid var(--board-line-flat);
+}
+
+/* ハイライト表現 */
+.sq.last-move::before,
+.sq.selected::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* 現行: どちらも単色卵黄 */
+.style-current .sq.last-move::before,
+.style-current .sq.selected::before {
+  background: var(--highlight);
+}
+
+/* 案A: 直前手は温かみのある淡い琥珀枠、選択は卵黄面 */
+.style-a .sq.last-move::before {
+  background: rgba(238, 221, 119, .46);
+  box-shadow: inset 0 0 0 1.5px rgba(185, 138, 36, .75);
+}
+.style-a .sq.selected::before {
+  background: rgba(238, 221, 119, .78);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+/* 案B: 直前手は金茶の光彩、選択は濃い卵黄 */
+.style-b .sq.last-move::before {
+  background: radial-gradient(circle at center, rgba(255, 226, 128, .55) 0%, rgba(214, 152, 42, .38) 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(176, 110, 20, .82);
+}
+.style-b .sq.selected::before {
+  background: rgba(250, 224, 110, .75);
+  box-shadow: inset 0 0 0 2px #9A4A18;
+}
+
+/* 案C: ウォーズ風 高視認ハイライト */
+.style-c .sq.last-move::before {
+  background: rgba(255, 196, 54, .44);
+  box-shadow: inset 0 0 0 2px rgba(242, 148, 24, .92);
+}
+.style-c .sq.selected::before {
+  background: rgba(74, 124, 240, .28);
+  box-shadow: inset 0 0 0 2px #3A64D8;
+}
+
+/* 合法手マーカー */
+.legal-dot {
+  position: relative;
+  z-index: 4;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 72%, transparent);
+  pointer-events: none;
+}
+.style-c .legal-dot {
+  width: 12px;
+  height: 12px;
+  background: rgba(46, 92, 214, .82);
+  box-shadow: 0 0 0 3px rgba(46, 92, 214, .20);
+}
+.sq.legal-capture::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: 4;
+  border-radius: 4px;
+  border: 2px solid color-mix(in srgb, var(--primary) 80%, transparent);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  pointer-events: none;
+}
+.style-current .sq.legal-capture::after {
+  inset: 0;
+  border-radius: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+/* 駒コンテナ */
+.piece-wrap {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1), filter .16s ease;
+}
+.sq.selected .piece-wrap {
+  transform: translateY(-2.5px) scale(1.07);
+  filter: drop-shadow(0 5px 5px rgba(25, 18, 8, .35));
+}
+.style-current .sq.selected .piece-wrap {
+  transform: none;
+  filter: none;
+}
+
+/* 現行の文字駒 */
+.piece-flat-text {
+  font-family: 'ShogiSans', sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1;
+  color: #211E1A;
+}
+.piece-flat-text.promoted { color: var(--loss); }
+.piece-flat-text.gote { transform: rotate(180deg); }
+
+/* ── ナビバー・タブ・カード（アプリ実画面の文脈） ─────────────────────────── */
+.nav-row {
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.nav-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.nav-btn:hover { background: var(--primary-soft); }
+.nav-btn:disabled { opacity: .3; cursor: default; background: transparent; }
+.nav-move {
+  font-size: 13px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nav-move .mono {
+  font-family: 'ShogiMono', monospace;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  text-align: center;
+  padding: 10px 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink2);
+  position: relative;
+}
+.tab.active {
+  color: var(--primary);
+}
+.tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--primary);
+}
+
+.panel-body {
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-card);
+}
+.card-title {
+  font-size: 12px;
+  color: var(--ink2);
+  margin: 0 0 6px;
+}
+.stat-line {
+  font-size: 14px;
+  color: var(--ink);
+  margin: 3px 0;
+}
+.stat-line .mono {
+  font-family: 'ShogiMono', monospace;
+  font-weight: 600;
+}
+.stat-sub {
+  font-size: 12px;
+  color: var(--ink2);
+  margin-top: 6px;
+}
+
+/* 次の一手パネル */
+.drill-body {
+  padding: 10px 18px 20px;
+  text-align: center;
+}
+.drill-q {
+  font-family: 'ShogiMincho', serif;
+  font-size: 21px;
+  margin: 4px 0 4px;
+}
+.drill-sub {
+  font-size: 13px;
+  color: var(--ink2);
+  margin: 0 0 12px;
+}
+.pv-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.pv-label { font-size: 12px; color: var(--ink3); }
+.pv-moves { font-family: 'ShogiMono', monospace; font-size: 13px; color: var(--ink); margin-top: 4px; }
+.btn-stack { display: flex; flex-direction: column; gap: 8px; }
+.btn-primary {
+  height: 44px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--primary);
+  color: #FFFDF7;
+  font-weight: 700;
+  font-size: 14px;
+}
+[data-mode="dark"] .btn-primary { color: #1A1815; }
+.btn-secondary {
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  background: transparent;
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.hint-bar {
+  max-width: 860px;
+  margin: 20px auto 0;
+  font-size: 12px;
+  color: var(--ink2);
+  text-align: center;
+}
+</style>
+</head>
+<body data-mode="light">
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="toolbar-title">
+      将棋サプリ 盤駒UIモック<span>方針確認用</span>
+    </div>
+    <div class="ctrl-group" id="presetCtrl" role="group" aria-label="デザイン案">
+      <button data-preset="current">現行</button>
+      <button data-preset="a" class="active">案A: 静かな本榧</button>
+      <button data-preset="b">案B: 棋桜風</button>
+      <button data-preset="c">案C: ウォーズ風</button>
+    </div>
+    <div class="ctrl-group" id="modeCtrl" role="group" aria-label="テーマ">
+      <button data-mode="light" class="active">Light</button>
+      <button data-mode="dark">Dark</button>
+    </div>
+    <div class="ctrl-group" id="scriptCtrl" role="group" aria-label="駒書体">
+      <button data-script="one" class="active">一字駒</button>
+      <button data-script="two">二字駒</button>
+    </div>
+    <div class="ctrl-group" id="viewCtrl" role="group" aria-label="表示画面">
+      <button data-view="compare" class="active">現行と比較</button>
+      <button data-view="report">棋譜レポート</button>
+      <button data-view="drill">次の一手</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="preset-summary" id="presetSummary"></div>
+  <div class="phones-grid" id="phonesGrid"></div>
+  <div class="hint-bar">
+    盤上の先手駒（例: 2六飛・3七歩・4六銀）をタップすると、選択時の浮き上がり・合法手ドット・駒取り枠を確認できます。◀ ▶ で手数も動かせます。
+  </div>
+</div>
+
+<script>
+// ─── 定数・データ ─────────────────────────────────────────────────────────────
+const PRESETS = {
+  current: {
+    name: '現行（比較用）',
+    badge: 'Before',
+    desc: '単色塗り＋細枠グリッド、文字のみの駒、四角枠の持ち駒。直前手と選択マスが同色。',
+  },
+  a: {
+    name: '案A: 静かな本榧（DESIGN.md 調和）',
+    badge: '推奨',
+    desc: '「静かな計器盤」の和紙・三色体系を崩さず、本榧の柾目木目・星4点・五角形立体駒（黄楊＋明朝）・低背木製駒台で品格ある質感へ引き上げ。',
+  },
+  b: {
+    name: '案B: 棋桜風・本格対局盤',
+    badge: 'クラシカル重厚',
+    desc: '深みのある本榧とウォールナット調の盤縁・駒台。盛上駒風の厚手な立体面取りと落ち影で、本格対局室の重厚感を演出。',
+  },
+  c: {
+    name: '案C: ウォーズ風・モダン対局',
+    badge: '高コントラスト',
+    desc: '明るく明快な黄金榧＋くっきり輪郭の白黄楊駒。濃色駒台プレート・スリム形勢バー・鮮やかな着手枠で視認性と躍動感を重視。',
+  },
+};
+
+const PIECE_SCALE = { K: 1.00, R: 0.96, B: 0.96, G: 0.92, S: 0.92, N: 0.88, L: 0.88, P: 0.83 };
+
+const KANJI_ONE = {
+  K: ['王', '玉'], // [gote, sente]
+  R: ['飛', '龍'],
+  B: ['角', '馬'],
+  G: ['金', '金'],
+  S: ['銀', '全'],
+  N: ['桂', '圭'],
+  L: ['香', '杏'],
+  P: ['歩', 'と'],
+};
+
+const KANJI_TWO = {
+  K: ['王将', '玉将'],
+  R: ['飛車', '龍王'],
+  B: ['角行', '龍馬'],
+  G: ['金将', '金将'],
+  S: ['銀将', '成銀'],
+  N: ['桂馬', '成桂'],
+  L: ['香車', '成香'],
+  P: ['歩兵', 'と金'],
+};
+
+// サンプル手順（中盤・成駒・複数持ち駒が見える局面）
+const SAMPLE_MOVES = [
+  {
+    ply: 40,
+    label: '40手目 △３四銀',
+    evalText: '+140',
+    evalPct: 58,
+    lastMove: [3, 4],
+    sfen: 'ln1g3nl/1k2s4/1ppp1p1p1/p3p1s1p/3+B3P1/P1P2S1RP/1P1PP1P2/1KGG3+r1/LN5NL b BP2p 40',
+  },
+  {
+    ply: 41,
+    label: '41手目 ▲２五飛',
+    evalText: '+285',
+    evalPct: 65,
+    lastMove: [2, 5],
+    sfen: 'ln1g3nl/1k2s4/1ppp1p1p1/p3p1s1p/3+B3RP/P1P2S2P/1P1PP1P2/1KGG3+r1/LN5NL w BP2p 41',
+  },
+  {
+    ply: 42,
+    label: '42手目 △２四歩',
+    evalText: '+210',
+    evalPct: 61,
+    lastMove: [2, 4],
+    sfen: 'ln1g3nl/1k2s4/1ppp1p1p1/p3p1sp1/3+B3RP/P1P2S2P/1P1PP1P2/1KGG3+r1/LN5NL b BPp 42',
+  },
+  {
+    ply: 43,
+    label: '43手目 ▲５三馬',
+    evalText: '+420',
+    evalPct: 71,
+    lastMove: [5, 3],
+    sfen: 'ln1g3nl/1k2s4/1ppp+Bp1p1/p3p1sp1/7RP/P1P2S2P/1P1PP1P2/1KGG3+r1/LN5NL w B2Pp 43',
+  },
+];
+
+// 状態
+const state = {
+  preset: 'a',
+  mode: 'light',
+  script: 'one',
+  view: 'compare',
+  moveIdx: 1,
+  selectedSq: '4,6', // 初期状態で▲4六銀を選択して合法手も見せる
+};
+
+// ─── SFEN パーサー ────────────────────────────────────────────────────────────
+function parseSfen(sfen) {
+  const [boardStr, turn, handStr] = sfen.trim().split(' ');
+  const pieces = {};
+  const ranks = boardStr.split('/');
+  ranks.forEach((rankStr, rIdx) => {
+    const rank = rIdx + 1;
+    let file = 9;
+    for (let i = 0; i < rankStr.length; i++) {
+      const c = rankStr[i];
+      if (c === '+') {
+        const nc = rankStr[++i];
+        pieces[`${file},${rank}`] = { type: nc.toUpperCase(), promoted: true, isBlack: nc === nc.toUpperCase() };
+        file--;
+      } else if (c >= '1' && c <= '9') {
+        file -= Number(c);
+      } else {
+        pieces[`${file},${rank}`] = { type: c.toUpperCase(), promoted: false, isBlack: c === c.toUpperCase() };
+        file--;
+      }
+    }
+  });
+  const blackHand = {}, whiteHand = {};
+  if (handStr && handStr !== '-') {
+    let n = 0;
+    for (const c of handStr) {
+      if (c >= '0' && c <= '9') n = n * 10 + Number(c);
+      else {
+        const cnt = n || 1; n = 0;
+        const t = c.toUpperCase();
+        if (c === t) blackHand[t] = (blackHand[t] || 0) + cnt;
+        else whiteHand[t] = (whiteHand[t] || 0) + cnt;
+      }
+    }
+  }
+  return { pieces, isBlackTurn: turn === 'b', blackHand, whiteHand };
+}
+
+// 簡易合法手（デモ用・主要駒の動き）
+function getDemoLegals(pos, key) {
+  if (!key || !pos.pieces[key]) return new Set();
+  const [f, r] = key.split(',').map(Number);
+  const p = pos.pieces[key];
+  const dir = p.isBlack ? -1 : 1;
+  const out = new Set();
+  const add = (nf, nr) => {
+    if (nf < 1 || nf > 9 || nr < 1 || nr > 9) return false;
+    const t = pos.pieces[`${nf},${nr}`];
+    if (t && t.isBlack === p.isBlack) return false;
+    out.add(`${nf},${nr}`);
+    return !t;
+  };
+  const slide = (df, dr) => {
+    let nf = f + df, nr = r + dr;
+    while (add(nf, nr)) { nf += df; nr += dr; }
+  };
+  const t = p.type;
+  if (t === 'P' && !p.promoted) add(f, r + dir);
+  else if (t === 'S' && !p.promoted) {
+    [[-1,dir],[0,dir],[1,dir],[-1,-dir],[1,-dir]].forEach(([df,dr]) => add(f+df, r+dr));
+  } else if (t === 'G' || (p.promoted && 'PSNL'.includes(t))) {
+    [[-1,dir],[0,dir],[1,dir],[-1,0],[1,0],[0,-dir]].forEach(([df,dr]) => add(f+df, r+dr));
+  } else if (t === 'K') {
+    for (let df=-1;df<=1;df++) for (let dr=-1;dr<=1;dr++) if (df||dr) add(f+df,r+dr);
+  } else if (t === 'R') {
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([df,dr]) => slide(df,dr));
+    if (p.promoted) [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([df,dr]) => add(f+df,r+dr));
+  } else if (t === 'B') {
+    [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([df,dr]) => slide(df,dr));
+    if (p.promoted) [[1,0],[-1,0],[0,1],[0,-1]].forEach(([df,dr]) => add(f+df,r+dr));
+  } else if (t === 'N') {
+    add(f-1, r + dir*2); add(f+1, r + dir*2);
+  } else if (t === 'L') {
+    slide(0, dir);
+  }
+  return out;
+}
+
+// ─── 木目盤面の描画（Canvas） ──────────────────────────────────────────────────
+function drawWoodBoard(canvas, preset, mode) {
+  const dpr = window.devicePixelRatio || 2;
+  const w = 324;
+  const h = preset === 'current' ? 324 : 351;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  if (preset === 'current') {
+    ctx.fillStyle = mode === 'dark' ? '#B69A62' : '#E9C98E';
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
+  // ベースグラデーション（本榧の温かみ＋左上からの柔らかな光）
+  const palettes = {
+    a: mode === 'dark'
+      ? { c0: '#C8A96B', c1: '#B59457', c2: '#9E7F45', grain: 'rgba(65,45,18,', line: 'rgba(34,24,10,.78)' }
+      : { c0: '#F1D499', c1: '#E6C27D', c2: '#D9B166', grain: 'rgba(128,88,32,', line: 'rgba(42,30,14,.76)' },
+    b: mode === 'dark'
+      ? { c0: '#BF9856', c1: '#A88142', c2: '#8F6A30', grain: 'rgba(55,32,10,', line: 'rgba(26,16,6,.84)' }
+      : { c0: '#ECC57B', c1: '#DFB161', c2: '#CE9B49', grain: 'rgba(115,72,22,', line: 'rgba(34,20,8,.84)' },
+    c: mode === 'dark'
+      ? { c0: '#D4B26E', c1: '#C29D57', c2: '#AB8744', grain: 'rgba(72,48,16,', line: 'rgba(24,18,10,.86)' }
+      : { c0: '#F6DA98', c1: '#ECC775', c2: '#DFB55B', grain: 'rgba(130,86,24,', line: 'rgba(28,22,12,.86)' },
+  };
+  const pal = palettes[preset];
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, pal.c0);
+  grad.addColorStop(0.55, pal.c1);
+  grad.addColorStop(1, pal.c2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 決定論的な柾目（縦木目）
+  let seed = preset === 'a' ? 17 : preset === 'b' ? 43 : 89;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  // 広い帯状の年輪揺らぎ
+  for (let i = 0; i < 28; i++) {
+    const x = rand() * w;
+    const bw = 6 + rand() * 18;
+    const alpha = (preset === 'b' ? 0.055 : 0.036) * (0.5 + rand());
+    ctx.fillStyle = `${pal.grain}${alpha.toFixed(3)})`;
+    ctx.fillRect(x, 0, bw, h);
+  }
+  // 繊細な縦筋（柾目）
+  for (let x = 0; x < w; x += 2.2) {
+    const alpha = (preset === 'b' ? 0.075 : preset === 'a' ? 0.05 : 0.045) * rand();
+    ctx.strokeStyle = `${pal.grain}${alpha.toFixed(3)})`;
+    ctx.lineWidth = 0.6 + rand() * 0.9;
+    ctx.beginPath();
+    const drift = (rand() - 0.5) * 4;
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + drift, h * 0.33, x - drift * 0.7, h * 0.66, x + drift * 0.4, h);
+    ctx.stroke();
+  }
+
+  // わずかなビネット（盤の立体感）
+  const vig = ctx.createRadialGradient(w * 0.38, h * 0.32, w * 0.15, w * 0.5, h * 0.5, w * 0.78);
+  vig.addColorStop(0, 'rgba(255,250,235,0.10)');
+  vig.addColorStop(1, 'rgba(55,34,10,0.10)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+
+  // 盤線（9x9）
+  const cw = w / 9, ch = h / 9;
+  ctx.strokeStyle = pal.line;
+  ctx.lineWidth = 0.85;
+  for (let i = 1; i < 9; i++) {
+    const x = Math.round(i * cw) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    const y = Math.round(i * ch) + 0.5;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  // 外枠線（やや太く）
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(0.8, 0.8, w - 1.6, h - 1.6);
+
+  // 星（4点）
+  ctx.fillStyle = pal.line;
+  [[3,3],[6,3],[3,6],[6,6]].forEach(([gx, gy]) => {
+    ctx.beginPath();
+    ctx.arc(gx * cw, gy * ch, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+// ─── 五角形立体駒 SVG 生成 ────────────────────────────────────────────────────
+let uidSeq = 0;
+function buildPieceSvg(type, promoted, isBlack, preset, script, mode, isMini = false) {
+  const id = `p${++uidSeq}`;
+  const scale = isMini ? 0.94 : (PIECE_SCALE[type] || 0.9);
+  const w = isMini ? 28 : 34;
+  const h = isMini ? 31 : 37;
+
+  // 五角形頂点（viewBox 0 0 100 108）
+  // 頂上(50,5) → 右肩(85,20) → 右下(93,97) → 左下(7,97) → 左肩(15,20)
+  const ptsMain = '50,5 85,20 93,97 7,97 15,20';
+  const ptsInner = '50,9 81,23 88,92 12,92 19,23';
+  const ptsBottomBevel = '7,97 93,97 91,103 9,103';
+
+  // プリセットごとの黄楊カラー
+  const themes = {
+    a: {
+      top: mode === 'dark' ? '#F3DFB4' : '#FDF2D6',
+      mid: mode === 'dark' ? '#DFC289' : '#F2DAA6',
+      bot: mode === 'dark' ? '#C7A668' : '#DFC080',
+      edge: mode === 'dark' ? '#9B7C44' : '#B99352',
+      stroke: mode === 'dark' ? '#70582E' : '#96743D',
+      ink: '#1E1A16',
+      red: '#B82E2A',
+      shadowOp: mode === 'dark' ? 0.42 : 0.28,
+      bevelDepth: true,
+    },
+    b: {
+      top: mode === 'dark' ? '#ECCB8E' : '#F8E3B4',
+      mid: mode === 'dark' ? '#D6AC66' : '#EBC882',
+      bot: mode === 'dark' ? '#BA8D44' : '#D4A85B',
+      edge: mode === 'dark' ? '#825B22' : '#9E712D',
+      stroke: mode === 'dark' ? '#5E3E14' : '#7A521E',
+      ink: '#19130D',
+      red: '#AD2420',
+      shadowOp: mode === 'dark' ? 0.50 : 0.36,
+      bevelDepth: true,
+    },
+    c: {
+      top: mode === 'dark' ? '#FAF1DC' : '#FFFBF0',
+      mid: mode === 'dark' ? '#E9D6AE' : '#F8E9C6',
+      bot: mode === 'dark' ? '#D4BA86' : '#E8D09B',
+      edge: mode === 'dark' ? '#9C8250' : '#B5965C',
+      stroke: mode === 'dark' ? '#4F422B' : '#665232',
+      ink: '#141311',
+      red: '#C82B26',
+      shadowOp: mode === 'dark' ? 0.46 : 0.32,
+      bevelDepth: true,
+    },
+  };
+  const th = themes[preset];
+
+  // 文字決定
+  const map = script === 'two' && !isMini ? KANJI_TWO : KANJI_ONE;
+  let text;
+  if (type === 'K') {
+    text = isBlack ? map.K[1] : map.K[0]; // 先手=玉(玉将), 後手=王(王将)
+  } else {
+    text = promoted ? map[type][1] : map[type][0];
+  }
+  const textColor = promoted ? th.red : th.ink;
+
+  // 後手駒（回転）でも落ち影は常に右下方向へ落とす
+  const rotTransform = !isBlack && !isMini ? 'rotate(180 50 54)' : '';
+  const fontSizeOne = type === 'P' ? 48 : 50;
+  const textMarkup = text.length === 2
+    ? `<text x="50" y="49" text-anchor="middle" font-family="ShogiMincho, serif" font-weight="700" font-size="33" fill="${textColor}">${text[0]}</text>
+       <text x="50" y="83" text-anchor="middle" font-family="ShogiMincho, serif" font-weight="700" font-size="33" fill="${textColor}">${text[1]}</text>`
+    : `<text x="50" y="73" text-anchor="middle" font-family="ShogiMincho, serif" font-weight="700" font-size="${fontSizeOne}" fill="${textColor}">${text}</text>`;
+
+  return `
+  <svg width="${(w * scale).toFixed(1)}" height="${(h * scale).toFixed(1)}" viewBox="0 0 100 108" aria-hidden="true" style="overflow:visible;display:block;">
+    <defs>
+      <linearGradient id="${id}g" x1="15%" y1="5%" x2="88%" y2="95%">
+        <stop offset="0%" stop-color="${th.top}"/>
+        <stop offset="52%" stop-color="${th.mid}"/>
+        <stop offset="100%" stop-color="${th.bot}"/>
+      </linearGradient>
+      <linearGradient id="${id}hl" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="rgba(255,255,255,0.65)"/>
+        <stop offset="45%" stop-color="rgba(255,255,255,0.0)"/>
+      </linearGradient>
+      <filter id="${id}sh" x="-20%" y="-15%" width="145%" height="145%">
+        <feDropShadow dx="1.6" dy="2.8" stdDeviation="2.1" flood-color="#1A1105" flood-opacity="${th.shadowOp}"/>
+      </filter>
+    </defs>
+    <g filter="url(#${id}sh)">
+      <g transform="${rotTransform}">
+        ${th.bevelDepth ? `<polygon points="${ptsBottomBevel}" fill="${th.edge}" stroke="${th.stroke}" stroke-width="1.4" stroke-linejoin="round"/>` : ''}
+        <polygon points="${ptsMain}" fill="url(#${id}g)" stroke="${th.stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+        <polygon points="${ptsInner}" fill="none" stroke="url(#${id}hl)" stroke-width="2.2" stroke-linejoin="round"/>
+        <!-- 繊細な駒の木目 -->
+        <line x1="34" y1="15" x2="31" y2="94" stroke="rgba(120,82,28,0.09)" stroke-width="1.6"/>
+        <line x1="64" y1="14" x2="67" y2="94" stroke="rgba(120,82,28,0.08)" stroke-width="1.4"/>
+        ${textMarkup}
+      </g>
+    </g>
+  </svg>`;
+}
+
+// ─── 画面レンダリング ─────────────────────────────────────────────────────────
+function renderHandHtml(hand, isBlack, isTurn, preset, mode) {
+  const order = ['R','B','G','S','N','L','P'];
+  const items = order.filter(t => hand[t] > 0).map(t => [t, hand[t]]);
+  const sideLabel = isBlack ? '☗ 先手' : '☖ 後手';
+
+  if (preset === 'current') {
+    const flatLabel = isBlack ? '☗持駒' : '☖持駒';
+    const piecesHtml = items.length === 0
+      ? `<span style="font-size:12px;color:var(--ink2)">なし</span>`
+      : items.map(([t, cnt]) => {
+          const k = KANJI_ONE[t][0];
+          return `<span class="hand-item-flat">${cnt > 1 ? `${k}×${cnt}` : k}</span>`;
+        }).join('');
+    return `
+      <div class="hand-row">
+        <div class="hand-label">${flatLabel}</div>
+        <div class="hand-pieces">${piecesHtml}</div>
+      </div>`;
+  }
+
+  const piecesHtml = items.length === 0
+    ? `<span class="komadai-empty">持ち駒なし</span>`
+    : items.map(([t, cnt]) => `
+        <button class="hand-piece-btn" type="button" title="${KANJI_ONE[t][0]} ×${cnt}">
+          ${buildPieceSvg(t, false, true, preset, 'one', mode, true)}
+          ${cnt > 1 ? `<span class="hand-count">${cnt}</span>` : ''}
+        </button>`).join('');
+
+  return `
+    <div class="komadai ${isTurn ? 'active-turn' : ''}">
+      <div class="komadai-side">
+        <span class="turn-dot"></span>
+        <span>${sideLabel}</span>
+      </div>
+      <div class="komadai-pieces">${piecesHtml}</div>
+    </div>`;
+}
+
+function renderPhoneCard(preset, screenType, caption) {
+  const move = SAMPLE_MOVES[state.moveIdx];
+  const pos = parseSfen(move.sfen);
+  const legals = getDemoLegals(pos, state.selectedSq);
+  const lastKey = move.lastMove ? `${move.lastMove[0]},${move.lastMove[1]}` : null;
+
+  const files = [9,8,7,6,5,4,3,2,1];
+  const ranksKanji = ['一','二','三','四','五','六','七','八','九'];
+
+  let cellsHtml = '';
+  for (let r = 1; r <= 9; r++) {
+    for (const f of files) {
+      const key = `${f},${r}`;
+      const p = pos.pieces[key];
+      const isSelected = state.selectedSq === key;
+      const isLast = lastKey === key;
+      const isLegal = legals.has(key);
+      const cls = ['sq'];
+      if (isLast) cls.push('last-move');
+      if (isSelected) cls.push('selected');
+      if (isLegal && p) cls.push('legal-capture');
+
+      let inner = '';
+      if (p) {
+        if (preset === 'current') {
+          const kanji = p.type === 'K' ? '王' : (p.promoted ? KANJI_ONE[p.type][1] : KANJI_ONE[p.type][0]);
+          inner = `<div class="piece-wrap"><span class="piece-flat-text ${p.promoted ? 'promoted' : ''} ${p.isBlack ? '' : 'gote'}">${kanji}</span></div>`;
+        } else {
+          inner = `<div class="piece-wrap">${buildPieceSvg(p.type, p.promoted, p.isBlack, preset, state.script, state.mode, false)}</div>`;
+        }
+      } else if (isLegal) {
+        inner = `<span class="legal-dot"></span>`;
+      }
+
+      cellsHtml += `<div class="${cls.join(' ')}" data-sq="${key}">${inner}</div>`;
+    }
+  }
+
+  const bottomHtml = screenType === 'drill'
+    ? `
+      <div class="drill-body">
+        <h3 class="drill-q">次の1手は？</h3>
+        <p class="drill-sub">その後の展開も、読んだところまで盤に並べてください。</p>
+        <div class="pv-box">
+          <div class="pv-label">あなたの読み筋</div>
+          <div class="pv-moves">${state.selectedSq ? '▲４六銀を選択中…' : '盤の駒をタップして入力'}</div>
+        </div>
+        <div class="btn-stack">
+          <button class="btn-primary" type="button">答える</button>
+          <button class="btn-secondary" type="button">正解を見る</button>
+        </div>
+      </div>`
+    : `
+      <div class="nav-row">
+        <button class="nav-btn" data-nav="first" ${state.moveIdx === 0 ? 'disabled' : ''}>⏮</button>
+        <button class="nav-btn" data-nav="prev" ${state.moveIdx === 0 ? 'disabled' : ''}>◀</button>
+        <div class="nav-move"><span>${move.label}</span><span class="mono">(${move.evalText})</span></div>
+        <button class="nav-btn" data-nav="next" ${state.moveIdx === SAMPLE_MOVES.length - 1 ? 'disabled' : ''}>▶</button>
+        <button class="nav-btn" data-nav="last" ${state.moveIdx === SAMPLE_MOVES.length - 1 ? 'disabled' : ''}>⏭</button>
+      </div>
+      <div class="tabs">
+        <div class="tab active">サマリー</div>
+        <div class="tab">悪手一覧</div>
+        <div class="tab">検討</div>
+      </div>
+      <div class="panel-body">
+        <div class="card">
+          <div class="card-title">形勢の推移（自分視点）</div>
+          <svg width="100%" height="58" viewBox="0 0 320 58" style="display:block;">
+            <line x1="0" y1="29" x2="320" y2="29" stroke="var(--line)" stroke-width="1"/>
+            <line x1="168" y1="4" x2="168" y2="54" stroke="var(--ink3)" stroke-width="1" stroke-dasharray="2 2"/>
+            <polyline fill="none" stroke="var(--ink)" stroke-width="1.8" points="4,29 52,27 98,31 140,24 168,18 220,22 270,15 316,12"/>
+            <circle cx="168" cy="18" r="4" fill="var(--primary)"/>
+          </svg>
+        </div>
+        <div class="card">
+          <div class="stat-line">悪手率: <span class="mono">12%(3/25)</span></div>
+          <div class="stat-line">一致率（最善・次善）: <span class="mono">62%(31/50)</span></div>
+          <div class="stat-sub">この一局からの推定棋力（偏差値・参考値）: <span class="mono">54.2 ±12.4</span></div>
+        </div>
+      </div>`;
+
+  return `
+    <div class="phone-wrap">
+      ${caption ? `<div class="phone-caption">${caption}</div>` : ''}
+      <div class="phone style-${preset}">
+        <div class="topbar">
+          <div class="topbar-icon">←</div>
+          <div class="topbar-title">${screenType === 'drill' ? '次の一手' : '将棋ウォーズ - 10分切れ負け'}</div>
+          <div class="topbar-icon">ⓘ</div>
+          <div class="topbar-icon">⤴</div>
+          ${screenType === 'report' ? '<div class="topbar-icon danger">🗑</div>' : ''}
+        </div>
+        <div class="board-section">
+          ${renderHandHtml(pos.whiteHand, false, !pos.isBlackTurn, preset, state.mode)}
+          <div class="eval-bar-wrap">
+            <div class="eval-bar-labels">
+              <span>先手有利</span>
+              <span class="eval-val">${move.evalText}</span>
+              <span>後手</span>
+            </div>
+            <div class="eval-bar-track">
+              <div class="eval-bar-sente" style="width:${move.evalPct}%"></div>
+            </div>
+          </div>
+          <div class="board-outer">
+            <div class="file-labels">${files.map(f => `<div class="file-label">${f}</div>`).join('')}</div>
+            <div class="board-mid">
+              <div class="board-frame">
+                <div class="board-surface">
+                  <canvas class="board-wood-canvas" data-preset="${preset}"></canvas>
+                  <div class="board-cells">${cellsHtml}</div>
+                </div>
+              </div>
+              <div class="rank-labels">${ranksKanji.map(r => `<div class="rank-label">${r}</div>`).join('')}</div>
+            </div>
+          </div>
+          ${renderHandHtml(pos.blackHand, true, pos.isBlackTurn, preset, state.mode)}
+        </div>
+        ${bottomHtml}
+      </div>
+    </div>`;
+}
+
+function renderAll() {
+  document.body.dataset.mode = state.mode;
+  const info = PRESETS[state.preset];
+  document.getElementById('presetSummary').innerHTML = `
+    <h2>${info.name}</h2>
+    <span class="preset-badge">${info.badge}</span>
+    <p>${info.desc}</p>
+  `;
+
+  const grid = document.getElementById('phonesGrid');
+  if (state.view === 'compare') {
+    const rightPreset = state.preset === 'current' ? 'a' : state.preset;
+    grid.innerHTML =
+      renderPhoneCard('current', 'report', '現行（Before）') +
+      renderPhoneCard(rightPreset, 'report', `${PRESETS[rightPreset].name}（After）`);
+  } else {
+    grid.innerHTML = renderPhoneCard(state.preset, state.view, '');
+  }
+
+  // Canvas木目を描画
+  grid.querySelectorAll('.board-wood-canvas').forEach(cv => {
+    drawWoodBoard(cv, cv.dataset.preset, state.mode);
+  });
+
+  // マスクリックイベント
+  grid.querySelectorAll('.sq').forEach(el => {
+    el.addEventListener('click', () => {
+      const sq = el.dataset.sq;
+      const pos = parseSfen(SAMPLE_MOVES[state.moveIdx].sfen);
+      if (state.selectedSq === sq) {
+        state.selectedSq = null;
+      } else if (pos.pieces[sq]) {
+        state.selectedSq = sq;
+      } else {
+        state.selectedSq = null;
+      }
+      renderAll();
+    });
+  });
+
+  // ナビゲーション
+  grid.querySelectorAll('[data-nav]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.nav;
+      if (act === 'first') state.moveIdx = 0;
+      if (act === 'prev') state.moveIdx = Math.max(0, state.moveIdx - 1);
+      if (act === 'next') state.moveIdx = Math.min(SAMPLE_MOVES.length - 1, state.moveIdx + 1);
+      if (act === 'last') state.moveIdx = SAMPLE_MOVES.length - 1;
+      state.selectedSq = null;
+      renderAll();
+    });
+  });
+}
+
+// コントロール配線
+function wireGroup(id, key) {
+  const group = document.getElementById(id);
+  group.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      group.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state[key] = btn.dataset[key];
+      renderAll();
+    });
+  });
+}
+wireGroup('presetCtrl', 'preset');
+wireGroup('modeCtrl', 'mode');
+wireGroup('scriptCtrl', 'script');
+wireGroup('viewCtrl', 'view');
+
+// URLパラメータによる初期状態指定（?preset=b&mode=dark&script=two&view=report）
+const params = new URLSearchParams(location.search);
+[['preset', 'presetCtrl'], ['mode', 'modeCtrl'], ['script', 'scriptCtrl'], ['view', 'viewCtrl']].forEach(([key, ctrlId]) => {
+  const val = params.get(key);
+  if (!val) return;
+  const btn = document.querySelector(`#${ctrlId} button[data-${key}="${val}"]`);
+  if (btn) btn.click();
+});
+
+renderAll();
+</script>
+</body>
+</html>

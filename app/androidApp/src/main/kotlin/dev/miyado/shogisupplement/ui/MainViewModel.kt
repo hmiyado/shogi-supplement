@@ -101,6 +101,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** テーマモード（'system' / 'light' / 'dark'）。 */
     val themeMode: StateFlow<String> = appSettings.themeMode
 
+    /** 盤と駒の表示スタイル（'normal' / 'simple'）。 */
+    val boardStyle: StateFlow<String> = appSettings.boardStyle
+
     /** 形勢の表示単位（'cp' = 評価値 / 'wp' = 勝率）。 */
     val evalDisplay: StateFlow<String> = appSettings.evalDisplay
 
@@ -585,6 +588,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** @param themeMode 'system' / 'light' / 'dark' */
     fun saveThemeMode(themeMode: String) = appSettings.saveThemeMode(themeMode)
+
+    /** @param style 'normal'（新版）/ 'simple'（現行） */
+    fun saveBoardStyle(style: String) = appSettings.saveBoardStyle(style)
 
     /** @param mode 'cp'（評価値）/ 'wp'（勝率） */
     fun saveEvalDisplay(mode: String) = appSettings.saveEvalDisplay(mode)

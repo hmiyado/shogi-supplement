@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS board_appearance (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    board_style TEXT NOT NULL DEFAULT 'normal'
+);

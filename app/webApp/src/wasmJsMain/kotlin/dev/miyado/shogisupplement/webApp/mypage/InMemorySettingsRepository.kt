@@ -104,6 +104,14 @@ class InMemorySettingsRepository : SettingsRepository {
 
     override fun getThemeMode(): String = themeMode
 
+    private var boardStyle = "normal"
+
+    override fun saveBoardStyle(style: String) {
+        boardStyle = style
+    }
+
+    override fun getBoardStyle(): String = boardStyle
+
     override fun saveServiceRank(service: String, rule: String, rankRaw: Int) {
         serviceRanks.getOrPut(service) { mutableMapOf() }[rule] = rankRaw
     }

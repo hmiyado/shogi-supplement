@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.report
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.miyado.shogisupplement.board.PieceType
@@ -35,6 +36,11 @@ internal fun ReportBoardArea(
     onStudySquareTapped: (ShogiSquare) -> Unit,
     onStudyHandPieceTapped: (PieceType) -> Unit,
     onPlyIndexChange: (Int) -> Unit,
+    evalGraphPoints: List<EvalGraphPoint> = emptyList(),
+    evalGraphMaxPly: Int = maxPly,
+    blunderPlies: Set<Int> = emptySet(),
+    onEvalGraphPlyTapped: (Int) -> Unit = onPlyIndexChange,
+    onEvalGraphPlyDragged: (Int) -> Unit = onPlyIndexChange,
     modifier: Modifier = Modifier,
 ) {
     ShogiBoardView(
@@ -44,6 +50,22 @@ internal fun ReportBoardArea(
         selectedFrom = studyState?.selectedFrom,
         selectedDropType = studyState?.selectedDropType,
         legalDestinations = studyState?.legalDestinations ?: emptySet(),
+        leadingSideSlot = if (evalGraphPoints.size >= 2) {
+            { _, _ ->
+                VerticalEvalGraph(
+                    points = evalGraphPoints,
+                    maxPly = evalGraphMaxPly,
+                    blunderPlies = blunderPlies,
+                    currentPly = if (viewerMode == ViewerMode.MAINLINE && studyState == null) clampedPly else null,
+                    onPlyTapped = onEvalGraphPlyTapped,
+                    onPlyDragged = onEvalGraphPlyDragged,
+                    enabled = studyState == null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else {
+            null
+        },
         onSquareTapped = { sq ->
             if (studyState != null) {
                 onStudySquareTapped(sq)

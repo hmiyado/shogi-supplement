@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>将棋サプリ｜グラフ系UIリッチ化モック</title>
+<style>
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMincho'; src: url(../assets/fonts/shippori_mincho_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_semi_bold.ttf); font-weight: 600; }
+
+:root {
+  --bg: #F7F3EA;
+  --surface: #FFFDF7;
+  --surface2: #EFE9DC;
+  --ink: #211E1A;
+  --ink2: #5C564C;
+  --ink3: #8C857B;
+  --line: #DDD5C4;
+  --primary: #3A4B7C;
+  --primary-soft: #E4E8F2;
+  --highlight: #EEDD77;
+  --highlight-soft: #F7EFC5;
+  --loss: #C73E3A;
+  --loss-soft: #F5E0DE;
+  --page-backdrop: #E7DFCE;
+}
+
+[data-mode="dark"] {
+  --bg: #1A1815;
+  --surface: #242119;
+  --surface2: #2E2A21;
+  --ink: #EAE4D6;
+  --ink2: #B5AC9C;
+  --ink3: #857D6E;
+  --line: #3B362B;
+  --primary: #8FA3D4;
+  --primary-soft: #2A3147;
+  --highlight: #D9C766;
+  --highlight-soft: #3B371F;
+  --loss: #E06B62;
+  --loss-soft: #43261F;
+  --page-backdrop: #0F0E0C;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page-backdrop);
+  color: var(--ink);
+  font-family: 'ShogiSans', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 18px;
+}
+.toolbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.toolbar-title {
+  font-family: 'ShogiMincho', serif;
+  font-size: 16px;
+  font-weight: 700;
+  margin-right: auto;
+}
+.toolbar-title span {
+  font-family: 'ShogiSans', sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink3);
+  margin-left: 8px;
+}
+.ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--surface2);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.ctrl-group button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  font-family: 'ShogiSans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ctrl-group button.active {
+  background: var(--primary);
+  color: #FFFDF7;
+}
+[data-mode="dark"] .ctrl-group button.active { color: #1A1815; }
+
+.stage {
+  max-width: 1120px;
+  margin: 22px auto 56px;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.section-head h2 {
+  font-family: 'ShogiMincho', serif;
+  font-size: 18px;
+  margin: 0;
+}
+.section-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+.col-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.col-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tag {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.tag.before {
+  background: var(--surface2);
+  color: var(--ink2);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.card.rich {
+  box-shadow: 0 2px 8px rgba(33, 30, 26, .06), inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+[data-mode="dark"] .card.rich {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.card-title-sm {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+.card-title-mincho {
+  font-family: 'ShogiMincho', serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.card-sub {
+  font-size: 12px;
+  color: var(--ink2);
+  margin-top: 2px;
+}
+.live-pill {
+  font-family: 'ShogiMono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.live-pill.loss {
+  background: var(--loss-soft);
+  color: var(--loss);
+}
+
+.mono { font-family: 'ShogiMono', monospace; font-variant-numeric: tabular-nums; }
+
+.chart-svg {
+  width: 100%;
+  display: block;
+  user-select: none;
+  overflow: visible;
+}
+.chart-svg.interactive { cursor: crosshair; }
+
+/* 凡例 */
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.swatch-line {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+.swatch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.swatch-bar {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* 推定棋力の選択詳細バー */
+.detail-strip {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--surface2);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.detail-strip-rich {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary-soft) 40%, var(--surface2));
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.detail-date {
+  font-family: 'ShogiMono', monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.detail-metrics {
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+.detail-val {
+  font-family: 'ShogiMono', monospace;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.selector-pills {
+  display: flex;
+  gap: 6px;
+}
+.sel-pill {
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.card-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--ink2);
+}
+.note-sm {
+  font-size: 11.5px;
+  color: var(--ink3);
+  margin-top: 6px;
+}
+</style>
+</head>
+<body data-mode="light">
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="toolbar-title">
+      将棋サプリ グラフ系UIリッチ化モック<span>全4種 Before / After</span>
+    </div>
+    <div class="ctrl-group" id="styleCtrl">
+      <button data-style="editorial" class="active">案1: 計器盤エディトリアル（推奨）</button>
+      <button data-style="vivid">案2: リッチ・コントラスト</button>
+    </div>
+    <div class="ctrl-group" id="modeCtrl">
+      <button data-mode="light" class="active">Light</button>
+      <button data-mode="dark">Dark</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage">
+
+  <!-- 1. 形勢の推移 -->
+  <section class="section-block">
+    <div class="section-head">
+      <h2>1. 形勢の推移（レポート画面）</h2>
+      <p>面塗り（有利＝紺青／不利＝朱系）・破線グリッド＋目盛り・悪手リング・現在手数カーソルで「一局の流れと崩れた地点」を一目で把握。グラフをクリックすると手数カーソルが動きます。</p>
+    </div>
+    <div class="compare-grid" id="evalGrid"></div>
+  </section>
+
+  <!-- 2. 持ち時間 / 秒読み -->
+  <section class="section-block">
+    <div class="section-head">
+      <h2>2. 持ち時間／秒読み（レポート画面）</h2>
+      <p>持ち時間の減り方を面塗りで可視化し、秒読み移行境界を縦破線＋淡い斜線ゾーンで上品に区切る。悪手の消費秒数は朱の角丸バーで強調。</p>
+    </div>
+    <div class="compare-grid" id="timeGrid"></div>
+  </section>
+
+  <!-- 3. 推定棋力の推移 -->
+  <section class="section-block">
+    <div class="section-head">
+      <h2>3. 推定棋力の推移（推定棋力画面）</h2>
+      <p>滑らかな曲線＋グラデーション推定範囲帯＋上下破線境界＋均等グリッド。グラフ上の点をタップすると選択点と下部ストリップが連動します。</p>
+    </div>
+    <div class="compare-grid" id="strengthGrid"></div>
+  </section>
+
+  <!-- 4. 詰み -->
+  <section class="section-block">
+    <div class="section-head">
+      <h2>4. 詰み — 詰み手数ごとの成功率（推定棋力画面）</h2>
+      <p>wording.md の制約（凡例・選択マーク・内訳パネルは追加しない）を守りつつ、100%トラック背景・上端角丸グラデーションバー・明確なタイポ階層で視認性を刷新。</p>
+    </div>
+    <div class="compare-grid" id="mateGrid"></div>
+  </section>
+
+</div>
+
+<script>
+const state = {
+  style: 'editorial', // 'editorial' | 'vivid'
+  mode: 'light',
+  evalPlyIdx: 12, // 0..24
+  strengthIdx: 5, // 0..6
+};
+
+// ─── サンプルデータ ───────────────────────────────────────────────────────────
+// 1. 形勢の推移（勝率 0..100, 50=互角, blunder=悪手）
+const EVAL_DATA = [
+  { ply: 0, wp: 50, cp: 0 },
+  { ply: 5, wp: 52, cp: +40 },
+  { ply: 10, wp: 55, cp: +95 },
+  { ply: 15, wp: 53, cp: +60 },
+  { ply: 20, wp: 58, cp: +155 },
+  { ply: 25, wp: 63, cp: +260 },
+  { ply: 30, wp: 61, cp: +220 },
+  { ply: 35, wp: 67, cp: +340 },
+  { ply: 40, wp: 45, cp: -110, blunder: true },
+  { ply: 45, wp: 41, cp: -195 },
+  { ply: 50, wp: 48, cp: -40 },
+  { ply: 55, wp: 57, cp: +140 },
+  { ply: 60, wp: 70, cp: +420 },
+  { ply: 65, wp: 66, cp: +320 },
+  { ply: 70, wp: 42, cp: -180, blunder: true },
+  { ply: 75, wp: 35, cp: -340 },
+  { ply: 80, wp: 44, cp: -130 },
+  { ply: 85, wp: 62, cp: +250 },
+  { ply: 90, wp: 76, cp: +640 },
+  { ply: 95, wp: 84, cp: +1120 },
+  { ply: 100, wp: 92, cp: +2100 },
+];
+
+// 2. 持ち時間 / 秒読み
+// 0..9: 持ち時間残り(秒, max=600), 10..19: 秒読み消費秒数(max=30)
+const TIME_MAIN = [
+  { ply: 1, rem: 595 }, { ply: 9, rem: 560 }, { ply: 17, rem: 495 },
+  { ply: 25, rem: 410 }, { ply: 33, rem: 295 }, { ply: 41, rem: 190, blunder: true },
+  { ply: 49, rem: 95 }, { ply: 55, rem: 22 }, { ply: 59, rem: 0 },
+];
+const TIME_BYOYOMI = [
+  { ply: 63, sec: 12 }, { ply: 67, sec: 24 }, { ply: 71, sec: 28, blunder: true },
+  { ply: 75, sec: 9 }, { ply: 79, sec: 19 }, { ply: 83, sec: 26 },
+  { ply: 87, sec: 14 }, { ply: 91, sec: 7 }, { ply: 95, sec: 21 },
+];
+
+// 3. 推定棋力推移
+const STRENGTH_DATA = [
+  { date: '11/1', val: 48.2, lo: 36.8, hi: 59.6, blunder: '14%(6/43)', match: '42%(18/43)' },
+  { date: '11/5', val: 50.4, lo: 40.1, hi: 60.7, blunder: '11%(5/45)', match: '49%(22/45)' },
+  { date: '11/10', val: 51.8, lo: 42.6, hi: 61.0, blunder: '10%(4/41)', match: '51%(21/41)' },
+  { date: '11/16', val: 50.9, lo: 42.4, hi: 59.4, blunder: '12%(5/42)', match: '48%(20/42)' },
+  { date: '11/22', val: 53.5, lo: 45.8, hi: 61.2, blunder: '9%(4/46)', match: '54%(25/46)' },
+  { date: '11/28', val: 55.6, lo: 48.5, hi: 62.7, blunder: '8%(4/50)', match: '58%(29/50)' },
+  { date: '12/5', val: 58.0, lo: 51.8, hi: 64.2, blunder: '6%(3/48)', match: '63%(30/48)' },
+];
+
+// 4. 詰み統計
+const MATE_DATA = [
+  { label: '1', pct: 100, ratio: '5/5' },
+  { label: '3', pct: 86, ratio: '6/7' },
+  { label: '5', pct: 67, ratio: '4/6' },
+  { label: '7', pct: 50, ratio: '2/4' },
+  { label: '9', pct: null, ratio: '0/0' },
+  { label: '11', pct: 33, ratio: '1/3' },
+  { label: '31+', pct: 0, ratio: '0/2' },
+];
+
+function cssVar(name) {
+  return getComputedStyle(document.body).getPropertyValue(name).trim();
+}
+
+// スムーズパス（Catmull-Rom → Cubic Bezier）
+function smoothPath(pts) {
+  if (pts.length < 2) return '';
+  let d = `M ${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+// ─── 1. 形勢グラフ描画 ────────────────────────────────────────────────────────
+function renderEvalSection() {
+  const cur = EVAL_DATA[state.evalPlyIdx];
+  const cpStr = cur.cp > 0 ? `+${cur.cp}` : `${cur.cp}`;
+  const isVivid = state.style === 'vivid';
+
+  // Before SVG
+  const bw = 340, bh = 112;
+  const bPts = EVAL_DATA.map((d, i) => [
+    8 + (i / (EVAL_DATA.length - 1)) * (bw - 16),
+    bh - 8 - (d.wp / 100) * (bh - 16),
+  ]);
+  const bCur = bPts[state.evalPlyIdx];
+  const beforeSvg = `
+    <svg class="chart-svg interactive" viewBox="0 0 ${bw} ${bh}" data-eval-chart="1">
+      <line x1="8" y1="${bh/2}" x2="${bw-8}" y2="${bh/2}" stroke="var(--line)" stroke-width="1"/>
+      <line x1="${bCur[0].toFixed(1)}" y1="6" x2="${bCur[0].toFixed(1)}" y2="${bh-6}" stroke="var(--ink3)" stroke-width="1"/>
+      <polyline fill="none" stroke="var(--ink)" stroke-width="1.6" points="${bPts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>
+      ${EVAL_DATA.map((d, i) => d.blunder ? `<circle cx="${bPts[i][0].toFixed(1)}" cy="${bPts[i][1].toFixed(1)}" r="3.5" fill="var(--loss)"/>` : '').join('')}
+      <circle cx="${bCur[0].toFixed(1)}" cy="${bCur[1].toFixed(1)}" r="4" fill="var(--ink)"/>
+    </svg>`;
+
+  // After SVG
+  const w = 360, h = 136;
+  const padL = 34, padR = 10, padT = 12, padB = 22;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const yMid = padT + plotH * 0.5;
+  const pts = EVAL_DATA.map((d, i) => [
+    padL + (i / (EVAL_DATA.length - 1)) * plotW,
+    padT + (1 - d.wp / 100) * plotH,
+  ]);
+  const curPt = pts[state.evalPlyIdx];
+  const lineD = smoothPath(pts);
+  const areaD = `${lineD} L ${pts[pts.length-1][0].toFixed(1)},${yMid.toFixed(1)} L ${pts[0][0].toFixed(1)},${yMid.toFixed(1)} Z`;
+
+  const topOp = isVivid ? '0.36' : '0.24';
+  const botOp = isVivid ? '0.32' : '0.20';
+
+  const afterSvg = `
+    <svg class="chart-svg interactive" viewBox="0 0 ${w} ${h}" data-eval-chart="1">
+      <defs>
+        <clipPath id="clipAbove"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH/2}"/></clipPath>
+        <clipPath id="clipBelow"><rect x="${padL}" y="${yMid}" width="${plotW}" height="${plotH/2}"/></clipPath>
+        <linearGradient id="gradPos" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--primary)" stop-opacity="${topOp}"/>
+          <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.03"/>
+        </linearGradient>
+        <linearGradient id="gradNeg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--loss)" stop-opacity="0.03"/>
+          <stop offset="100%" stop-color="var(--loss)" stop-opacity="${botOp}"/>
+        </linearGradient>
+      </defs>
+
+      <!-- 横グリッド＆Y軸目盛り -->
+      ${[
+        { y: padT + plotH * 0.25, label: '75%' },
+        { y: yMid, label: '50%', mid: true },
+        { y: padT + plotH * 0.75, label: '25%' },
+      ].map(g => `
+        <line x1="${padL}" y1="${g.y.toFixed(1)}" x2="${w-padR}" y2="${g.y.toFixed(1)}"
+          stroke="${g.mid ? 'var(--ink3)' : 'var(--line)'}"
+          stroke-width="${g.mid ? 1 : 0.8}"
+          ${g.mid ? '' : 'stroke-dasharray="3 3"'}/>
+        <text x="${padL-6}" y="${(g.y+3.5).toFixed(1)}" text-anchor="end" font-family="ShogiMono" font-size="9.5" fill="var(--ink3)">${g.label}</text>
+      `).join('')}
+
+      <!-- X軸手数 -->
+      ${[0, 25, 50, 75, 100].map(ply => {
+        const x = padL + (ply / 100) * plotW;
+        return `<text x="${x.toFixed(1)}" y="${h-4}" text-anchor="middle" font-family="ShogiMono" font-size="9.5" fill="var(--ink3)">${ply}</text>`;
+      }).join('')}
+
+      <!-- 上下の面塗り分け -->
+      <path d="${areaD}" fill="url(#gradPos)" clip-path="url(#clipAbove)"/>
+      <path d="${areaD}" fill="url(#gradNeg)" clip-path="url(#clipBelow)"/>
+
+      <!-- 折れ線本体 -->
+      <path d="${lineD}" fill="none" stroke="var(--primary)" stroke-width="${isVivid ? 2.4 : 2.0}" clip-path="url(#clipAbove)" stroke-linecap="round"/>
+      <path d="${lineD}" fill="none" stroke="var(--loss)" stroke-width="${isVivid ? 2.4 : 2.0}" clip-path="url(#clipBelow)" stroke-linecap="round"/>
+
+      <!-- 悪手マーカー（白縁＋朱） -->
+      ${EVAL_DATA.map((d, i) => d.blunder ? `
+        <line x1="${pts[i][0].toFixed(1)}" y1="${padT}" x2="${pts[i][0].toFixed(1)}" y2="${padT+plotH}" stroke="var(--loss)" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="2 2"/>
+        <circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="4.5" fill="var(--surface)" stroke="var(--loss)" stroke-width="2"/>
+      ` : '').join('')}
+
+      <!-- 現在手数カーソル -->
+      <line x1="${curPt[0].toFixed(1)}" y1="${padT-2}" x2="${curPt[0].toFixed(1)}" y2="${padT+plotH}" stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <circle cx="${curPt[0].toFixed(1)}" cy="${curPt[1].toFixed(1)}" r="7" fill="${cur.wp >= 50 ? 'var(--primary)' : 'var(--loss)'}" fill-opacity="0.18"/>
+      <circle cx="${curPt[0].toFixed(1)}" cy="${curPt[1].toFixed(1)}" r="3.8" fill="${cur.wp >= 50 ? 'var(--primary)' : 'var(--loss)'}" stroke="var(--surface)" stroke-width="1.6"/>
+    </svg>`;
+
+  document.getElementById('evalGrid').innerHTML = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag before">Before</span> 現行の形勢グラフ</div>
+      <div class="card">
+        <div class="card-header-row"><span class="card-title-sm">形勢の推移（自分視点）</span></div>
+        ${beforeSvg}
+      </div>
+    </div>
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag">After</span> ${isVivid ? '案2: リッチ・コントラスト' : '案1: 計器盤エディトリアル'}</div>
+      <div class="card rich">
+        <div class="card-header-row">
+          <span class="card-title-sm">形勢の推移（自分視点）</span>
+          <span class="live-pill ${cur.wp < 50 ? 'loss' : ''}">${cur.ply}手目 ${cpStr} (${cur.wp}%)</span>
+        </div>
+        ${afterSvg}
+        <div class="legend-row">
+          <span class="legend-item"><span class="swatch-dot" style="background:var(--primary)"></span>自分有利</span>
+          <span class="legend-item"><span class="swatch-dot" style="background:var(--loss)"></span>相手有利・悪手</span>
+          <span style="margin-left:auto;color:var(--ink3);font-size:11px">横軸: 手数（タップで移動）</span>
+        </div>
+      </div>
+    </div>`;
+
+  document.querySelectorAll('[data-eval-chart]').forEach(svg => {
+    svg.addEventListener('click', e => {
+      const rect = svg.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 24) / (rect.width - 34)));
+      state.evalPlyIdx = Math.round(ratio * (EVAL_DATA.length - 1));
+      renderEvalSection();
+    });
+  });
+}
+
+// ─── 2. 持ち時間 / 秒読みグラフ ───────────────────────────────────────────────
+function renderTimeSection() {
+  const isVivid = state.style === 'vivid';
+  const w = 360, h = 112;
+  const padL = 34, padR = 28, padT = 10, padB = 18;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const splitX = padL + plotW * 0.56;
+
+  // Before
+  const bPts = TIME_MAIN.map((d, i) => [
+    padL + (i / (TIME_MAIN.length - 1)) * (splitX - padL),
+    padT + (1 - d.rem / 600) * plotH,
+  ]);
+  const bBars = TIME_BYOYOMI.map((d, i) => {
+    const x = splitX + 8 + (i / TIME_BYOYOMI.length) * (w - padR - splitX - 10);
+    const bh = (d.sec / 30) * plotH;
+    return `<rect x="${x.toFixed(1)}" y="${(padT + plotH - bh).toFixed(1)}" width="3" height="${bh.toFixed(1)}" fill="${d.blunder ? 'var(--loss)' : 'var(--ink)'}"/>`;
+  }).join('');
+
+  const beforeHtml = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag before">Before</span> 現行の持ち時間／秒読み</div>
+      <div class="card">
+        <div class="card-header-row" style="margin-bottom:2px">
+          <span class="card-title-sm">持ち時間 <span class="mono">10:00</span></span>
+          <span class="card-title-sm">秒読み <span class="mono">30秒</span></span>
+        </div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+          <rect x="${splitX}" y="${padT}" width="${w-padR-splitX}" height="${plotH}" fill="var(--highlight-soft)"/>
+          <line x1="${padL}" y1="${padT+plotH}" x2="${w-padR}" y2="${padT+plotH}" stroke="var(--line)" stroke-width="1"/>
+          <polyline fill="none" stroke="var(--ink)" stroke-width="1.6" points="${bPts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>
+          ${bPts.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.2" fill="${TIME_MAIN[i].blunder?'var(--loss)':'var(--ink)'}"/>`).join('')}
+          ${bBars}
+        </svg>
+        <div class="note-sm">自分の残り時間 ／ 1手の消費秒数　朱=悪手</div>
+      </div>
+    </div>`;
+
+  // After
+  const lineD = smoothPath(bPts);
+  const areaD = `${lineD} L ${splitX.toFixed(1)},${(padT+plotH).toFixed(1)} L ${padL},${(padT+plotH).toFixed(1)} Z`;
+  const rBars = TIME_BYOYOMI.map((d, i) => {
+    const bw = isVivid ? 8 : 6.5;
+    const x = splitX + 10 + (i / TIME_BYOYOMI.length) * (w - padR - splitX - 14);
+    const bh = Math.max(3, (d.sec / 30) * plotH);
+    const fill = d.blunder ? 'var(--loss)' : (isVivid ? 'var(--primary)' : 'var(--ink2)');
+    return `<rect x="${x.toFixed(1)}" y="${(padT + plotH - bh).toFixed(1)}" width="${bw}" height="${bh.toFixed(1)}" rx="2.5" fill="${fill}" fill-opacity="${d.blunder ? 0.92 : 0.72}"/>`;
+  }).join('');
+
+  const afterHtml = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag">After</span> ${isVivid ? '案2: リッチ・コントラスト' : '案1: 計器盤エディトリアル'}</div>
+      <div class="card rich">
+        <div class="card-header-row" style="margin-bottom:4px">
+          <span class="card-title-sm">持ち時間 <span class="mono" style="color:var(--ink)">10:00</span></span>
+          <span class="card-title-sm">秒読み <span class="mono" style="color:var(--ink)">30秒</span></span>
+        </div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+          <defs>
+            <linearGradient id="timeArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--primary)" stop-opacity="${isVivid ? 0.28 : 0.18}"/>
+              <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/>
+            </linearGradient>
+            <pattern id="byoyomiHatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="8" stroke="var(--highlight)" stroke-opacity="0.32" stroke-width="2"/>
+            </pattern>
+          </defs>
+          <!-- 秒読みゾーン背景 -->
+          <rect x="${splitX}" y="${padT}" width="${w-padR-splitX}" height="${plotH}" rx="4" fill="var(--highlight-soft)" fill-opacity="0.55"/>
+          <rect x="${splitX}" y="${padT}" width="${w-padR-splitX}" height="${plotH}" rx="4" fill="url(#byoyomiHatch)"/>
+          <!-- グリッド -->
+          <line x1="${padL}" y1="${padT}" x2="${w-padR}" y2="${padT}" stroke="var(--line)" stroke-width="0.7" stroke-dasharray="3 3"/>
+          <line x1="${padL}" y1="${padT+plotH*0.5}" x2="${w-padR}" y2="${padT+plotH*0.5}" stroke="var(--line)" stroke-width="0.7" stroke-dasharray="3 3"/>
+          <line x1="${padL}" y1="${padT+plotH}" x2="${w-padR}" y2="${padT+plotH}" stroke="var(--line)" stroke-width="1"/>
+          <!-- 左Y軸(残り時間)・右Y軸(秒読み) -->
+          <text x="${padL-5}" y="${padT+4}" text-anchor="end" font-family="ShogiMono" font-size="9" fill="var(--ink3)">10:00</text>
+          <text x="${padL-5}" y="${padT+plotH*0.5+3}" text-anchor="end" font-family="ShogiMono" font-size="9" fill="var(--ink3)">5:00</text>
+          <text x="${w-padR+5}" y="${padT+4}" text-anchor="start" font-family="ShogiMono" font-size="9" fill="var(--ink3)">30s</text>
+          <text x="${w-padR+5}" y="${padT+plotH*0.5+3}" text-anchor="start" font-family="ShogiMono" font-size="9" fill="var(--ink3)">15s</text>
+          <!-- 秒読み境界 -->
+          <line x1="${splitX}" y1="${padT-2}" x2="${splitX}" y2="${padT+plotH}" stroke="var(--ink3)" stroke-width="1" stroke-dasharray="3 2"/>
+          <text x="${splitX}" y="${h-3}" text-anchor="middle" font-size="9" fill="var(--ink3)">59手〜秒読み</text>
+          <!-- 持ち時間エリア＆線 -->
+          <path d="${areaD}" fill="url(#timeArea)"/>
+          <path d="${lineD}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round"/>
+          ${bPts.map((p,i)=> TIME_MAIN[i].blunder ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" fill="var(--surface)" stroke="var(--loss)" stroke-width="2"/>` : '').join('')}
+          ${rBars}
+        </svg>
+        <div class="legend-row">
+          <span class="legend-item"><span class="swatch-line" style="background:var(--primary)"></span>自分の残り時間</span>
+          <span class="legend-item"><span class="swatch-bar" style="background:${isVivid?'var(--primary)':'var(--ink2)'}"></span>1手の消費秒数</span>
+          <span class="legend-item"><span class="swatch-dot" style="background:var(--loss)"></span>悪手</span>
+        </div>
+      </div>
+    </div>`;
+
+  document.getElementById('timeGrid').innerHTML = beforeHtml + afterHtml;
+}
+
+// ─── 3. 推定棋力の推移グラフ ──────────────────────────────────────────────────
+function renderStrengthSection() {
+  const isVivid = state.style === 'vivid';
+  const sel = STRENGTH_DATA[state.strengthIdx];
+  const w = 360, h = 152;
+  const padL = 36, padR = 14, padT = 14, padB = 22;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const yMin = 30, yMax = 70;
+  const toY = v => padT + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+  const toX = i => padL + (i / (STRENGTH_DATA.length - 1)) * plotW;
+
+  const pts = STRENGTH_DATA.map((d, i) => [toX(i), toY(d.val)]);
+  const hiPts = STRENGTH_DATA.map((d, i) => [toX(i), toY(d.hi)]);
+  const loPts = STRENGTH_DATA.map((d, i) => [toX(i), toY(d.lo)]);
+
+  // Before (直線ポリゴン帯 + 上下線のみ)
+  const bPoly = [...hiPts, ...[...loPts].reverse()].map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
+  const beforeHtml = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag before">Before</span> 現行の推定棋力の推移</div>
+      <div class="card">
+        <div class="card-header-row">
+          <span class="card-title-sm" style="color:var(--ink);font-size:14px">推定棋力の推移</span>
+          <div class="selector-pills"><span class="sel-pill">30日 ▾</span><span class="sel-pill">7日移動平均 ▾</span></div>
+        </div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+          <line x1="${padL}" y1="${padT}" x2="${w-padR}" y2="${padT}" stroke="var(--line)"/>
+          <line x1="${padL}" y1="${padT+plotH}" x2="${w-padR}" y2="${padT+plotH}" stroke="var(--line)"/>
+          <text x="${padL-6}" y="${padT+4}" text-anchor="end" font-family="ShogiMono" font-size="10" fill="var(--ink3)">70.0</text>
+          <text x="${padL-6}" y="${padT+plotH/2+3}" text-anchor="end" font-family="ShogiMono" font-size="10" fill="var(--ink3)">50.0</text>
+          <text x="${padL-6}" y="${padT+plotH}" text-anchor="end" font-family="ShogiMono" font-size="10" fill="var(--ink3)">30.0</text>
+          <polygon points="${bPoly}" fill="var(--primary)" fill-opacity="0.14"/>
+          <polyline fill="none" stroke="var(--primary)" stroke-width="2" points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>
+          ${pts.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i===state.strengthIdx?5:3}" fill="var(--primary)"/>`).join('')}
+          ${STRENGTH_DATA.map((d,i)=> (i===0||i===3||i===6) ? `<text x="${toX(i).toFixed(1)}" y="${h-4}" text-anchor="middle" font-family="ShogiMono" font-size="10" fill="var(--ink3)">${d.date}</text>` : '').join('')}
+        </svg>
+        <div class="detail-strip">
+          <span>悪手率 ${sel.blunder} ・ 一致率 ${sel.match}</span>
+          <span class="mono" style="font-weight:600;color:var(--primary)">${sel.val.toFixed(1)}</span>
+        </div>
+        <div class="note-sm">帯は推定範囲です。対局数が増えると範囲が安定します。</div>
+      </div>
+    </div>`;
+
+  // After (滑らか曲線 + グラデーション誤差帯 + 上下破線 + 選択ガイド)
+  const hiPath = smoothPath(hiPts);
+  const loRevPath = smoothPath([...loPts].reverse());
+  const bandD = `${hiPath} L ${loPts[loPts.length-1][0].toFixed(1)},${loPts[loPts.length-1][1].toFixed(1)} ${loRevPath.replace(/^M[^C]+/, '')} Z`;
+  const valPath = smoothPath(pts);
+  const sPt = pts[state.strengthIdx];
+
+  const afterHtml = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag">After</span> ${isVivid ? '案2: リッチ・コントラスト' : '案1: 計器盤エディトリアル'}</div>
+      <div class="card rich">
+        <div class="card-header-row">
+          <span class="card-title-mincho" style="font-size:15.5px">推定棋力の推移</span>
+          <div class="selector-pills"><span class="sel-pill">30日 ▾</span><span class="sel-pill">7日移動平均 ▾</span></div>
+        </div>
+        <svg class="chart-svg interactive" viewBox="0 0 ${w} ${h}" data-strength-chart="1">
+          <defs>
+            <linearGradient id="bandGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--primary)" stop-opacity="${isVivid ? 0.22 : 0.14}"/>
+              <stop offset="50%" stop-color="var(--primary)" stop-opacity="${isVivid ? 0.14 : 0.09}"/>
+              <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.03"/>
+            </linearGradient>
+          </defs>
+          <!-- 均等破線グリッド -->
+          ${[70, 60, 50, 40, 30].map(v => {
+            const y = toY(v);
+            return `
+              <line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}"
+                stroke="${v===50 ? 'var(--ink3)' : 'var(--line)'}"
+                stroke-width="${v===50 ? 0.9 : 0.7}"
+                stroke-dasharray="${v===30 ? 'none' : '3 3'}"/>
+              <text x="${padL-6}" y="${(y+3.5).toFixed(1)}" text-anchor="end" font-family="ShogiMono" font-size="9.5" fill="var(--ink3)">${v}</text>`;
+          }).join('')}
+
+          <!-- 推定範囲帯＋上下破線 -->
+          <path d="${bandD}" fill="url(#bandGrad)"/>
+          <path d="${hiPath}" fill="none" stroke="var(--primary)" stroke-opacity="0.28" stroke-width="0.9" stroke-dasharray="2 2"/>
+          <path d="${smoothPath(loPts)}" fill="none" stroke="var(--primary)" stroke-opacity="0.28" stroke-width="0.9" stroke-dasharray="2 2"/>
+
+          <!-- 選択点ガイド -->
+          <line x1="${sPt[0].toFixed(1)}" y1="${padT}" x2="${sPt[0].toFixed(1)}" y2="${padT+plotH}" stroke="var(--primary)" stroke-opacity="0.4" stroke-width="1" stroke-dasharray="3 2"/>
+
+          <!-- 推移ライン -->
+          <path d="${valPath}" fill="none" stroke="var(--primary)" stroke-width="${isVivid ? 2.6 : 2.2}" stroke-linecap="round"/>
+
+          <!-- データ点 -->
+          ${pts.map((p, i) => i === state.strengthIdx
+            ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8" fill="var(--primary)" fill-opacity="0.16"/>
+               <circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.2" fill="var(--primary)" stroke="var(--surface)" stroke-width="1.8"/>`
+            : `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.8" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.6"/>`
+          ).join('')}
+
+          <!-- X軸日付 -->
+          ${STRENGTH_DATA.map((d, i) => (i % 2 === 0)
+            ? `<text x="${toX(i).toFixed(1)}" y="${h-4}" text-anchor="middle" font-family="ShogiMono" font-size="9.5" fill="${i===state.strengthIdx?'var(--primary)':'var(--ink3)'}" font-weight="${i===state.strengthIdx?600:400}">${d.date}</text>`
+            : '').join('')}
+        </svg>
+        <div class="detail-strip-rich">
+          <div class="detail-date">${sel.date}<br><span style="font-weight:400;color:var(--ink3)">${sel.lo.toFixed(1)}–${sel.hi.toFixed(1)}</span></div>
+          <div class="detail-metrics">悪手率 <span class="mono">${sel.blunder}</span><br>一致率 <span class="mono">${sel.match}</span></div>
+          <div class="detail-val">${sel.val.toFixed(1)}</div>
+        </div>
+        <div class="note-sm">帯は推定範囲です。対局数が増えると範囲が安定します。</div>
+      </div>
+    </div>`;
+
+  document.getElementById('strengthGrid').innerHTML = beforeHtml + afterHtml;
+
+  document.querySelectorAll('[data-strength-chart]').forEach(svg => {
+    svg.addEventListener('click', e => {
+      const rect = svg.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 28) / (rect.width - 42)));
+      state.strengthIdx = Math.round(ratio * (STRENGTH_DATA.length - 1));
+      renderStrengthSection();
+    });
+  });
+}
+
+// ─── 4. 詰み統計グラフ ────────────────────────────────────────────────────────
+function renderMateSection() {
+  const isVivid = state.style === 'vivid';
+  const w = 360, h = 176;
+  const padL = 32, padR = 10, padT = 18, padB = 38;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const colW = plotW / MATE_DATA.length;
+
+  // Before (角丸なし単色ベタ棒 + 実線グリッド)
+  const bBars = MATE_DATA.map((d, i) => {
+    const cx = padL + (i + 0.5) * colW;
+    const bw = 20;
+    let bar = '';
+    if (d.pct === null) {
+      bar = `<text x="${cx}" y="${padT+plotH-4}" text-anchor="middle" font-family="ShogiMono" font-size="11" fill="var(--ink3)">—</text>`;
+    } else {
+      const bh = (d.pct / 100) * plotH;
+      const y = padT + plotH - bh;
+      bar = `
+        <rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${bh}" fill="var(--primary)"/>
+        <text x="${cx}" y="${y-4}" text-anchor="middle" font-family="ShogiMono" font-size="9.5" fill="var(--primary)">${d.pct}%</text>`;
+    }
+    return `${bar}
+      <text x="${cx}" y="${padT+plotH+14}" text-anchor="middle" font-family="ShogiMono" font-size="11" fill="var(--ink)">${d.label}</text>
+      <text x="${cx}" y="${padT+plotH+27}" text-anchor="middle" font-family="ShogiMono" font-size="9.5" fill="var(--ink2)">${d.ratio}</text>`;
+  }).join('');
+
+  const beforeHtml = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag before">Before</span> 現行の詰みグラフ</div>
+      <div class="card">
+        <div class="card-title-mincho">詰み</div>
+        <div class="card-sub">詰み手数ごとの成功率</div>
+        <div class="card-sub" style="margin:6px 0 2px">成功率（%）</div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+          ${[100,75,50,25,0].map(v => {
+            const y = padT + (1 - v/100) * plotH;
+            return `<line x1="${padL}" y1="${y}" x2="${w-padR}" y2="${y}" stroke="var(--line)"/>
+                    <text x="${padL-6}" y="${y+3.5}" text-anchor="end" font-family="ShogiMono" font-size="9.5" fill="var(--ink3)">${v}</text>`;
+          }).join('')}
+          ${bBars}
+        </svg>
+        <div style="text-align:center;font-size:11px;color:var(--ink2)">詰み手数（手）</div>
+        <div class="card-footer">解析済み <span class="mono">30</span>局 ・ 詰み確認 <span class="mono">22</span>局</div>
+      </div>
+    </div>`;
+
+  // After (100%トラック背景 + 上端角丸グラデーションバー + 破線グリッド)
+  const aBars = MATE_DATA.map((d, i) => {
+    const cx = padL + (i + 0.5) * colW;
+    const bw = 22;
+    const track = `<rect x="${cx-bw/2}" y="${padT}" width="${bw}" height="${plotH}" rx="4" fill="var(--surface2)" fill-opacity="${d.pct===null ? 0.5 : 0.85}"/>`;
+    let bar = '';
+    if (d.pct === null) {
+      bar = `<line x1="${cx-6}" y1="${padT+plotH-10}" x2="${cx+6}" y2="${padT+plotH-10}" stroke="var(--ink3)" stroke-width="1.4" stroke-linecap="round"/>`;
+    } else if (d.pct === 0) {
+      bar = `<rect x="${cx-bw/2}" y="${padT+plotH-2.5}" width="${bw}" height="2.5" rx="1.2" fill="var(--loss)" fill-opacity="0.7"/>
+             <text x="${cx}" y="${padT+plotH-7}" text-anchor="middle" font-family="ShogiMono" font-size="9.5" font-weight="600" fill="var(--loss)">0%</text>`;
+    } else {
+      const bh = Math.max(4, (d.pct / 100) * plotH);
+      const y = padT + plotH - bh;
+      bar = `
+        <path d="M ${cx-bw/2},${y+4} Q ${cx-bw/2},${y} ${cx-bw/2+4},${y} L ${cx+bw/2-4},${y} Q ${cx+bw/2},${y} ${cx+bw/2},${y+4} L ${cx+bw/2},${padT+plotH} L ${cx-bw/2},${padT+plotH} Z" fill="url(#mateBarGrad)"/>
+        <text x="${cx}" y="${y-5}" text-anchor="middle" font-family="ShogiMono" font-size="10" font-weight="600" fill="var(--primary)">${d.pct}%</text>`;
+    }
+    return `${track}${bar}
+      <text x="${cx}" y="${padT+plotH+15}" text-anchor="middle" font-family="ShogiMono" font-size="11.5" font-weight="600" fill="var(--ink)">${d.label}</text>
+      <text x="${cx}" y="${padT+plotH+28}" text-anchor="middle" font-family="ShogiMono" font-size="9.5" fill="var(--ink3)">${d.ratio}</text>`;
+  }).join('');
+
+  const afterHtml = `
+    <div class="col-wrap">
+      <div class="col-label"><span class="tag">After</span> ${isVivid ? '案2: リッチ・コントラスト' : '案1: 計器盤エディトリアル'}</div>
+      <div class="card rich">
+        <div class="card-title-mincho">詰み</div>
+        <div class="card-sub">詰み手数ごとの成功率</div>
+        <div class="card-sub" style="margin:6px 0 2px">成功率（%）</div>
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+          <defs>
+            <linearGradient id="mateBarGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--primary)" stop-opacity="1"/>
+              <stop offset="100%" stop-color="var(--primary)" stop-opacity="${isVivid ? 0.78 : 0.68}"/>
+            </linearGradient>
+          </defs>
+          ${[100,75,50,25,0].map(v => {
+            const y = padT + (1 - v/100) * plotH;
+            return `<line x1="${padL}" y1="${y}" x2="${w-padR}" y2="${y}" stroke="var(--line)" stroke-width="${v===0?1:0.75}" ${v===0?'':'stroke-dasharray="3 3"'}/>
+                    <text x="${padL-6}" y="${y+3.5}" text-anchor="end" font-family="ShogiMono" font-size="9.5" fill="var(--ink3)">${v}</text>`;
+          }).join('')}
+          ${aBars}
+        </svg>
+        <div style="text-align:center;font-size:11px;color:var(--ink2)">詰み手数（手）</div>
+        <div class="card-footer">解析済み <span class="mono">30</span>局 ・ 詰み確認 <span class="mono">22</span>局</div>
+      </div>
+    </div>`;
+
+  document.getElementById('mateGrid').innerHTML = beforeHtml + afterHtml;
+}
+
+function renderAll() {
+  document.body.dataset.mode = state.mode;
+  renderEvalSection();
+  renderTimeSection();
+  renderStrengthSection();
+  renderMateSection();
+}
+
+function wire(id, key) {
+  const g = document.getElementById(id);
+  g.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      g.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state[key] = btn.dataset[key];
+      renderAll();
+    });
+  });
+}
+wire('styleCtrl', 'style');
+wire('modeCtrl', 'mode');
+
+const params = new URLSearchParams(location.search);
+[['style','styleCtrl'],['mode','modeCtrl']].forEach(([k, id]) => {
+  const v = params.get(k);
+  if (!v) return;
+  const b = document.querySelector(`#${id} button[data-${k}="${v}"]`);
+  if (b) b.click();
+});
+
+renderAll();
+</script>
+</body>
+</html>

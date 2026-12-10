@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui
 
+import dev.miyado.shogisupplement.ui.theme.BoardStyle
 import dev.miyado.shogisupplement.ui.theme.ShogiTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -128,6 +129,23 @@ class ShogiBoardViewScreenshotTest {
         ) {
             TestWrapper {
                 ShogiBoardView(sfen = "startpos moves 2g2f 3c3d")
+            }
+        }
+    }
+
+    @Test
+    fun shogiBoard_simpleStyle() {
+        captureRoboImage(
+            filePath = "src/test/snapshots/shogiboard_simple_style.png",
+            roborazziOptions = screenshotRoborazziOptions,
+        ) {
+            ShogiTheme(boardStyle = BoardStyle.SIMPLE) {
+                Surface {
+                    ShogiBoardView(
+                        sfen = "ln2g3l/2ks1s3/1pppppnr1/p7p/5gpp1/P1P4RP/1PSPPSP2/1KGG5/LN5NL b BPbp 41",
+                        lastMoveDest = 3 to 4,
+                    )
+                }
             }
         }
     }

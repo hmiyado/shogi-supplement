@@ -158,10 +158,20 @@ private val ShogiShapes = Shapes(
 
 // ─── Theme Composable ─────────────────────────────────────────────────────────
 
-/** 将棋サプリのテーマ。固定のブランド色とタイポグラフィを適用する。 @param themeMode system、light、darkの表示モード。 */
+/** 盤と駒の表示スタイル識別子。 */
+object BoardStyle {
+    const val NORMAL = "normal"
+    const val SIMPLE = "simple"
+}
+
+val LocalBoardStyle = staticCompositionLocalOf { BoardStyle.NORMAL }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
+
+/** 将棋サプリのテーマ。固定のブランド色とタイポグラフィを適用する。 @param themeMode system、light、darkの表示モード。 @param boardStyle normal（新版）または simple（現行）。 */
 @Composable
 fun ShogiTheme(
     themeMode: String = "system",
+    boardStyle: String = BoardStyle.NORMAL,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -200,7 +210,11 @@ fun ShogiTheme(
         )
     }
 
-    CompositionLocalProvider(LocalShogiColors provides shogiColors) {
+    CompositionLocalProvider(
+        LocalShogiColors provides shogiColors,
+        LocalBoardStyle provides boardStyle,
+        LocalIsDarkTheme provides darkTheme,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = ShogiTypography,

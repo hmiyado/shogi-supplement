@@ -105,6 +105,7 @@ import dev.miyado.shogisupplement.ui.strength.StrengthDetailViewModel
 import dev.miyado.shogisupplement.ui.common.LocalBoardBaseHeight
 import dev.miyado.shogisupplement.ui.common.LocalScaffoldContentInsets
 import dev.miyado.shogisupplement.ui.common.scaffoldContentInsets
+import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import dev.miyado.shogisupplement.ui.common.LocalWindowWidthClass
 import dev.miyado.shogisupplement.ui.common.windowWidthClassOf
 import dev.miyado.shogisupplement.ui.theme.ShogiTheme
@@ -195,11 +196,12 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
     }
 
     val themeMode by controller.themeMode.collectAsState()
+    val boardStyle by controller.boardStyle.collectAsState()
     // 強制アップデート判定は同意オンボーディングより前段でゲートする（同意もできない
     // ビルドで同意画面を出しても無意味なため）。checker未配線（Supabase未設定ビルド）
     // またはチェック未完了（起動直後）はnullで、通常どおり以降の分岐に進む。
     val forceUpdateDecision by controller.forceUpdateDecision.collectAsState()
-    ShogiTheme(themeMode = themeMode) {
+    ShogiTheme(themeMode = themeMode, boardStyle = boardStyle) {
         // 背景は画面の端まで通し、safe areaは各Scaffoldが内容にだけ掛ける（edge-to-edge）。
         // imeを含めない理由: Scaffoldがキーボードを別途扱うため、含めると二重に空く。
         Surface(modifier = Modifier.fillMaxSize()) {
@@ -1120,7 +1122,8 @@ private fun IosDrillScreen(
     val leave = { vm.endStudy(); onBack() }
 
     Scaffold(contentWindowInsets = scaffoldContentInsets()) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val bottomContentPadding = padding.calculateBottomPadding()
+        Column(modifier = Modifier.fillMaxSize().scaffoldTopAndSides(padding)) {
             ShogiThinTopBar(title = stringResource(if (mode == DrillMode.MATE) Res.string.drill_mate_title else Res.string.drill_title), onBack = leave)
             when (val s = state) {
                 is DrillUiState.Loading -> {
@@ -1143,6 +1146,7 @@ private fun IosDrillScreen(
                         onUndoMove = vm::undoLastMove,
                         onResetMoves = vm::resetMoves,
                         onSubmitAnswer = vm::submitAnswer,
+                        bottomContentPadding = bottomContentPadding,
                     )
                 }
                 is DrillUiState.Result -> {
@@ -1161,6 +1165,7 @@ private fun IosDrillScreen(
                         study = vm.studyController,
                         onNext = vm::loadNextQuestion,
                         onBack = leave,
+                        bottomContentPadding = bottomContentPadding,
                     )
                 }
             }
@@ -1184,6 +1189,7 @@ private fun IosSettingsScreenHost(
     onRestoreSuccess: () -> Unit = {},
 ) {
     val themeMode by controller.themeMode.collectAsState()
+    val boardStyle by controller.boardStyle.collectAsState()
     val evalDisplay by controller.evalDisplay.collectAsState()
     val skipSideConfirm by controller.skipSideConfirm.collectAsState()
     var showTransferCodeInput by remember { mutableStateOf(false) }
@@ -1209,6 +1215,7 @@ private fun IosSettingsScreenHost(
     SettingsScreen(
         versionName = versionName,
         themeMode = themeMode,
+        boardStyle = boardStyle,
         evalDisplay = evalDisplay,
         onBack = onBack,
         onOpenAccount = onOpenAccount,
@@ -1220,6 +1227,7 @@ private fun IosSettingsScreenHost(
         },
         onCreateAccount = if (accountDeclined) onOpenAccount else null,
         onThemeChange = { mode -> controller.saveThemeMode(mode) },
+        onBoardStyleChange = { style -> controller.saveBoardStyle(style) },
         onEvalDisplayChange = { mode -> controller.saveEvalDisplay(mode) },
         skipSideConfirm = skipSideConfirm,
         onSkipSideConfirmChange = { skip -> controller.saveSkipSideConfirm(skip) },

@@ -102,6 +102,7 @@ fun DrillQuestionContent(
     onUndoMove: () -> Unit,
     onResetMoves: () -> Unit,
     onSubmitAnswer: () -> Unit,
+    bottomContentPadding: Dp = 0.dp,
 ) {
     // 成り選択ダイアログ
     if (state.showPromoteDialog) {
@@ -212,7 +213,7 @@ fun DrillQuestionContent(
                     ) {
                         Text(stringResource(Res.string.drill_give_up))
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp + bottomContentPadding))
                 }
             }
         }
@@ -341,6 +342,7 @@ fun DrillResultContent(
     study: StudyController? = null,
     onNext: () -> Unit,
     onBack: () -> Unit,
+    bottomContentPadding: Dp = 0.dp,
 ) {
 
     // ── KifuLineViewer 用ライン構築 ──────────────────────────────
@@ -723,7 +725,7 @@ fun DrillResultContent(
                             Text(stringResource(Res.string.drill_next))
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp + bottomContentPadding))
                 }
             }
         }

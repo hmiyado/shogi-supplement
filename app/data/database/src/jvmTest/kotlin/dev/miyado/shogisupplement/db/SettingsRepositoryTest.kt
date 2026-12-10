@@ -410,4 +410,34 @@ class SettingsRepositoryTest {
         assertEquals("wp", repo.getEvalDisplay())
         assertTrue(repo.getSkipSideConfirm())
     }
+
+    // ─── board_style ───────────────────────────────────────────────────────
+
+    @Test
+    fun `boardStyleのデフォルトはnormal`() {
+        val repo = newRepository()
+        assertEquals("normal", repo.getBoardStyle())
+    }
+
+    @Test
+    fun `boardStyleが保存復元できる`() {
+        val repo = newRepository()
+        repo.saveBoardStyle("simple")
+        assertEquals("simple", repo.getBoardStyle())
+
+        repo.saveBoardStyle("normal")
+        assertEquals("normal", repo.getBoardStyle())
+    }
+
+    @Test
+    fun `boardStyle保存後も他の設定が保持される`() {
+        val repo = newRepository()
+        repo.saveRating(1750)
+        repo.saveThemeMode("dark")
+        repo.saveBoardStyle("simple")
+
+        assertEquals(1750, repo.getRating())
+        assertEquals("dark", repo.getThemeMode())
+        assertEquals("simple", repo.getBoardStyle())
+    }
 }

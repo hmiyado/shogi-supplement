@@ -13,6 +13,7 @@ import dev.miyado.shogisupplement.ui.generated.resources.*
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -341,6 +346,17 @@ fun StrengthCard(
                 }
             }
             Spacer(Modifier.height(4.dp))
+            val gaugeRange = remember(strengthCard.displayText) {
+                parseStrengthGaugeRange(strengthCard.displayText)
+            }
+            if (gaugeRange != null) {
+                Spacer(Modifier.height(6.dp))
+                StrengthGaugeBar(
+                    range = gaugeRange,
+                    shogiColors = shogiColors,
+                )
+                Spacer(Modifier.height(6.dp))
+            }
             Text(
                 text = strengthCard.detailText,
                 style = MaterialTheme.typography.labelMedium,
@@ -406,6 +422,12 @@ fun DrillRecordCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            DrillProgressBar(
+                activeDays = drillRecordCard.activeDaysInWindow,
+                windowDays = drillRecordCard.windowDays,
+                shogiColors = shogiColors,
+            )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = buildAnnotatedString {
                     append(stringResource(Res.string.drill_record_total_prefix))
@@ -427,6 +449,146 @@ fun DrillRecordCard(
                 color = shogiColors.ink3,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private const val STRENGTH_GAUGE_MIN = 30f
+private const val STRENGTH_GAUGE_MAX = 70f
+
+/** [StrengthGaugeBar] の描画範囲（30〜70+ スケールに正規化した 0f..1f）。 */
+internal data class StrengthGaugeRange(
+    val centerFraction: Float,
+    val lowFraction: Float,
+    val highFraction: Float,
+)
+
+/**
+ * 推定棋力の表示文字列（例: "51 ±25", "77+ ±22", "30未満 ±27"）からスケールバーの正規化範囲を抽出する。
+ * 数値を含まない状態（データ不足等）は null を返し、バーを非表示にする。
+ */
+internal fun parseStrengthGaugeRange(displayText: String): StrengthGaugeRange? {
+    val match = Regex("""^(-?\d+(?:\.\d+)?)\+?([^±]*)(?:±(\d+(?:\.\d+)?))?$""")
+        .find(displayText.trim()) ?: return null
+    val rawValue = match.groupValues[1].toFloatOrNull() ?: return null
+    val suffix = match.groupValues[2].trim()
+    val margin = match.groupValues[3].toFloatOrNull() ?: 0f
+    // "30未満" は下限より低い扱いとし、ゲージ左端へ寄せる
+    val effectiveValue = if (suffix.contains("未満")) STRENGTH_GAUGE_MIN else rawValue
+    val span = STRENGTH_GAUGE_MAX - STRENGTH_GAUGE_MIN
+    fun normalize(v: Float): Float = ((v - STRENGTH_GAUGE_MIN) / span).coerceIn(0f, 1f)
+    return StrengthGaugeRange(
+        centerFraction = normalize(effectiveValue),
+        lowFraction = normalize(effectiveValue - margin),
+        highFraction = normalize(effectiveValue + margin),
+    )
+}
+
+@Composable
+private fun StrengthGaugeBar(
+    range: StrengthGaugeRange,
+    shogiColors: ShogiColors,
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val trackColor = shogiColors.surface2
+    val ciFillColor = primaryColor.copy(alpha = 0.22f)
+    val ciStrokeColor = primaryColor.copy(alpha = 0.36f)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp),
+        ) {
+            val trackHeight = 8.dp.toPx()
+            val trackTop = (size.height - trackHeight) / 2f
+            val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, trackTop),
+                size = Size(size.width, trackHeight),
+                cornerRadius = corner,
+            )
+            // 信頼区間帯（誤差幅があるときのみ描画）
+            if (range.highFraction > range.lowFraction) {
+                val ciLeft = size.width * range.lowFraction
+                val ciRight = size.width * range.highFraction
+                val ciWidth = (ciRight - ciLeft).coerceAtLeast(trackHeight)
+                val clampedLeft = ciLeft.coerceAtMost((size.width - ciWidth).coerceAtLeast(0f))
+                drawRoundRect(
+                    color = ciFillColor,
+                    topLeft = Offset(clampedLeft, trackTop),
+                    size = Size(ciWidth, trackHeight),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = ciStrokeColor,
+                    topLeft = Offset(clampedLeft, trackTop),
+                    size = Size(ciWidth, trackHeight),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+            // 現在値マーカー（白縁＋紺青ドット）
+            val markerRadius = 6.dp.toPx()
+            val centerX = (size.width * range.centerFraction)
+                .coerceIn(markerRadius, (size.width - markerRadius).coerceAtLeast(markerRadius))
+            val centerY = size.height / 2f
+            drawCircle(
+                color = surfaceColor,
+                radius = markerRadius,
+                center = Offset(centerX, centerY),
+            )
+            drawCircle(
+                color = primaryColor,
+                radius = markerRadius - 2.dp.toPx(),
+                center = Offset(centerX, centerY),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val tickStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFamily)
+            listOf("30", "40", "50", "60", "70+").forEach { tick ->
+                Text(text = tick, style = tickStyle, color = shogiColors.ink3)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrillProgressBar(
+    activeDays: Int,
+    windowDays: Int,
+    shogiColors: ShogiColors,
+) {
+    val fraction = if (windowDays > 0) {
+        (activeDays.toFloat() / windowDays.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val trackColor = shogiColors.surface2
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp),
+    ) {
+        val corner = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(
+            color = trackColor,
+            size = size,
+            cornerRadius = corner,
+        )
+        if (fraction > 0f) {
+            val fillWidth = (size.width * fraction).coerceAtLeast(size.height)
+            drawRoundRect(
+                color = primaryColor,
+                size = Size(fillWidth.coerceAtMost(size.width), size.height),
+                cornerRadius = corner,
             )
         }
     }

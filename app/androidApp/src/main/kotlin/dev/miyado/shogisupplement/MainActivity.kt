@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: MainViewModel = viewModel()
             val themeMode by vm.themeMode.collectAsState()
-            ShogiTheme(themeMode = themeMode) {
+            val boardStyle by vm.boardStyle.collectAsState()
+            ShogiTheme(themeMode = themeMode, boardStyle = boardStyle) {
                 Surface(
                     // 内部識別子をリリースのアクセシビリティツリーに
                     // 載せたくないため、UI自動化向けのtestTag露出はDEBUG限定。

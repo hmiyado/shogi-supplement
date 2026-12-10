@@ -1,11 +1,14 @@
 package dev.miyado.shogisupplement.ui.report
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.miyado.shogisupplement.db.BlunderRecord
 
@@ -26,6 +29,7 @@ internal fun ReportSummaryBody(
     analysisPending: Boolean = false,
     onAnalyze: () -> Unit = {},
     onReanalyze: (() -> Unit)? = null,
+    bottomContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     // 縦に余裕が無い端末ではColumnが最後の子（悪手一覧ボタン）を潰すためスクロールさせる。
@@ -64,6 +68,9 @@ internal fun ReportSummaryBody(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+        }
+        if (bottomContentPadding > 0.dp) {
+            Spacer(Modifier.height(bottomContentPadding))
         }
     }
 }

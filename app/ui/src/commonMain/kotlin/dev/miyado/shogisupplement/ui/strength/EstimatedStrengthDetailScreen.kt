@@ -14,6 +14,7 @@ import dev.miyado.shogisupplement.ui.generated.resources.*
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -292,6 +298,38 @@ private fun TrendDateLabels(points: List<StrengthTrendPoint>, games: Int, select
     }
 }
 
+private fun Path.appendSmoothTrendCurve(
+    points: List<Offset>,
+    minY: Float,
+    maxY: Float,
+    moveToFirst: Boolean,
+) {
+    if (points.isEmpty()) return
+    if (moveToFirst) {
+        moveTo(points[0].x, points[0].y)
+    } else {
+        lineTo(points[0].x, points[0].y)
+    }
+    if (points.size == 2) {
+        lineTo(points[1].x, points[1].y)
+        return
+    }
+    for (i in 0 until points.size - 1) {
+        val p0 = points[maxOf(0, i - 1)]
+        val p1 = points[i]
+        val p2 = points[i + 1]
+        val p3 = points[minOf(points.size - 1, i + 2)]
+        val cp1x = p1.x + (p2.x - p0.x) / 6f
+        val cp1y = (p1.y + (p2.y - p0.y) / 6f).coerceIn(minY, maxY)
+        val cp2x = p2.x - (p3.x - p1.x) / 6f
+        val cp2y = (p2.y - (p3.y - p1.y) / 6f).coerceIn(minY, maxY)
+        cubicTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y)
+    }
+}
+
+private fun buildSmoothTrendPath(points: List<Offset>, minY: Float, maxY: Float): Path =
+    Path().apply { appendSmoothTrendCurve(points, minY, maxY, moveToFirst = true) }
+
 @Composable
 private fun TrendChart(
     trend: List<StrengthTrendPoint>,
@@ -303,8 +341,8 @@ private fun TrendChart(
 ) {
     val shogiColors = MaterialTheme.shogiColors
     val gridColor = shogiColors.line
+    val midGridColor = shogiColors.ink3.copy(alpha = 0.55f)
     val lineColor = MaterialTheme.colorScheme.primary
-    val confidenceColor = shogiColors.primarySoft
     val dotStroke = MaterialTheme.colorScheme.surface
     val positions = remember(trend) { trendPositions(trend) }
     val yRange = (maxY - minY).coerceAtLeast(1.0)
@@ -319,33 +357,70 @@ private fun TrendChart(
     ) {
         val w = size.width
         val h = size.height
+        val dashGrid = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
+        val dashBound = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()), 0f)
+        val dashCursor = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f)
         fun xOf(i: Int): Float = w * positions[i]
         fun yOf(v: Double): Float = h - h * ((v - minY) / yRange).toFloat()
 
-        listOf(0f, 0.5f, 1f).forEach { frac ->
+        // 均等破線グリッド（底線のみ実線）
+        listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { frac ->
             val y = h * frac
-            drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+            val isBottom = frac == 1f
+            val isMid = frac == 0.5f
+            drawLine(
+                color = if (isMid) midGridColor else gridColor,
+                start = Offset(0f, y),
+                end = Offset(w, y),
+                strokeWidth = (if (isBottom || isMid) 0.9f else 0.7f).dp.toPx(),
+                pathEffect = if (isBottom) null else dashGrid,
+            )
         }
 
         if (trend.size >= 2) {
             val upper = trend.mapIndexed { i, p -> Offset(xOf(i), yOf(p.deviation + p.deviationWidth)) }
             val lower = trend.mapIndexed { i, p -> Offset(xOf(i), yOf(p.deviation - p.deviationWidth)) }
+            val valueOffsets = trend.mapIndexed { i, p -> Offset(xOf(i), yOf(p.deviation)) }
+
+            val upperPath = buildSmoothTrendPath(upper, minY = 0f, maxY = h)
+            val lowerPath = buildSmoothTrendPath(lower, minY = 0f, maxY = h)
+
             val band = Path().apply {
-                moveTo(upper.first().x, upper.first().y)
-                upper.drop(1).forEach { lineTo(it.x, it.y) }
-                lower.reversed().forEach { lineTo(it.x, it.y) }
+                appendSmoothTrendCurve(upper, minY = 0f, maxY = h, moveToFirst = true)
+                appendSmoothTrendCurve(lower.reversed(), minY = 0f, maxY = h, moveToFirst = false)
                 close()
             }
-            drawPath(band, color = confidenceColor)
+            drawPath(
+                path = band,
+                brush = Brush.verticalGradient(
+                    0.0f to lineColor.copy(alpha = 0.14f),
+                    0.5f to lineColor.copy(alpha = 0.09f),
+                    1.0f to lineColor.copy(alpha = 0.03f),
+                    startY = 0f,
+                    endY = h,
+                ),
+            )
+            // 推定範囲の上下破線境界
+            val boundStroke = Stroke(width = 0.9.dp.toPx(), pathEffect = dashBound)
+            drawPath(path = upperPath, color = lineColor.copy(alpha = 0.28f), style = boundStroke)
+            drawPath(path = lowerPath, color = lineColor.copy(alpha = 0.28f), style = boundStroke)
 
-            for (i in 0 until trend.size - 1) {
-                drawLine(
-                    color = lineColor,
-                    start = Offset(xOf(i), yOf(trend[i].deviation)),
-                    end = Offset(xOf(i + 1), yOf(trend[i + 1].deviation)),
-                    strokeWidth = 2.5.dp.toPx(),
-                )
-            }
+            // 選択点の縦ガイド破線
+            val selX = xOf(selectedIndex)
+            drawLine(
+                color = lineColor.copy(alpha = 0.40f),
+                start = Offset(selX, 0f),
+                end = Offset(selX, h),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = dashCursor,
+            )
+
+            val trendPath = buildSmoothTrendPath(valueOffsets, minY = 0f, maxY = h)
+            drawPath(
+                path = trendPath,
+                color = lineColor,
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
         }
 
         if (trend.size == 1) {
@@ -353,15 +428,30 @@ private fun TrendChart(
             val top = yOf(point.deviation + point.deviationWidth)
             val bottom = yOf(point.deviation - point.deviationWidth)
             val width = 24.dp.toPx().coerceAtMost(w)
-            drawRect(confidenceColor, Offset((w - width) / 2, top),
-                androidx.compose.ui.geometry.Size(width, bottom - top))
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to lineColor.copy(alpha = 0.14f),
+                    1f to lineColor.copy(alpha = 0.04f),
+                    startY = top,
+                    endY = bottom,
+                ),
+                topLeft = Offset((w - width) / 2, top),
+                size = androidx.compose.ui.geometry.Size(width, (bottom - top).coerceAtLeast(1f)),
+            )
         }
+
+        // 非選択点は白抜きの紺青リング、選択点はハロー付きアクティブドット
         trend.forEachIndexed { i, p ->
-            drawCircle(lineColor, radius = 3.dp.toPx(), center = Offset(xOf(i), yOf(p.deviation)))
+            if (i != selectedIndex) {
+                val c = Offset(xOf(i), yOf(p.deviation))
+                drawCircle(dotStroke, radius = 2.8.dp.toPx(), center = c)
+                drawCircle(lineColor, radius = 2.8.dp.toPx(), center = c, style = Stroke(width = 1.6.dp.toPx()))
+            }
         }
         val center = Offset(xOf(selectedIndex), yOf(trend[selectedIndex].deviation))
-        drawCircle(dotStroke, radius = 7.dp.toPx(), center = center)
-        drawCircle(lineColor, radius = 6.dp.toPx(), center = center)
+        drawCircle(lineColor.copy(alpha = 0.16f), radius = 8.dp.toPx(), center = center)
+        drawCircle(lineColor, radius = 4.5.dp.toPx(), center = center)
+        drawCircle(dotStroke, radius = 4.5.dp.toPx(), center = center, style = Stroke(width = 1.8.dp.toPx()))
     }
 }
 
@@ -375,11 +465,14 @@ internal fun nearestPointIndex(x: Float, widthPx: Int, pointCount: Int): Int {
 @Composable
 private fun SelectedGameRow(point: StrengthTrendPoint) {
     val shogiColors = MaterialTheme.shogiColors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(shogiColors.surface2, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .background(shogiColors.primarySoft.copy(alpha = 0.45f), shape)
+            .border(1.dp, primaryColor.copy(alpha = 0.22f), shape)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -390,11 +483,18 @@ private fun SelectedGameRow(point: StrengthTrendPoint) {
             if (sampled > 0) UiStrings.blunderRateValue(percent(blunders), blunders, sampled) else unset,
             if (sampled > 0) UiStrings.matchRateValue(percent(matched), matched, sampled) else unset,
         )
-        Text(meta, modifier = Modifier.weight(1f).padding(end = 6.dp), style = MaterialTheme.typography.labelMedium, color = shogiColors.ink2)
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = "${point.dateLabel}  (${formatStrengthDecimal(point.deviation - point.deviationWidth)}–${formatStrengthDecimal(point.deviation + point.deviationWidth)})",
+                style = TextStyleData.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                color = primaryColor,
+            )
+            Text(meta, style = MaterialTheme.typography.labelMedium, color = shogiColors.ink2)
+        }
         Text(
             formatStrengthDecimal(point.deviation),
-            style = TextStyleData.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
+            style = TextStyleData.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            color = primaryColor,
         )
     }
 }

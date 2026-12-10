@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,15 @@ fun GameCard(
         else -> null
     }
     val shogiColors = MaterialTheme.shogiColors
+    val accentColor = if (
+        game.analysisStatus != GameAnalysisStatus.PENDING &&
+        game.userSide != null &&
+        game.gameWinner != null
+    ) {
+        if (game.gameWinner == game.userSide) MaterialTheme.colorScheme.primary else shogiColors.loss
+    } else {
+        null
+    }
 
     Card(
         modifier = Modifier
@@ -82,7 +93,27 @@ fun GameCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (accentColor != null) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            drawRect(
+                                color = accentColor,
+                                size = Size(4.dp.toPx(), size.height),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(
+                    start = if (accentColor != null) 16.dp else 12.dp,
+                    top = 12.dp,
+                    end = 12.dp,
+                    bottom = 12.dp,
+                ),
             verticalAlignment = Alignment.Top,
         ) {
             if (selectable) {

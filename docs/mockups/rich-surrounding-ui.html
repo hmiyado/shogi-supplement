@@ -1,0 +1,1345 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>将棋サプリ｜周辺UIリッチ化モック（案A基準）</title>
+<style>
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMincho'; src: url(../assets/fonts/shippori_mincho_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_semi_bold.ttf); font-weight: 600; }
+
+:root {
+  --bg: #F7F3EA;
+  --surface: #FFFDF7;
+  --surface2: #EFE9DC;
+  --stage-band: #ECE4D2;
+  --ink: #211E1A;
+  --ink2: #5C564C;
+  --ink3: #8C857B;
+  --line: #DDD5C4;
+  --primary: #3A4B7C;
+  --primary-soft: #E4E8F2;
+  --highlight: #EEDD77;
+  --highlight-soft: #F7EFC5;
+  --loss: #C73E3A;
+  --loss-soft: #F5E0DE;
+  --board-flat: #E9C98E;
+  --board-line-flat: #A98B54;
+  --page-backdrop: #E7DFCE;
+}
+
+[data-mode="dark"] {
+  --bg: #1A1815;
+  --surface: #242119;
+  --surface2: #2E2A21;
+  --stage-band: #14120F;
+  --ink: #EAE4D6;
+  --ink2: #B5AC9C;
+  --ink3: #857D6E;
+  --line: #3B362B;
+  --primary: #8FA3D4;
+  --primary-soft: #2A3147;
+  --highlight: #D9C766;
+  --highlight-soft: #3B371F;
+  --loss: #E06B62;
+  --loss-soft: #43261F;
+  --board-flat: #B69A62;
+  --board-line-flat: #8A7040;
+  --page-backdrop: #0F0E0C;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page-backdrop);
+  color: var(--ink);
+  font-family: 'ShogiSans', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── ツールバー ───────────────────────────────────────────────────────────── */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 18px;
+}
+.toolbar-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.toolbar-title {
+  font-family: 'ShogiMincho', serif;
+  font-size: 15px;
+  font-weight: 700;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.toolbar-title span {
+  font-family: 'ShogiSans', sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink3);
+  margin-left: 8px;
+}
+.ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--surface2);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.ctrl-group button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  font-family: 'ShogiSans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ctrl-group button.active {
+  background: var(--primary);
+  color: #FFFDF7;
+}
+[data-mode="dark"] .ctrl-group button.active { color: #1A1815; }
+
+/* ── ステージ ─────────────────────────────────────────────────────────────── */
+.stage {
+  max-width: 1280px;
+  margin: 20px auto 48px;
+  padding: 0 16px;
+}
+.summary-bar {
+  max-width: 1080px;
+  margin: 0 auto 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.summary-bar h2 {
+  font-family: 'ShogiMincho', serif;
+  font-size: 16px;
+  margin: 0;
+}
+.summary-bar p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink2);
+  flex: 1 1 380px;
+}
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.phones-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 22px;
+  align-items: flex-start;
+}
+
+/* ── 端末フレーム ─────────────────────────────────────────────────────────── */
+.phone-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.phone-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.phone {
+  width: 376px;
+  max-width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(20, 16, 10, .15), 0 2px 6px rgba(20, 16, 10, .07);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+[data-mode="dark"] .phone {
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255,255,255,.04);
+}
+
+/* 周辺案2・3の微細な和紙テクスチャ */
+.ui-p2 .phone,
+.ui-p3 .phone {
+  background-image:
+    radial-gradient(rgba(130, 105, 65, 0.035) 1px, transparent 0),
+    radial-gradient(rgba(130, 105, 65, 0.025) 1px, transparent 0);
+  background-size: 18px 18px;
+  background-position: 0 0, 9px 9px;
+}
+
+/* ── トップバー ───────────────────────────────────────────────────────────── */
+.topbar {
+  height: 46px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ui-p2 .topbar {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.ui-p3 .topbar {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.topbar-title {
+  font-family: 'ShogiMincho', serif;
+  font-size: 15px;
+  font-weight: 700;
+  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+  font-size: 15px;
+  border-radius: 6px;
+}
+.topbar-icon.danger { color: var(--loss); }
+
+/* ── 盤面ステージ ─────────────────────────────────────────────────────────── */
+.board-section {
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.ui-p3 .board-section {
+  background: var(--stage-band);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px 10px;
+  box-shadow: inset 0 1px 4px rgba(45, 32, 12, .06);
+}
+[data-mode="dark"] .ui-p3 .board-section {
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .35);
+}
+
+/* スリム形勢バー（周辺案2・3のレポート画面のみ） */
+.slim-eval {
+  width: 342px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.ui-p2 .slim-eval.show,
+.ui-p3 .slim-eval.show {
+  display: flex;
+}
+.slim-eval-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink2) 26%, var(--surface2));
+  overflow: hidden;
+}
+.slim-eval-fill {
+  height: 100%;
+  width: 65%;
+  background: var(--primary);
+  border-radius: 999px;
+}
+.slim-eval-val {
+  font-family: 'ShogiMono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+  min-width: 34px;
+  text-align: right;
+}
+
+/* ── 持ち駒 / 駒台 ────────────────────────────────────────────────────────── */
+.hand-row-simple {
+  width: 342px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+  min-height: 36px;
+}
+.hand-label-simple {
+  font-size: 11px;
+  color: var(--ink2);
+  white-space: nowrap;
+  min-width: 44px;
+}
+.hand-item-simple {
+  min-width: 26px;
+  height: 30px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.komadai {
+  width: 342px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  min-height: 40px;
+  background: linear-gradient(180deg, #E8DFC8 0%, #DFD3B6 100%);
+  border: 1px solid #C9B996;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 1px 2px rgba(40,30,15,.08);
+  color: #3C3224;
+}
+[data-mode="dark"] .komadai {
+  background: linear-gradient(180deg, #302A20 0%, #262119 100%);
+  border: 1px solid #483E2E;
+  box-shadow: inset 0 1px 0 rgba(255,245,220,.06), 0 1px 3px rgba(0,0,0,.35);
+  color: #D2C7B4;
+}
+.komadai.active-turn {
+  border-color: color-mix(in srgb, var(--primary) 58%, #C9B996);
+}
+.komadai-side {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  padding-right: 6px;
+  border-right: 1px solid rgba(128,100,60,.24);
+}
+.turn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.komadai.active-turn .turn-dot {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.komadai-pieces {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+}
+.hand-piece-tile {
+  position: relative;
+  width: 28px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+}
+.hand-count {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-family: 'ShogiMono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  background: #211E1A;
+  color: #FFFDF7;
+}
+
+/* ── 盤本体 ───────────────────────────────────────────────────────────────── */
+.board-outer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 3px 0;
+}
+.file-labels {
+  display: flex;
+  padding-right: 16px;
+  margin-bottom: 1px;
+}
+.file-label {
+  width: 34px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  color: var(--ink2);
+  font-family: 'ShogiMono', monospace;
+}
+.board-mid { display: flex; align-items: stretch; }
+.rank-labels {
+  display: flex;
+  flex-direction: column;
+  margin-left: 2px;
+  width: 14px;
+}
+.rank-label {
+  height: 37px;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  color: var(--ink2);
+}
+.board-simple .rank-label { height: 34px; }
+
+.board-frame {
+  position: relative;
+  padding: 5px;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #B8935A 0%, #96723E 55%, #7D5D30 100%);
+  box-shadow: 0 5px 14px rgba(45, 32, 14, .18), 0 1px 3px rgba(45, 32, 14, .14), inset 0 1px 0 rgba(255, 240, 205, .38);
+}
+[data-mode="dark"] .board-frame {
+  background: linear-gradient(145deg, #7C6238 0%, #5F4927 55%, #4B391D 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 235, 190, .18);
+}
+.board-simple .board-frame {
+  padding: 0;
+  border-radius: 0;
+  background: var(--board-flat);
+  border: 1px solid var(--board-line-flat);
+  box-shadow: none;
+}
+
+.board-surface {
+  position: relative;
+  width: 306px; /* 9 * 34 */
+  height: 333px; /* 9 * 37 */
+  overflow: hidden;
+}
+.board-simple .board-surface { height: 306px; }
+.board-wood-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.board-cells {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
+  width: 100%;
+  height: 100%;
+}
+.sq {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.board-simple .sq {
+  border-right: 0.5px solid var(--board-line-flat);
+  border-bottom: 0.5px solid var(--board-line-flat);
+}
+.sq.last-move::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(238, 221, 119, .46);
+  box-shadow: inset 0 0 0 1.5px rgba(185, 138, 36, .75);
+}
+.board-simple .sq.last-move::before {
+  background: var(--highlight);
+  box-shadow: none;
+}
+.piece-wrap {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.piece-flat-text {
+  font-family: 'ShogiSans', sans-serif;
+  font-weight: 700;
+  font-size: 19px;
+  color: #211E1A;
+}
+.piece-flat-text.promoted { color: var(--loss); }
+.piece-flat-text.gote { transform: rotate(180deg); }
+
+/* ── 手数ナビバー（3案の違い） ────────────────────────────────────────────── */
+.nav-row {
+  height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ui-p1 .nav-row {
+  border-top: 1px solid transparent;
+}
+.ui-p2 .nav-row {
+  padding: 4px 12px;
+  height: 46px;
+}
+.ui-p3 .nav-row {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  height: 46px;
+  padding: 0 12px;
+}
+.nav-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+}
+.ui-p2 .nav-btn {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(33,30,26,.05);
+}
+.ui-p3 .nav-btn {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+}
+.nav-move {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ui-p2 .nav-move {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 10px;
+  box-shadow: 0 1px 2px rgba(33,30,26,.04);
+}
+.nav-move .mono {
+  font-family: 'ShogiMono', monospace;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* ── タブ ─────────────────────────────────────────────────────────────────── */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.ui-p3 .tabs { background: var(--surface); }
+.tab {
+  text-align: center;
+  padding: 9px 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink2);
+  position: relative;
+}
+.tab.active { color: var(--primary); }
+.tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
+  background: var(--primary);
+}
+
+/* ── パネル・カード（3案の違い） ──────────────────────────────────────────── */
+.panel-body {
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.ui-p2 .card {
+  box-shadow: 0 2px 6px rgba(33, 30, 26, .05), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+[data-mode="dark"] .ui-p2 .card {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.ui-p3 .card {
+  border-left: 3px solid var(--primary);
+  box-shadow: 0 2px 8px rgba(33, 30, 26, .07);
+}
+.ui-p3 .card.card-loss {
+  border-left-color: var(--loss);
+}
+.card-title {
+  font-size: 12px;
+  color: var(--ink2);
+  margin: 0 0 6px;
+}
+.stat-line { font-size: 13.5px; margin: 3px 0; }
+.stat-line .mono { font-family: 'ShogiMono', monospace; font-weight: 600; }
+.stat-sub { font-size: 11.5px; color: var(--ink2); margin-top: 6px; }
+
+/* 周辺案2・3の2カラム計器タイル */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.kpi-tile {
+  background: var(--surface2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.kpi-label { font-size: 11px; color: var(--ink2); }
+.kpi-num {
+  font-family: 'ShogiMono', monospace;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+.kpi-num.loss { color: var(--loss); }
+.kpi-num.good { color: var(--primary); }
+.kpi-frac {
+  font-family: 'ShogiMono', monospace;
+  font-size: 11px;
+  color: var(--ink3);
+  margin-left: 3px;
+}
+
+/* 悪手一覧カード */
+.seg-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.seg-pill {
+  text-align: center;
+  padding: 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  color: var(--ink2);
+}
+.seg-pill.active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  color: var(--primary);
+}
+.blunder-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.blunder-ply {
+  font-family: 'ShogiMincho', serif;
+  font-size: 17px;
+  font-weight: 700;
+}
+.chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+.chip-primary { background: var(--primary-soft); color: var(--primary); }
+.chip-loss { background: var(--loss-soft); color: var(--loss); }
+.blunder-loss {
+  font-family: 'ShogiMono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--loss);
+}
+.move-pair {
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.move-pair .mono { font-family: 'ShogiMono', monospace; font-weight: 600; }
+.move-pair .loss { color: var(--loss); }
+.move-pair .good { color: var(--primary); }
+.blunder-note {
+  font-size: 12px;
+  color: var(--ink2);
+  border-left: 2px solid var(--line);
+  padding-left: 8px;
+  margin-top: 8px;
+}
+
+/* 次の一手（出題・正解） */
+.drill-panel {
+  padding: 10px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.drill-result-banner {
+  background: var(--primary-soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+  text-align: center;
+  font-family: 'ShogiMincho', serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.ui-p2 .drill-result-banner {
+  border-left: 4px solid var(--primary);
+  text-align: left;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 11px 14px;
+}
+.ui-p3 .drill-result-banner {
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  border-left: 4px solid var(--primary);
+  text-align: left;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 11px 14px;
+}
+.banner-sub {
+  font-family: 'ShogiMono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+.btn-primary, .btn-secondary {
+  height: 42px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.btn-primary {
+  background: var(--primary);
+  color: #FFFDF7;
+  border: 0;
+}
+[data-mode="dark"] .btn-primary { color: #1A1815; }
+.ui-p3 .btn-primary {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 4px rgba(25,35,65,.22);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+/* 設定画面（盤と駒切替） */
+.settings-body {
+  padding: 8px 0 18px;
+}
+.settings-sec {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+  padding: 10px 16px 6px;
+}
+.settings-row {
+  padding: 11px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.settings-row-main { font-size: 14px; color: var(--ink); }
+.settings-row-sub { font-size: 12px; color: var(--ink3); margin-top: 1px; }
+.dialog-card {
+  margin: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 8px 24px rgba(20,16,10,.12);
+}
+.dialog-title {
+  font-family: 'ShogiMincho', serif;
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0 0 10px;
+}
+.style-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.style-option.selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface));
+}
+.mini-preview {
+  width: 56px;
+  height: 56px;
+  border-radius: 5px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  border: 1px solid var(--board-line-flat);
+}
+.mini-preview.normal {
+  background: linear-gradient(135deg, #F0D295, #D9B166);
+  border: 2px solid #8E6A38;
+}
+.mini-preview.simple {
+  background: var(--board-flat);
+}
+.mini-cell {
+  border: 0.5px solid rgba(45,32,12,.35);
+  display: grid;
+  place-items: center;
+}
+.radio-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ink3);
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+}
+.style-option.selected .radio-dot {
+  border-color: var(--primary);
+}
+.style-option.selected .radio-dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+</style>
+</head>
+<body data-mode="light">
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="toolbar-title">
+      周辺UIリッチ化モック<span>盤駒: 案A（静かな本榧・一字駒・王玉区別）固定</span>
+    </div>
+    <div class="ctrl-group" id="uiCtrl">
+      <button data-ui="compare" class="active">3案並べて比較</button>
+      <button data-ui="p1">周辺案1: 盤駒集中</button>
+      <button data-ui="p2">周辺案2: 計器盤ポリッシュ</button>
+      <button data-ui="p3">周辺案3: 対局室・棋書リッチ</button>
+    </div>
+    <div class="ctrl-group" id="screenCtrl">
+      <button data-screen="summary" class="active">レポート・サマリー</button>
+      <button data-screen="blunder">レポート・悪手一覧</button>
+      <button data-screen="drill">次の一手・正解</button>
+      <button data-screen="settings">設定（盤と駒）</button>
+    </div>
+    <div class="ctrl-group" id="boardCtrl">
+      <button data-board="normal" class="active">ノーマル（新版）</button>
+      <button data-board="simple">シンプル（現行）</button>
+    </div>
+    <div class="ctrl-group" id="modeCtrl">
+      <button data-mode="light" class="active">Light</button>
+      <button data-mode="dark">Dark</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="summary-bar" id="summaryBar"></div>
+  <div class="phones-grid" id="phonesGrid"></div>
+</div>
+
+<script>
+const UI_INFO = {
+  compare: {
+    title: '周辺UI 3案の並列比較（盤駒は「案A: 静かな本榧・一字駒・王玉区別」）',
+    badge: '比較表示',
+    desc: '左から「周辺案1: 盤駒集中（現行周辺まま）」「周辺案2: 計器盤ポリッシュ（推奨）」「周辺案3: 対局室・棋書リッチ」。画面切替・Light/Dark・ノーマル/シンプル切替も連動します。',
+  },
+  p1: {
+    title: '周辺案1: 盤駒集中（現行周辺そのまま）',
+    badge: '最小変更',
+    desc: '盤・駒・駒台だけを案Aへ引き上げ、トップバー・ナビ・タブ・カードは現行そのまま。変更範囲が最小で破綻リスクゼロ。',
+  },
+  p2: {
+    title: '周辺案2: 計器盤ポリッシュ',
+    badge: '推奨',
+    desc: '和紙の微細な質感・カードの1段影・計器スロット化した手数ナビ・4dpのスリム形勢バー・2カラム計器タイルで、盤駒の工芸感と「静かな計器盤」を調和。',
+  },
+  p3: {
+    title: '周辺案3: 対局室・棋書リッチ',
+    badge: '世界観拡張',
+    desc: '盤と駒台を包む亜麻色（Darkは濃墨）のステージ帯、左アクセント付きの棋書カード、ベベル感のあるボタンで画面全体に対局室の統一感を演出。',
+  },
+};
+
+const SFEN = 'ln1g3nl/1k2s4/1ppp1p1p1/p3p1s1p/3+B3RP/P1P2S2P/1P1PP1P2/1KGG3+r1/LN5NL w BP2p 41';
+const LAST_MOVE = '2,5';
+const PIECE_SCALE = { K: 1.00, R: 0.96, B: 0.96, G: 0.92, S: 0.92, N: 0.88, L: 0.88, P: 0.83 };
+const KANJI = {
+  K: ['王', '玉'], R: ['飛', '龍'], B: ['角', '馬'], G: ['金', '金'],
+  S: ['銀', '全'], N: ['桂', '圭'], L: ['香', '杏'], P: ['歩', 'と'],
+};
+
+const state = { ui: 'compare', screen: 'summary', board: 'normal', mode: 'light' };
+
+function parseSfen(sfen) {
+  const [boardStr, turn, handStr] = sfen.trim().split(' ');
+  const pieces = {};
+  boardStr.split('/').forEach((rankStr, rIdx) => {
+    const rank = rIdx + 1;
+    let file = 9;
+    for (let i = 0; i < rankStr.length; i++) {
+      const c = rankStr[i];
+      if (c === '+') {
+        const nc = rankStr[++i];
+        pieces[`${file},${rank}`] = { type: nc.toUpperCase(), promoted: true, isBlack: nc === nc.toUpperCase() };
+        file--;
+      } else if (c >= '1' && c <= '9') file -= Number(c);
+      else {
+        pieces[`${file},${rank}`] = { type: c.toUpperCase(), promoted: false, isBlack: c === c.toUpperCase() };
+        file--;
+      }
+    }
+  });
+  const blackHand = {}, whiteHand = {};
+  if (handStr && handStr !== '-') {
+    let n = 0;
+    for (const c of handStr) {
+      if (c >= '0' && c <= '9') n = n * 10 + Number(c);
+      else {
+        const cnt = n || 1; n = 0; const t = c.toUpperCase();
+        if (c === t) blackHand[t] = (blackHand[t] || 0) + cnt;
+        else whiteHand[t] = (whiteHand[t] || 0) + cnt;
+      }
+    }
+  }
+  return { pieces, isBlackTurn: turn === 'b', blackHand, whiteHand };
+}
+
+let uid = 0;
+function pieceSvg(type, promoted, isBlack, mode, isMini = false) {
+  const id = `q${++uid}`;
+  const scale = isMini ? 0.90 : (PIECE_SCALE[type] || 0.9);
+  const w = isMini ? 26 : 32;
+  const h = isMini ? 29 : 35;
+  const dark = mode === 'dark';
+  const top = dark ? '#F3DFB4' : '#FDF2D6';
+  const mid = dark ? '#DFC289' : '#F2DAA6';
+  const bot = dark ? '#C7A668' : '#DFC080';
+  const edge = dark ? '#9B7C44' : '#B99352';
+  const stroke = dark ? '#70582E' : '#96743D';
+  const text = type === 'K' ? (isBlack ? '玉' : '王') : (promoted ? KANJI[type][1] : KANJI[type][0]);
+  const textColor = promoted ? '#B82E2A' : '#1E1A16';
+  const rot = !isBlack && !isMini ? 'rotate(180 50 54)' : '';
+  return `<svg width="${(w*scale).toFixed(1)}" height="${(h*scale).toFixed(1)}" viewBox="0 0 100 108" style="overflow:visible;display:block">
+    <defs>
+      <linearGradient id="${id}g" x1="15%" y1="5%" x2="88%" y2="95%">
+        <stop offset="0%" stop-color="${top}"/><stop offset="52%" stop-color="${mid}"/><stop offset="100%" stop-color="${bot}"/>
+      </linearGradient>
+      <filter id="${id}s" x="-20%" y="-15%" width="145%" height="145%">
+        <feDropShadow dx="1.5" dy="2.6" stdDeviation="2.0" flood-color="#1A1105" flood-opacity="${dark ? 0.42 : 0.28}"/>
+      </filter>
+    </defs>
+    <g filter="url(#${id}s)">
+      <g transform="${rot}">
+        <polygon points="7,97 93,97 91,103 9,103" fill="${edge}" stroke="${stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <polygon points="50,5 85,20 93,97 7,97 15,20" fill="url(#${id}g)" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round"/>
+        <polygon points="50,9 81,23 88,92 12,92 19,23" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="34" y1="15" x2="31" y2="94" stroke="rgba(120,82,28,0.09)" stroke-width="1.5"/>
+        <line x1="64" y1="14" x2="67" y2="94" stroke="rgba(120,82,28,0.08)" stroke-width="1.4"/>
+        <text x="50" y="73" text-anchor="middle" font-family="ShogiMincho, serif" font-weight="700" font-size="${type==='P'?48:50}" fill="${textColor}">${text}</text>
+      </g>
+    </g>
+  </svg>`;
+}
+
+function drawBoardCanvas(canvas, isSimple, mode) {
+  const dpr = window.devicePixelRatio || 2;
+  const w = 306, h = isSimple ? 306 : 333;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  if (isSimple) {
+    ctx.fillStyle = mode === 'dark' ? '#B69A62' : '#E9C98E';
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+  const pal = mode === 'dark'
+    ? { c0: '#C8A96B', c1: '#B59457', c2: '#9E7F45', grain: 'rgba(65,45,18,', line: 'rgba(34,24,10,.78)' }
+    : { c0: '#F1D499', c1: '#E6C27D', c2: '#D9B166', grain: 'rgba(128,88,32,', line: 'rgba(42,30,14,.76)' };
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, pal.c0); g.addColorStop(0.55, pal.c1); g.addColorStop(1, pal.c2);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  let seed = 17;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = `${pal.grain}${(0.036 * (0.5 + rand())).toFixed(3)})`;
+    ctx.fillRect(rand() * w, 0, 6 + rand() * 16, h);
+  }
+  for (let x = 0; x < w; x += 2.2) {
+    ctx.strokeStyle = `${pal.grain}${(0.048 * rand()).toFixed(3)})`;
+    ctx.lineWidth = 0.6 + rand() * 0.8;
+    ctx.beginPath();
+    const d = (rand() - 0.5) * 4;
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + d, h * 0.33, x - d * 0.7, h * 0.66, x + d * 0.4, h);
+    ctx.stroke();
+  }
+  const cw = w / 9, ch = h / 9;
+  ctx.strokeStyle = pal.line; ctx.lineWidth = 0.85;
+  for (let i = 1; i < 9; i++) {
+    const x = Math.round(i * cw) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    const y = Math.round(i * ch) + 0.5;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.lineWidth = 1.5; ctx.strokeRect(0.8, 0.8, w - 1.6, h - 1.6);
+  ctx.fillStyle = pal.line;
+  [[3,3],[6,3],[3,6],[6,6]].forEach(([gx, gy]) => {
+    ctx.beginPath(); ctx.arc(gx * cw, gy * ch, 2.2, 0, Math.PI * 2); ctx.fill();
+  });
+}
+
+function renderHand(hand, isBlack, isTurn, isSimple, mode) {
+  const order = ['R','B','G','S','N','L','P'];
+  const items = order.filter(t => hand[t] > 0).map(t => [t, hand[t]]);
+  if (isSimple) {
+    return `<div class="hand-row-simple">
+      <div class="hand-label-simple">${isBlack ? '☗持駒' : '☖持駒'}</div>
+      <div class="komadai-pieces">${items.map(([t,c]) => `<span class="hand-item-simple">${c>1?`${KANJI[t][0]}×${c}`:KANJI[t][0]}</span>`).join('')}</div>
+    </div>`;
+  }
+  return `<div class="komadai ${isTurn ? 'active-turn' : ''}">
+    <div class="komadai-side"><span class="turn-dot"></span><span>${isBlack ? '☗ 先手' : '☖ 後手'}</span></div>
+    <div class="komadai-pieces">${items.map(([t,c]) => `
+      <div class="hand-piece-tile">${pieceSvg(t, false, true, mode, true)}${c>1?`<span class="hand-count">${c}</span>`:''}</div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderBoardSection(isSimple, showEvalBar) {
+  const pos = parseSfen(SFEN);
+  const files = [9,8,7,6,5,4,3,2,1];
+  const ranks = ['一','二','三','四','五','六','七','八','九'];
+  let cells = '';
+  for (let r = 1; r <= 9; r++) {
+    for (const f of files) {
+      const key = `${f},${r}`;
+      const p = pos.pieces[key];
+      let inner = '';
+      if (p) {
+        if (isSimple) {
+          const k = p.type === 'K' ? '王' : (p.promoted ? KANJI[p.type][1] : KANJI[p.type][0]);
+          inner = `<div class="piece-wrap"><span class="piece-flat-text ${p.promoted?'promoted':''} ${p.isBlack?'':'gote'}">${k}</span></div>`;
+        } else {
+          inner = `<div class="piece-wrap">${pieceSvg(p.type, p.promoted, p.isBlack, state.mode)}</div>`;
+        }
+      }
+      cells += `<div class="sq ${key===LAST_MOVE?'last-move':''}">${inner}</div>`;
+    }
+  }
+  return `<div class="board-section ${isSimple?'board-simple':''}">
+    <div class="slim-eval ${showEvalBar?'show':''}">
+      <span style="font-size:10.5px;color:var(--ink2)">形勢</span>
+      <div class="slim-eval-track"><div class="slim-eval-fill"></div></div>
+      <span class="slim-eval-val">+285</span>
+    </div>
+    ${renderHand(pos.whiteHand, false, !pos.isBlackTurn, isSimple, state.mode)}
+    <div class="board-outer">
+      <div class="file-labels">${files.map(f => `<div class="file-label">${f}</div>`).join('')}</div>
+      <div class="board-mid">
+        <div class="board-frame">
+          <div class="board-surface">
+            <canvas class="board-wood-canvas" data-simple="${isSimple}"></canvas>
+            <div class="board-cells">${cells}</div>
+          </div>
+        </div>
+        <div class="rank-labels">${ranks.map(r => `<div class="rank-label">${r}</div>`).join('')}</div>
+      </div>
+    </div>
+    ${renderHand(pos.blackHand, true, pos.isBlackTurn, isSimple, state.mode)}
+  </div>`;
+}
+
+function renderScreenContent(uiId) {
+  const isSimple = state.board === 'simple';
+  if (state.screen === 'settings') {
+    return `
+      <div class="topbar">
+        <div class="topbar-icon">←</div>
+        <div class="topbar-title">設定</div>
+      </div>
+      <div class="settings-body">
+        <div class="settings-sec">表示</div>
+        <div class="settings-row">
+          <div><div class="settings-row-main">テーマ</div><div class="settings-row-sub">${state.mode==='dark'?'ダーク':'ライト'}</div></div>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-row-main">評価値の表示</div><div class="settings-row-sub">評価値（+120）</div></div>
+        </div>
+        <div class="settings-row" style="background:color-mix(in srgb,var(--primary-soft) 45%,transparent)">
+          <div><div class="settings-row-main" style="font-weight:700;color:var(--primary)">盤と駒</div><div class="settings-row-sub">${isSimple?'シンプル':'ノーマル'}</div></div>
+        </div>
+        <div class="dialog-card">
+          <div class="dialog-title">盤と駒</div>
+          <div class="style-option ${!isSimple?'selected':''}" data-pick-board="normal">
+            <div class="mini-preview normal">
+              <div class="mini-cell">${pieceSvg('R', false, true, state.mode, true)}</div>
+              <div class="mini-cell"></div>
+              <div class="mini-cell"></div>
+              <div class="mini-cell">${pieceSvg('K', false, true, state.mode, true)}</div>
+            </div>
+            <div>
+              <div style="font-size:13.5px;font-weight:700">ノーマル</div>
+              <div style="font-size:11.5px;color:var(--ink2)">木目の盤・立体駒・駒台</div>
+            </div>
+            <div class="radio-dot"></div>
+          </div>
+          <div class="style-option ${isSimple?'selected':''}" data-pick-board="simple">
+            <div class="mini-preview simple">
+              <div class="mini-cell"><span style="font-size:14px;font-weight:700;color:#211E1A">飛</span></div>
+              <div class="mini-cell"></div>
+              <div class="mini-cell"></div>
+              <div class="mini-cell"><span style="font-size:14px;font-weight:700;color:#211E1A">王</span></div>
+            </div>
+            <div>
+              <div style="font-size:13.5px;font-weight:700">シンプル</div>
+              <div style="font-size:11.5px;color:var(--ink2)">単色の盤・文字駒（従来の表示）</div>
+            </div>
+            <div class="radio-dot"></div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (state.screen === 'drill') {
+    return `
+      <div class="topbar">
+        <div class="topbar-icon">←</div>
+        <div class="topbar-title">次の一手</div>
+        <div class="topbar-icon">ⓘ</div>
+      </div>
+      ${renderBoardSection(isSimple, false)}
+      <div class="nav-row">
+        <div class="nav-btn">⏮</div><div class="nav-btn">◀</div>
+        <div class="nav-move"><span>41手目 ▲２五飛</span></div>
+        <div class="nav-btn">▶</div><div class="nav-btn">⏭</div>
+      </div>
+      <div class="drill-panel">
+        <div class="drill-result-banner">
+          <span>正解。</span>
+          ${uiId !== 'p1' ? '<span class="banner-sub">最善一致 +285</span>' : ''}
+        </div>
+        <div class="card">
+          <div class="move-pair" style="margin:0">
+            <div><span style="color:var(--ink2)">あなたの手</span>　<span class="mono good">▲２五飛</span></div>
+            <div><span style="color:var(--ink2)">最善手</span>　　　<span class="mono good">▲２五飛</span></div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <div class="btn-secondary">ホームへ</div>
+          <div class="btn-primary">次の問題</div>
+        </div>
+      </div>`;
+  }
+
+  const isBlunder = state.screen === 'blunder';
+  const kpiBlock = uiId === 'p1'
+    ? `<div class="stat-line">悪手率: <span class="mono">12%(3/25)</span></div>
+       <div class="stat-line">一致率（最善・次善）: <span class="mono">62%(31/50)</span></div>`
+    : `<div class="kpi-grid">
+         <div class="kpi-tile">
+           <div class="kpi-label">悪手率</div>
+           <div class="kpi-num loss">12%<span class="kpi-frac">(3/25)</span></div>
+         </div>
+         <div class="kpi-tile">
+           <div class="kpi-label">一致率（最善・次善）</div>
+           <div class="kpi-num good">62%<span class="kpi-frac">(31/50)</span></div>
+         </div>
+       </div>`;
+
+  const bodyHtml = isBlunder
+    ? `<div class="seg-row">
+         <div class="seg-pill active">本譜</div>
+         <div class="seg-pill">最善の変化</div>
+       </div>
+       <div class="card card-loss">
+         <div class="blunder-head">
+           <span class="blunder-ply">41手目</span>
+           <span class="chip chip-primary">○ 出題対象</span>
+           <span class="blunder-loss">−22%</span>
+         </div>
+         <div class="move-pair">
+           <div><span style="color:var(--ink2)">実戦</span> <span class="mono loss">▲３四角</span></div>
+           <div><span style="color:var(--ink2)">最善</span> <span class="mono good">▲２五飛</span></div>
+         </div>
+         <span class="chip chip-loss">手筋による駒損</span>
+         <div class="blunder-note">あなたの棋力帯(偏差値47-59): 約3局に1回</div>
+       </div>`
+    : `<div class="card">
+         <div class="card-title">形勢の推移（自分視点）</div>
+         <svg width="100%" height="54" viewBox="0 0 320 54" style="display:block">
+           <line x1="0" y1="27" x2="320" y2="27" stroke="var(--line)" stroke-width="1"/>
+           <line x1="168" y1="4" x2="168" y2="50" stroke="var(--ink3)" stroke-width="1" stroke-dasharray="2 2"/>
+           <polyline fill="none" stroke="var(--ink)" stroke-width="1.8" points="4,27 52,25 98,29 140,22 168,16 220,20 270,13 316,10"/>
+           <circle cx="168" cy="16" r="4" fill="var(--primary)"/>
+         </svg>
+       </div>
+       <div class="card">
+         ${kpiBlock}
+         <div class="stat-sub">この一局からの推定棋力（偏差値・参考値）: <span class="mono" style="font-family:ShogiMono">54.2 ±12.4</span></div>
+       </div>`;
+
+  return `
+    <div class="topbar">
+      <div class="topbar-icon">←</div>
+      <div class="topbar-title">将棋ウォーズ - 10分切れ負け</div>
+      <div class="topbar-icon">ⓘ</div>
+      <div class="topbar-icon">⤴</div>
+      <div class="topbar-icon danger">🗑</div>
+    </div>
+    ${renderBoardSection(isSimple, true)}
+    <div class="nav-row">
+      <div class="nav-btn">⏮</div><div class="nav-btn">◀</div>
+      <div class="nav-move"><span>41手目 ▲２五飛</span><span class="mono">(+285)</span></div>
+      <div class="nav-btn">▶</div><div class="nav-btn">⏭</div>
+    </div>
+    <div class="tabs">
+      <div class="tab ${!isBlunder?'active':''}">サマリー</div>
+      <div class="tab ${isBlunder?'active':''}">悪手一覧</div>
+      <div class="tab">検討</div>
+    </div>
+    <div class="panel-body">${bodyHtml}</div>`;
+}
+
+function renderAll() {
+  document.body.dataset.mode = state.mode;
+  const info = UI_INFO[state.ui];
+  document.getElementById('summaryBar').innerHTML = `<h2>${info.title}</h2><span class="badge">${info.badge}</span><p>${info.desc}</p>`;
+
+  const list = state.ui === 'compare'
+    ? [
+        { id: 'p1', cap: '周辺案1: 盤駒集中（現行周辺まま）' },
+        { id: 'p2', cap: '周辺案2: 計器盤ポリッシュ（推奨）' },
+        { id: 'p3', cap: '周辺案3: 対局室・棋書リッチ' },
+      ]
+    : [{ id: state.ui, cap: UI_INFO[state.ui].title }];
+
+  const grid = document.getElementById('phonesGrid');
+  grid.innerHTML = list.map(item => `
+    <div class="phone-wrap ui-${item.id}">
+      <div class="phone-caption">${item.cap}</div>
+      <div class="phone">${renderScreenContent(item.id)}</div>
+    </div>`).join('');
+
+  grid.querySelectorAll('.board-wood-canvas').forEach(cv => {
+    drawBoardCanvas(cv, cv.dataset.simple === 'true', state.mode);
+  });
+
+  grid.querySelectorAll('[data-pick-board]').forEach(el => {
+    el.addEventListener('click', () => {
+      state.board = el.dataset.pickBoard;
+      document.querySelectorAll('#boardCtrl button').forEach(b => b.classList.toggle('active', b.dataset.board === state.board));
+      renderAll();
+    });
+  });
+}
+
+function wire(id, key) {
+  const el = document.getElementById(id);
+  el.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      el.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state[key] = btn.dataset[key];
+      renderAll();
+    });
+  });
+}
+wire('uiCtrl', 'ui');
+wire('screenCtrl', 'screen');
+wire('boardCtrl', 'board');
+wire('modeCtrl', 'mode');
+
+const params = new URLSearchParams(location.search);
+[['ui','uiCtrl'],['screen','screenCtrl'],['board','boardCtrl'],['mode','modeCtrl']].forEach(([k, id]) => {
+  const v = params.get(k);
+  if (!v) return;
+  const b = document.querySelector(`#${id} button[data-${k}="${v}"]`);
+  if (b) b.click();
+});
+
+renderAll();
+</script>
+</body>
+</html>

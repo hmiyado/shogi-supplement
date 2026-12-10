@@ -306,6 +306,22 @@ class SqlDelightSettingsRepository(private val database: ShogiSupplementDatabase
             .executeAsOneOrNull() ?: "system"
     }
 
+    /**
+     * 盤と駒の表示スタイルを保存する（'normal' / 'simple'）。
+     */
+    override fun saveBoardStyle(style: String) {
+        database.shogiSupplementQueries.upsertBoardStyle(style)
+    }
+
+    /**
+     * 盤と駒の表示スタイルを返す。未設定なら 'normal'。
+     */
+    override fun getBoardStyle(): String {
+        return database.shogiSupplementQueries
+            .getBoardStyle()
+            .executeAsOneOrNull() ?: "normal"
+    }
+
     // ─── 棋譜一覧の保存条件 ────────────────────────────────────────────────────
 
     override fun getSavedGameFilters(): List<SavedGameFilter> {

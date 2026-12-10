@@ -121,6 +121,12 @@ interface SettingsRepository {
     /** テーマモードを返す。未設定なら 'system'。 */
     fun getThemeMode(): String
 
+    /** 盤と駒の表示スタイルを保存する（'normal' / 'simple'）。 */
+    fun saveBoardStyle(style: String) = Unit
+
+    /** 盤と駒の表示スタイルを返す。未設定なら 'normal'。 */
+    fun getBoardStyle(): String = "normal"
+
     /** 棋譜一覧で保存した絞り込み条件を返す。 */
     fun getSavedGameFilters(): List<SavedGameFilter> = emptyList()
 

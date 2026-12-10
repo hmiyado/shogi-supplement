@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.miyado.shogisupplement.db.BlunderRecord
 import dev.miyado.shogisupplement.ui.theme.shogiColors
@@ -38,6 +39,7 @@ internal fun ReportBlunderListBody(
     selectedIdx: Int?,
     evalDisplay: String,
     onSelectBlunder: (Int) -> Unit,
+    bottomContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -74,7 +76,12 @@ internal fun ReportBlunderListBody(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(
+                    start = 8.dp,
+                    top = 8.dp,
+                    end = 8.dp,
+                    bottom = 8.dp + bottomContentPadding,
+                ),
             ) {
                 itemsIndexed(reports) { idx, report ->
                     BlunderCard(

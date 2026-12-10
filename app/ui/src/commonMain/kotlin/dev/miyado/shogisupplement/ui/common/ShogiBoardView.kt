@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,7 +30,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -44,7 +47,11 @@ import dev.miyado.shogisupplement.board.EditorPieceLocation
 import dev.miyado.shogisupplement.board.Side
 import dev.miyado.shogisupplement.board.PieceType
 import dev.miyado.shogisupplement.board.ShogiSquare
+import dev.miyado.shogisupplement.ui.theme.BoardStyle
+import dev.miyado.shogisupplement.ui.theme.IbmPlexMonoFamily
 import dev.miyado.shogisupplement.ui.theme.LightInk
+import dev.miyado.shogisupplement.ui.theme.LocalBoardStyle
+import dev.miyado.shogisupplement.ui.theme.LocalIsDarkTheme
 import dev.miyado.shogisupplement.ui.theme.ShogiTheme
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 
@@ -169,9 +176,14 @@ data class SfenPosition(
 
 // ─── 駒表示ヘルパー ──────────────────────────────────────────────────────────
 
-/** 駒種記号と成りフラグから表示用漢字を返す。 */
-private fun pieceKanji(pieceChar: Char, promoted: Boolean): String = when {
-    pieceChar == 'K' -> "王"
+/** 駒種記号と成りフラグから表示用漢字を返す。ノーマル表示では先手を「玉」・後手を「王」に区別する。 */
+private fun pieceKanji(
+    pieceChar: Char,
+    promoted: Boolean,
+    isBlack: Boolean = true,
+    distinguishKing: Boolean = false,
+): String = when {
+    pieceChar == 'K' -> if (distinguishKing && isBlack) "玉" else "王"
     promoted -> when (pieceChar) {
         'R' -> "龍"
         'B' -> "馬"
@@ -220,18 +232,19 @@ val CoordinateLabelGap = 2.dp
 val LocalBoardBaseHeight = staticCompositionLocalOf<Dp?> { null }
 
 /**
- * 盤に割り当てる高さの上限。ウィンドウ全体の高さへ素で落とさない理由: iOSはルートで
- * safe areaを引いてから描くため、ウィンドウ基準だと盤がその分だけ大きくなり本文が入らない。
+ * 盤に割り当てる高さの上限。下部safe areaはスクロール本文へ開放するため、そのぶん盤側へ還元する。
  */
 @Composable
 fun boardMaxHeight(): Dp {
-    val base = LocalBoardBaseHeight.current ?: with(LocalDensity.current) {
+    val density = LocalDensity.current
+    val base = LocalBoardBaseHeight.current ?: with(density) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
-    return base * BoardHeightFraction
+    val bottomInset = with(density) { scaffoldContentInsets().getBottom(density).toDp() }
+    return base * BoardHeightFraction + bottomInset
 }
 
-private const val BoardHeightFraction = 0.45f
+private const val BoardHeightFraction = 0.46f
 
 /** reportとdrillで共有する盤サイズを、座標ラベル帯・盤・持ち駒行から計算する。 */
 fun computeBoardCellSize(maxWidth: Dp, maxHeight: Dp): Dp {
@@ -265,6 +278,7 @@ fun ShogiBoardView(
     onSquareTapped: ((ShogiSquare) -> Unit)? = null,
     onHandPieceTapped: ((PieceType) -> Unit)? = null,
     editorActions: BoardEditorActions? = null,
+    leadingSideSlot: (@Composable (boardGridHeight: Dp, availableWidth: Dp) -> Unit)? = null,
 ) {
     val position = remember(sfen) { SfenPosition.parse(sfen) }
     ShogiBoardContent(
@@ -278,6 +292,7 @@ fun ShogiBoardView(
         onSquareTapped = onSquareTapped,
         onHandPieceTapped = onHandPieceTapped,
         editorActions = editorActions,
+        leadingSideSlot = leadingSideSlot,
     )
 }
 
@@ -293,6 +308,7 @@ private fun ShogiBoardContent(
     onSquareTapped: ((ShogiSquare) -> Unit)? = null,
     onHandPieceTapped: ((PieceType) -> Unit)? = null,
     editorActions: BoardEditorActions? = null,
+    leadingSideSlot: (@Composable (boardGridHeight: Dp, availableWidth: Dp) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         TopBottomBoardLayout(
@@ -307,6 +323,7 @@ private fun ShogiBoardContent(
                 onSquareTapped = onSquareTapped,
                 onHandPieceTapped = onHandPieceTapped,
                 editorActions = editorActions,
+                leadingSideSlot = leadingSideSlot,
         )
     }
 }
@@ -324,15 +341,23 @@ private fun TopBottomBoardLayout(
     onSquareTapped: ((ShogiSquare) -> Unit)?,
     onHandPieceTapped: ((PieceType) -> Unit)?,
     editorActions: BoardEditorActions?,
+    leadingSideSlot: (@Composable (boardGridHeight: Dp, availableWidth: Dp) -> Unit)? = null,
 ) {
-    val cellSize: Dp = computeBoardCellSize(maxWidth, maxHeight)
-    val boardWidth = cellSize * 9 + CoordinateLabelTrack + CoordinateLabelGap
+    val isRich = LocalBoardStyle.current != BoardStyle.SIMPLE
+    val frameExtra = if (isRich) RichBoardFramePadding * 2 else 0.dp
+    // ノーマル時は盤外枠＋上下駒台のパディング分を高さ予算から差し引き、boardMaxHeight内に収める。
+    val richVerticalExtra = if (isRich) frameExtra + 10.dp else 0.dp
+    val showLeadingSlot = leadingSideSlot != null && maxWidth >= 280.dp
+    val leadingSlotWidth = 28.dp
+    val leadingReserve = if (showLeadingSlot) leadingSlotWidth + 18.dp else 0.dp
+    val cellSize: Dp = computeBoardCellSize(maxWidth - frameExtra - leadingReserve, maxHeight - richVerticalExtra)
+    val boardWidth = cellSize * 9 + frameExtra + CoordinateLabelTrack + CoordinateLabelGap
+    val boardGridHeight = cellSize * 9 + frameExtra
+    val topHandHeight = if (isRich) richHandSlotHeight(cellSize) + 6.dp else cellSize + 4.dp
+    val slotTopOffset = topHandHeight + CoordinateLabelTrack + CoordinateLabelGap
 
-    // 盤を水平中央に寄せる
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
+    @Composable
+    fun BoardColumn() {
         Column(
             modifier = Modifier.width(boardWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -381,6 +406,36 @@ private fun TopBottomBoardLayout(
                     { actions.onHandRegionTapped(if (!flip) Side.BLACK else Side.WHITE) }
                 },
             )
+        }
+    }
+
+    if (showLeadingSlot) {
+        val slotWidth = leadingSlotWidth
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp, end = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = slotTopOffset)
+                    .width(slotWidth)
+                    .height(boardGridHeight),
+            ) {
+                leadingSideSlot(boardGridHeight, slotWidth)
+            }
+            Spacer(Modifier.width(6.dp))
+            BoardColumn()
+        }
+    } else {
+        // 盤を水平中央に寄せる
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            BoardColumn()
         }
     }
 }
@@ -483,19 +538,140 @@ private fun BoardGrid(
     val rankLabels = if (flip) rankKanji.reversed() else rankKanji
 
     val shogiColors = MaterialTheme.shogiColors
+    val isRich = LocalBoardStyle.current != BoardStyle.SIMPLE
+    val darkTheme = LocalIsDarkTheme.current
     // ラベル帯は cellSize に依存しない固定トラック幅なので、フォントサイズも
     // そのトラックに収まる固定比率で決める（report/drill 版と同一）。
     val labelFontSize = (CoordinateLabelTrack.value * 0.62f).sp
     val labelColor = shogiColors.ink2
 
-    // 選択マス・直前手=卵黄（同トークン）、移動先候補=紺青（DESIGN.md トークン）
+    // 選択マス・直前手=卵黄（ノーマル時は直前手と選択マスを視覚的に区別）、移動先候補=紺青
     val highlightColor = shogiColors.highlight
-    val legalDestOverlay = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-    val legalDestDot = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val legalDestOverlay = primaryColor.copy(alpha = 0.25f)
+    val legalDestDot = primaryColor.copy(alpha = 0.7f)
+
+    @Composable
+    fun GridCells() {
+        Column(
+            modifier = if (isRich) {
+                Modifier.drawRichBoardSurface(darkTheme)
+            } else {
+                Modifier
+                    .background(shogiColors.board)
+                    .border(1.dp, shogiColors.boardLine)
+            },
+        ) {
+            for (rank in ranks) {
+                Row {
+                    for (file in files) {
+                        val sq = ShogiSquare(file, rank)
+                        val piece = pieces[file to rank]
+                        val isSelected = selectedFrom?.let { it.file == file && it.rank == rank } == true
+                        val isLegalDest = sq in legalDestinations
+                        val isLastMove = lastMoveDest?.let { it.first == file && it.second == rank } == true
+
+                        val cellModifier = Modifier
+                            .size(cellSize)
+                            .then(
+                                if (isRich) {
+                                    when {
+                                        isSelected -> Modifier
+                                            .background(highlightColor.copy(alpha = 0.78f))
+                                            .border(2.dp, primaryColor)
+                                        isLastMove -> Modifier
+                                            .background(highlightColor.copy(alpha = 0.46f))
+                                            .border(1.5.dp, Color(0xBFB98A24))
+                                        else -> Modifier
+                                    }
+                                } else {
+                                    Modifier
+                                        .border(0.5.dp, shogiColors.boardLine)
+                                        .background(
+                                            when {
+                                                isSelected -> highlightColor
+                                                isLegalDest -> legalDestOverlay
+                                                isLastMove -> highlightColor
+                                                else -> Color.Transparent
+                                            },
+                                        )
+                                },
+                            )
+                            .then(
+                                if (onSquareTapped != null) {
+                                    Modifier.clickable { onSquareTapped(sq) }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            // interactionテスト用のタグ（board_sq_<file>_<rank>）。
+                            .testTag("board_sq_${file}_$rank")
+                            .editorDropTarget(EditorDropTarget.Square(sq))
+                            .editorDragSource(EditorPieceLocation.Board(sq), piece != null)
+
+                        Box(
+                            modifier = cellModifier,
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (piece != null) {
+                                val kanji = pieceKanji(
+                                    pieceChar = piece.pieceChar,
+                                    promoted = piece.promoted,
+                                    isBlack = piece.isBlack,
+                                    distinguishKing = isRich,
+                                )
+                                val shouldRotate = if (flip) piece.isBlack else !piece.isBlack
+                                if (isRich) {
+                                    RichShogiPiece(
+                                        kanji = kanji,
+                                        pieceChar = piece.pieceChar,
+                                        promoted = piece.promoted,
+                                        rotated = shouldRotate,
+                                        cellSize = cellSize,
+                                        darkTheme = darkTheme,
+                                        isSelected = isSelected,
+                                    )
+                                } else {
+                                    // 盤は Light/Dark とも榧色のため、駒文字は常に濃墨
+                                    val color = if (piece.promoted) shogiColors.loss else LightInk
+                                    Text(
+                                        text = kanji,
+                                        fontSize = (cellSize.value * 0.55).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = color,
+                                        textAlign = TextAlign.Center,
+                                        modifier = if (shouldRotate) Modifier.rotate(180f) else Modifier,
+                                    )
+                                }
+                            }
+                            // 合法目的マスのドット（紺青・駒が無い場合のみ）
+                            if (isLegalDest && piece == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(cellSize * 0.32f)
+                                        .background(legalDestDot, CircleShape),
+                                )
+                            }
+                            // ノーマル時: 駒を取れる合法マスを紺青の角丸枠で明示
+                            if (isRich && isLegalDest && piece != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(cellSize - 4.dp)
+                                        .background(primaryColor.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+                                        .border(2.dp, primaryColor.copy(alpha = 0.8f), RoundedCornerShape(4.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Column {
         // ── 筋ラベル行（上辺）。ラベル帯を圧縮し、盤との間に2dpだけ空ける ──
         Row(modifier = Modifier.height(CoordinateLabelTrack)) {
+            if (isRich) Spacer(Modifier.width(RichBoardFramePadding))
             for (label in fileLabels) {
                 Box(
                     modifier = Modifier
@@ -506,6 +682,7 @@ private fun BoardGrid(
                     Text(label, fontSize = labelFontSize, color = labelColor, textAlign = TextAlign.Center)
                 }
             }
+            if (isRich) Spacer(Modifier.width(RichBoardFramePadding))
             // 右端コーナー（段ラベル列との幅合わせ）
             Box(
                 Modifier.size(
@@ -518,75 +695,17 @@ private fun BoardGrid(
 
         // ── 盤面 + 段ラベル ───────────────────────────────────────────────
         Row {
-            Column(
-                modifier = Modifier
-                    .background(shogiColors.board)
-                    .border(1.dp, shogiColors.boardLine),
-            ) {
-                for (rank in ranks) {
-                    Row {
-                        for (file in files) {
-                            val sq = ShogiSquare(file, rank)
-                            val piece = pieces[file to rank]
-                            val isSelected = selectedFrom?.let { it.file == file && it.rank == rank } == true
-                            val isLegalDest = sq in legalDestinations
-                            val isLastMove = lastMoveDest?.let { it.first == file && it.second == rank } == true
-
-                            Box(
-                                modifier = Modifier
-                                    .size(cellSize)
-                                    .border(0.5.dp, shogiColors.boardLine)
-                                    .background(
-                                        when {
-                                            isSelected -> highlightColor
-                                            isLegalDest -> legalDestOverlay
-                                            isLastMove -> highlightColor
-                                            else -> Color.Transparent
-                                        },
-                                    )
-                                    .then(
-                                        if (onSquareTapped != null) {
-                                            Modifier.clickable { onSquareTapped(sq) }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    // interactionテスト用のタグ（board_sq_<file>_<rank>）。
-                                    .testTag("board_sq_${file}_$rank")
-                                    .editorDropTarget(EditorDropTarget.Square(sq))
-                                    .editorDragSource(EditorPieceLocation.Board(sq), piece != null),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (piece != null) {
-                                    val kanji = pieceKanji(piece.pieceChar, piece.promoted)
-                                    // 盤は Light/Dark とも榧色のため、駒文字は常に濃墨
-                                    val color = if (piece.promoted) shogiColors.loss else LightInk
-                                    val shouldRotate = if (flip) piece.isBlack else !piece.isBlack
-                                    Text(
-                                        text = kanji,
-                                        fontSize = (cellSize.value * 0.55).sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = color,
-                                        textAlign = TextAlign.Center,
-                                        modifier = if (shouldRotate) Modifier.rotate(180f) else Modifier,
-                                    )
-                                }
-                                // 合法目的マスのドット（紺青・駒が無い場合のみ）
-                                if (isLegalDest && piece == null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(cellSize * 0.32f)
-                                            .background(legalDestDot, CircleShape),
-                                    )
-                                }
-                            }
-                        }
-                    }
+            if (isRich) {
+                RichBoardFrame(darkTheme = darkTheme) {
+                    GridCells()
                 }
+            } else {
+                GridCells()
             }
             // 段ラベル列（右辺）。固定トラック幅 + 2dpギャップに圧縮。
             Spacer(Modifier.width(CoordinateLabelGap))
             Column {
+                if (isRich) Spacer(Modifier.height(RichBoardFramePadding))
                 for (label in rankLabels) {
                     Box(
                         modifier = Modifier
@@ -601,6 +720,8 @@ private fun BoardGrid(
         }
     }
 }
+
+private fun richHandSlotHeight(cellSize: Dp): Dp = cellSize * 0.90f
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -622,6 +743,150 @@ private fun HandRow(
         if (cnt > 0) pc to cnt else null
     }
     val shogiColors = MaterialTheme.shogiColors
+    val isRich = LocalBoardStyle.current != BoardStyle.SIMPLE
+    val darkTheme = LocalIsDarkTheme.current
+
+    if (isRich) {
+        // 持ち駒の有無で駒台の高さが変わりレイアウトシフトするのを防ぐため固定高とする。
+        val handSlotHeight = richHandSlotHeight(cellSize)
+        val trayShape = RoundedCornerShape(8.dp)
+        val trayBrush = if (darkTheme) {
+            Brush.verticalGradient(listOf(Color(0xFF302A20), Color(0xFF262119)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFFE8DFC8), Color(0xFFDFD3B6)))
+        }
+        val baseBorder = if (darkTheme) Color(0xFF483E2E) else Color(0xFFC9B996)
+        val borderColor = if (isCurrentTurn) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else baseBorder
+        val trayTextColor = if (darkTheme) Color(0xFFD2C7B4) else Color(0xFF3C3224)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 1.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("hand_region_${if (isBlack) "sente" else "gote"}")
+                    .editorDropTarget(EditorDropTarget.Hand(if (isBlack) Side.BLACK else Side.WHITE))
+                    .clip(trayShape)
+                    .background(trayBrush)
+                    .border(1.dp, borderColor, trayShape)
+                    .then(if (onRegionTapped != null) Modifier.clickable(onClick = onRegionTapped) else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 1.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 手番ドット + サイドラベル
+                Row(
+                    modifier = Modifier.height(handSlotHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(
+                                if (isCurrentTurn) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                CircleShape,
+                            ),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = handRowLabelText(isBlack),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = trayTextColor,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (handItems.isEmpty()) {
+                    Text(
+                        text = labelHandEmpty,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = trayTextColor.copy(alpha = 0.65f),
+                        maxLines = 1,
+                    )
+                } else {
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                    ) {
+                        for ((pc, cnt) in handItems) {
+                            val pt = charToPieceType(pc)
+                            val kanji = pieceKanji(pc, promoted = false)
+                            val isSelectedPiece = pt != null && selectedDropType == pt && isCurrentTurn
+                            Box(
+                                modifier = Modifier
+                                    .testTag("hand_piece_${if (isBlack) "sente" else "gote"}_$pc")
+                                    .then(
+                                        if (pt != null) {
+                                            Modifier.editorDragSource(
+                                                EditorPieceLocation.Hand(if (isBlack) Side.BLACK else Side.WHITE, pt),
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .size(width = cellSize * 0.92f, height = handSlotHeight)
+                                    .then(
+                                        if (isSelectedPiece) {
+                                            Modifier
+                                                .background(shogiColors.highlight.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                                                .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .then(
+                                        if (pt != null && isCurrentTurn && onHandPieceTapped != null) {
+                                            Modifier.clickable { onHandPieceTapped(pt) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RichShogiPiece(
+                                    kanji = kanji,
+                                    pieceChar = pc,
+                                    promoted = false,
+                                    rotated = false,
+                                    cellSize = handSlotHeight * 0.95f,
+                                    darkTheme = darkTheme,
+                                    isSelected = isSelectedPiece,
+                                    isMini = true,
+                                )
+                                if (cnt > 1) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(16.dp)
+                                            .background(Color(0xFF211E1A), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = cnt.toString(),
+                                            fontFamily = IbmPlexMonoFamily,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFFFFDF7),
+                                            lineHeight = 10.sp,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // 段ラベル列分のスペーサー（盤と幅を合わせる）
+            Spacer(Modifier.width(CoordinateLabelTrack + CoordinateLabelGap))
+        }
+        return
+    }
 
     // FlowRow で折返し可能にし「×N」が見切れない構造にする。
     // height固定をやめ wrapContentHeight で複数行に対応する。

@@ -63,6 +63,7 @@ import dev.miyado.shogisupplement.ui.common.PvExtState
 import dev.miyado.shogisupplement.ui.common.ReportBackHandler
 import dev.miyado.shogisupplement.ui.common.SfenPosition
 import dev.miyado.shogisupplement.ui.common.scaffoldContentInsets
+import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 import dev.miyado.shogisupplement.upload.DeleteGameOutcome
 import kotlinx.coroutines.delay
@@ -336,10 +337,11 @@ fun ReportScreen(
             contentWindowInsets = scaffoldContentInsets(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
+            val bottomContentPadding = padding.calculateBottomPadding()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .scaffoldTopAndSides(padding),
             ) {
 
                 ReportTopBar(
@@ -418,6 +420,17 @@ fun ReportScreen(
                         onStudySquareTapped = onStudySquareTapped,
                         onStudyHandPieceTapped = onStudyHandPieceTapped,
                         onPlyIndexChange = { plyIndex = it },
+                        evalGraphPoints = if (analysisPending) emptyList() else evalGraphPoints,
+                        evalGraphMaxPly = game.movesUsi.size,
+                        blunderPlies = blunderPlies,
+                        onEvalGraphPlyTapped = { ply ->
+                            viewerMode = ViewerMode.MAINLINE
+                            plyIndex = ply
+                        },
+                        onEvalGraphPlyDragged = { ply ->
+                            viewerMode = ViewerMode.MAINLINE
+                            plyIndex = ply
+                        },
                         modifier = if (twoPane) {
                             Modifier.fillMaxWidth().heightIn(max = twoPaneBoardMaxHeight)
                         } else {
@@ -549,7 +562,14 @@ fun ReportScreen(
                                 onSave = onSaveStudy,
                                 onDeleteBranch = onDeleteStudyBranch,
                                 analysisAvailability = studyAnalysisAvailability,
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = 8.dp,
+                                        top = 4.dp,
+                                        end = 8.dp,
+                                        bottom = 4.dp + bottomContentPadding,
+                                    ),
                             )
                         } else {
                             when (bodyMode) {
@@ -581,6 +601,7 @@ fun ReportScreen(
                                         analysisPending = analysisPending,
                                         onAnalyze = onAnalyze,
                                         onReanalyze = onReanalyze?.let { action -> { guarded(action) } },
+                                        bottomContentPadding = bottomContentPadding,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -601,6 +622,7 @@ fun ReportScreen(
                                         selectedIdx = selectedIdx,
                                         evalDisplay = evalDisplay,
                                         onSelectBlunder = selectBlunderAndShowList,
+                                        bottomContentPadding = bottomContentPadding,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }

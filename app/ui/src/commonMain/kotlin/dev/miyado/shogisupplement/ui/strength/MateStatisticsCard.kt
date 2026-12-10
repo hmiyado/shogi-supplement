@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -25,10 +26,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,13 +149,16 @@ private fun MateChart(statistics: MateStatistics) {
                             .width(contentWidth)
                             .height(MATE_PLOT_HEIGHT_DP.dp),
                     ) {
+                        val dashGrid = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
                         listOf(0, 25, 50, 75, 100).forEach { percent ->
                             val y = size.height - size.height * percent / 100f
+                            val isBaseline = percent == 0
                             drawLine(
                                 color = shogiColors.line,
                                 start = Offset(0f, y),
                                 end = Offset(size.width, y),
-                                strokeWidth = 1.dp.toPx(),
+                                strokeWidth = (if (isBaseline) 1f else 0.75f).dp.toPx(),
+                                pathEffect = if (isBaseline) null else dashGrid,
                             )
                         }
                     }
@@ -199,32 +207,65 @@ private fun MateChart(statistics: MateStatistics) {
 private fun MateBar(bucket: MateBucket, modifier: Modifier = Modifier) {
     val rate = bucket.successRate
     val description = barDescription(bucket)
+    val shogiColors = MaterialTheme.shogiColors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val trackShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
     Box(
         modifier = modifier
             .fillMaxHeight()
             .semantics { contentDescription = description },
         contentAlignment = Alignment.BottomCenter,
     ) {
+        // 100%トラック背景（残量の目安を静かに示す）
+        Box(
+            Modifier
+                .width(MATE_BAR_WIDTH_DP.dp)
+                .height(MATE_PLOT_HEIGHT_DP.dp)
+                .clip(trackShape)
+                .background(shogiColors.surface2.copy(alpha = if (rate == null) 0.5f else 0.85f)),
+        )
         if (rate == null) {
             Text(
                 stringResource(Res.string.mate_statistics_missing),
                 style = TextStyleData,
-                color = MaterialTheme.shogiColors.ink3,
+                color = shogiColors.ink3,
+                modifier = Modifier.padding(bottom = 4.dp),
             )
         } else {
+            val pct = (rate * 100).roundToInt()
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    stringResource(Res.string.mate_statistics_percent, (rate * 100).roundToInt()),
-                    style = TextStyleData.copy(fontSize = 11.sp, lineHeight = 13.sp),
-                    color = MaterialTheme.colorScheme.primary,
+                    stringResource(Res.string.mate_statistics_percent, pct),
+                    style = TextStyleData.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (pct == 0) shogiColors.loss else primaryColor,
                 )
                 Spacer(Modifier.height(2.dp))
-                Box(
-                    Modifier
-                        .width(MATE_BAR_WIDTH_DP.dp)
-                        .height((MATE_PLOT_HEIGHT_DP * rate).toFloat().dp)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
+                if (pct == 0) {
+                    Box(
+                        Modifier
+                            .width(MATE_BAR_WIDTH_DP.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(1.2.dp))
+                            .background(shogiColors.loss.copy(alpha = 0.7f)),
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .width(MATE_BAR_WIDTH_DP.dp)
+                            .height((MATE_PLOT_HEIGHT_DP * rate).toFloat().coerceAtLeast(4f).dp)
+                            .clip(trackShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to primaryColor,
+                                    1f to primaryColor.copy(alpha = 0.68f),
+                                ),
+                            ),
+                    )
+                }
             }
         }
     }
@@ -242,13 +283,13 @@ private fun MateBucketLabels(bucket: MateBucket, modifier: Modifier = Modifier) 
             } else {
                 bucket.plies.toString()
             },
-            style = TextStyleData,
+            style = TextStyleData.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             stringResource(Res.string.mate_statistics_counts, bucket.found, bucket.decided),
             style = TextStyleData,
-            color = MaterialTheme.shogiColors.ink2,
+            color = MaterialTheme.shogiColors.ink3,
         )
     }
 }

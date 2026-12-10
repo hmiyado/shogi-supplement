@@ -332,6 +332,9 @@ class IosMainController(
     /** テーマモード（'system'/'light'/'dark'）。 */
     val themeMode: StateFlow<String> = appSettings.themeMode
 
+    /** 盤と駒の表示スタイル（'normal'/'simple'）。 */
+    val boardStyle: StateFlow<String> = appSettings.boardStyle
+
     val skipSideConfirm: StateFlow<Boolean> = appSettings.skipSideConfirm
 
     /**
@@ -437,6 +440,8 @@ class IosMainController(
         withContext(defaultIoDispatcher) { gameRepository.updateGamePlayers(gameId, senteName, goteName) }
 
     fun saveThemeMode(mode: String) = appSettings.saveThemeMode(mode)
+
+    fun saveBoardStyle(style: String) = appSettings.saveBoardStyle(style)
 
     fun saveEvalDisplay(mode: String) = appSettings.saveEvalDisplay(mode)
 

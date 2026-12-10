@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>shogi-supplement — ホーム画面・共通コンポーネント リッチUI案</title>
+<style>
+  @font-face {
+    font-family: 'Shippori Mincho';
+    src: url('../assets/fonts/shippori_mincho_bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'IBM Plex Sans JP';
+    src: url('../assets/fonts/ibm_plex_sans_jp_regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'IBM Plex Sans JP';
+    src: url('../assets/fonts/ibm_plex_sans_jp_bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'IBM Plex Mono';
+    src: url('../assets/fonts/ibm_plex_mono_regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'IBM Plex Mono';
+    src: url('../assets/fonts/ibm_plex_mono_semi_bold.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+  }
+
+  :root {
+    --bg: #F6F4EF;
+    --surface: #FFFFFF;
+    --surface2: #EFECE4;
+    --ink: #1C1B19;
+    --ink2: #57534E;
+    --ink3: #857F76;
+    --line: #E2DFD7;
+    --primary: #3A4B7C;
+    --primary-dark: #2A375D;
+    --primary-soft: #E9ECF4;
+    --loss: #C73E3A;
+    --loss-soft: #F9E9E8;
+    --highlight: #EEDD77;
+    --highlight-soft: #FBF7DF;
+    --highlight-line: #E6DCA4;
+    --kaya: #E8C788;
+    --kaya-soft: #F7EEDB;
+    --kaya-line: #D8B97D;
+    --font-serif: 'Shippori Mincho', serif;
+    --font-sans: 'IBM Plex Sans JP', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #E9E6DE;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    padding: 28px 24px 40px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page-header {
+    max-width: 1520px;
+    margin: 0 auto 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 1px solid #CFCAC0;
+    padding-bottom: 14px;
+  }
+  .page-header h1 {
+    font-family: var(--font-serif);
+    font-size: 24px;
+    letter-spacing: 0.03em;
+    color: var(--ink);
+  }
+  .page-header p {
+    font-size: 13px;
+    color: var(--ink2);
+    margin-top: 4px;
+  }
+  .page-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+
+  /* 4-column phone grid */
+  .grid {
+    max-width: 1520px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(4, 360px);
+    gap: 24px;
+    justify-content: center;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .col-head {
+    background: var(--surface);
+    border: 1px solid #D8D4CA;
+    border-radius: 10px;
+    padding: 12px 14px;
+    min-height: 92px;
+  }
+  .col-head.recommended {
+    border: 2px solid var(--primary);
+    background: #FCFBF8;
+  }
+  .col-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin-bottom: 6px;
+  }
+  .tag-before { background: #E7E4DC; color: var(--ink2); }
+  .tag-rec { background: var(--primary); color: #FFF; }
+  .tag-alt { background: var(--kaya-soft); color: #6E5221; border: 1px solid var(--kaya-line); }
+  .tag-ext { background: #263254; color: #F2E6B8; }
+
+  .col-title {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+  .col-desc {
+    font-size: 11.5px;
+    color: var(--ink2);
+    line-height: 1.45;
+  }
+
+  /* Phone frame */
+  .phone {
+    width: 360px;
+    background: var(--bg);
+    border-radius: 26px;
+    border: 6px solid #262523;
+    overflow: hidden;
+    box-shadow: 0 14px 32px rgba(28, 27, 25, 0.16);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .status-bar {
+    height: 26px;
+    padding: 6px 18px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink2);
+    background: var(--bg);
+  }
+
+  /* Common topbar */
+  .topbar {
+    height: 48px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg);
+  }
+  .topbar-title {
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .topbar-icons {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink2);
+  }
+  .icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    color: var(--ink2);
+  }
+
+  .screen {
+    padding: 8px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  /* Shared typography helpers */
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .serif { font-family: var(--font-serif); }
+
+  /* =========================================================
+     BEFORE (CURRENT)
+     ========================================================= */
+  .before .btn-primary-full {
+    background: var(--primary);
+    color: #FFF;
+    border-radius: 8px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .before .btn-outline-full {
+    background: transparent;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+    border-radius: 8px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .before .card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: 0 1px 2px rgba(28, 27, 25, 0.08);
+  }
+  .before .card-bordered {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 14px;
+    border: 1px solid var(--line);
+  }
+  .before .card-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink2);
+  }
+  .before .big-num {
+    font-family: var(--font-mono);
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+  .before .margin-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink3);
+    margin-left: 6px;
+  }
+  .before .sub-line {
+    font-size: 11.5px;
+    color: var(--ink3);
+    margin-top: 4px;
+  }
+  .before .sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 4px;
+  }
+  .before .sec-head h2 {
+    font-family: var(--font-serif);
+    font-size: 17px;
+  }
+  .before .link-all {
+    font-size: 11.5px;
+    color: var(--primary);
+    font-weight: 700;
+  }
+  .before .badge-win {
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .before .badge-loss {
+    background: var(--loss-soft);
+    color: var(--loss);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  /* =========================================================
+     PLAN 1: 静かな計器盤 (RECOMMENDED)
+     ========================================================= */
+  .p1 .topbar {
+    border-bottom: 1px solid var(--line);
+    background: rgba(246, 244, 239, 0.92);
+  }
+  .p1 .icon-btn {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 1px rgba(28, 27, 25, 0.04);
+  }
+  .p1 .action-row {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 8px;
+  }
+  .p1 .btn-primary {
+    background: var(--primary);
+    color: #FFF;
+    border: 1px solid var(--primary-dark);
+    border-radius: 8px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(28, 27, 25, 0.16);
+  }
+  .p1 .btn-secondary {
+    background: var(--surface);
+    color: var(--primary);
+    border: 1px solid #BFC7DC;
+    border-radius: 8px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(28, 27, 25, 0.05);
+  }
+  .p1 .card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 13px 14px;
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 6px rgba(28, 27, 25, 0.045);
+  }
+  .p1 .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .p1 .card-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink2);
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .p1 .label-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+  .p1 .chevron {
+    font-size: 13px;
+    color: var(--ink3);
+    font-family: var(--font-mono);
+  }
+  .p1 .help-pill {
+    width: 19px;
+    height: 19px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink3);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    display: grid;
+    place-items: center;
+  }
+  /* Strength gauge */
+  .gauge-wrap {
+    margin: 9px 0 7px;
+  }
+  .gauge-track {
+    position: relative;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--surface2);
+    overflow: visible;
+  }
+  .gauge-ci {
+    position: absolute;
+    left: 26%;
+    width: 44%;
+    top: 1px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(58, 75, 124, 0.22);
+    border: 1px solid rgba(58, 75, 124, 0.32);
+  }
+  .gauge-marker {
+    position: absolute;
+    left: 52%;
+    top: -3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2.5px solid #FFF;
+    box-shadow: 0 1px 3px rgba(28, 27, 25, 0.28);
+    transform: translateX(-50%);
+  }
+  .gauge-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--ink3);
+    margin-top: 4px;
+  }
+
+  /* Drill progress bar */
+  .progress-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface2);
+    overflow: hidden;
+    margin: 7px 0 9px;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 40%;
+    background: var(--primary);
+    border-radius: 3px;
+  }
+  .stat-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .stat-pill {
+    background: var(--surface2);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    color: var(--ink2);
+  }
+  .stat-pill strong {
+    font-family: var(--font-mono);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /* Today's drill card with highlightSoft zabuton */
+  .p1 .card-zabuton {
+    background: var(--highlight-soft);
+    border: 1px solid var(--highlight-line);
+    border-radius: 12px;
+    padding: 13px 14px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 2px 6px rgba(130, 112, 42, 0.07);
+  }
+  .p1 .card-zabuton .label-dot {
+    background: #9B8124;
+  }
+
+  /* Section header with hairline */
+  .p1 .sec-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .p1 .sec-head h2 {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .p1 .sec-line {
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+  .p1 .link-all {
+    font-size: 11px;
+    color: var(--primary);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* GameCard with left accent bar */
+  .p1 .game-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    box-shadow: 0 2px 5px rgba(28, 27, 25, 0.04);
+  }
+  .p1 .accent-bar {
+    width: 3.5px;
+    flex-shrink: 0;
+  }
+  .p1 .accent-win { background: var(--primary); }
+  .p1 .accent-loss { background: var(--loss); }
+  .p1 .game-body {
+    flex: 1;
+    padding: 11px 12px;
+  }
+  .p1 .mini-tag {
+    display: inline-block;
+    background: var(--surface2);
+    color: var(--ink2);
+    font-size: 10px;
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    margin-right: 4px;
+  }
+
+  /* =========================================================
+     PLAN 2: 棋書エディトリアル (和モダン・高コントラスト)
+     ========================================================= */
+  .p2 .topbar {
+    border-bottom: 2px double #CFCAC0;
+  }
+  .p2 .card {
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 13px 14px;
+    border: 1px solid #D7D2C8;
+    border-top: 2.5px solid var(--primary);
+  }
+  .p2 .card-plain {
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 13px 14px;
+    border: 1px solid #D7D2C8;
+  }
+  .p2 .card-kaya {
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 13px 14px;
+    border: 1px solid var(--kaya-line);
+    border-top: 3px solid #B58E4A;
+    background-image: linear-gradient(180deg, rgba(232,199,136,0.16) 0%, rgba(255,255,255,0) 42px);
+  }
+  .p2 .btn-primary {
+    background: var(--primary);
+    color: #FFF;
+    border-radius: 8px;
+    height: 39px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .p2 .btn-secondary {
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid #BDB7AA;
+    border-radius: 8px;
+    height: 39px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .p2 .sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid #CFCAC0;
+    padding-bottom: 4px;
+  }
+  .p2 .sec-head h2 {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+  }
+  .p2 .game-card {
+    background: var(--surface);
+    border: 1px solid #D7D2C8;
+    border-radius: 10px;
+    padding: 11px 13px;
+  }
+
+  /* =========================================================
+     PLAN 3: タクタイル・インストゥルメント (リッチ振り切り)
+     ========================================================= */
+  .p3 .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .p3 .hero-card {
+    background: linear-gradient(155deg, #2B3961 0%, #1F2A48 100%);
+    color: #F7F5F0;
+    border-radius: 14px;
+    padding: 15px 15px 14px;
+    box-shadow: 0 6px 16px rgba(31, 42, 72, 0.24);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .p3 .hero-card .gauge-track {
+    background: rgba(255,255,255,0.14);
+  }
+  .p3 .hero-card .gauge-ci {
+    background: rgba(232, 199, 136, 0.32);
+    border-color: rgba(232, 199, 136, 0.55);
+  }
+  .p3 .hero-card .gauge-marker {
+    background: var(--kaya);
+    border-color: #1F2A48;
+  }
+  .p3 .hero-card .gauge-ticks {
+    color: rgba(247, 245, 240, 0.58);
+  }
+  .p3 .card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 13px 14px;
+    border: 1px solid rgba(28, 27, 25, 0.08);
+    box-shadow: 0 3px 10px rgba(28, 27, 25, 0.07), 0 1px 2px rgba(28, 27, 25, 0.04);
+  }
+  .p3 .btn-tactile {
+    background: var(--primary);
+    color: #FFF;
+    border-radius: 8px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    border-bottom: 3px solid #222D4E;
+    box-shadow: 0 2px 4px rgba(28, 27, 25, 0.14);
+  }
+  .p3 .btn-tactile-sub {
+    background: var(--surface);
+    color: var(--primary);
+    border: 1px solid #C4CBE0;
+    border-bottom: 3px solid #C4CBE0;
+    border-radius: 8px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  /* =========================================================
+     BOTTOM COMPONENT CATALOG (BEFORE vs PLAN 1)
+     ========================================================= */
+  .catalog {
+    max-width: 1520px;
+    margin: 28px auto 0;
+    background: var(--surface);
+    border: 1px solid #D5D0C6;
+    border-radius: 14px;
+    padding: 20px 24px;
+  }
+  .catalog-title {
+    font-family: var(--font-serif);
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  .catalog-sub {
+    font-size: 12.5px;
+    color: var(--ink2);
+    margin-bottom: 16px;
+  }
+  .catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+  }
+  .cat-box {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .cat-box h3 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink2);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .cat-pair {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mini-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink3);
+    margin-bottom: 3px;
+  }
+  .cat-note {
+    font-size: 11px;
+    color: var(--ink2);
+    margin-top: 8px;
+    line-height: 1.45;
+  }
+
+  /* Koma icon SVG helper */
+  .koma-mark {
+    width: 16px;
+    height: 18px;
+    display: inline-block;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <div>
+    <h1>ホーム画面・共通コンポーネント リッチUI比較モック</h1>
+    <p>DESIGN.md「静かな計器盤」（紺青・朱・卵黄／角丸 12・8・4／ゲーミフィケーション禁止）と盤駒・グラフ刷新のトーンを合わせた方向性比較</p>
+  </div>
+  <div class="page-badge">MOCKUP / 方針検討用</div>
+</div>
+
+<div class="grid">
+
+  <!-- ==================== COLUMN 0: BEFORE ==================== -->
+  <div class="col">
+    <div class="col-head">
+      <span class="col-tag tag-before">現行（Before）</span>
+      <div class="col-title">フラット・テキスト主体</div>
+      <div class="col-desc">全カードが同じ白面＋薄い影。数値の視覚化やタップ可能アフォーダンスが少なく、全体が均一に見える。</div>
+    </div>
+
+    <div class="phone before">
+      <div class="status-bar"><span>9:41</span><span>5G 100%</span></div>
+      <div class="topbar">
+        <div class="topbar-title">棋譜解析</div>
+        <div class="topbar-icons">
+          <div class="icon-btn">?</div>
+          <div class="icon-btn">⚙</div>
+        </div>
+      </div>
+
+      <div class="screen">
+        <div class="btn-primary-full">KIFファイルを読み込む</div>
+        <div class="btn-outline-full">局面から検討</div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="card-label">推定棋力</span>
+            <span style="font-size:11px;color:var(--ink3);">?</span>
+          </div>
+          <div style="display:flex;align-items:baseline;margin-top:4px;">
+            <span class="big-num">51</span>
+            <span class="margin-num">±25</span>
+          </div>
+          <div class="sub-line">直近5局（2026/04/10〜2026/04/18）</div>
+          <div class="sub-line" style="font-size:10.5px;">申告棋力: 1級</div>
+        </div>
+
+        <div class="card">
+          <div class="card-label">学習の記録</div>
+          <div style="display:flex;align-items:baseline;margin-top:4px;">
+            <span class="big-num" style="color:var(--primary);">12</span>
+            <span style="font-size:14px;color:var(--primary);margin-left:2px;">日</span>
+            <span style="font-size:14px;color:var(--ink2);margin-left:6px;">/ <span class="mono">30</span>日中</span>
+          </div>
+          <div class="sub-line" style="margin-top:6px;">累計 <span class="mono">48</span>問 ・ 7日間連続 <span class="mono">2</span>回</div>
+        </div>
+
+        <div class="card-bordered">
+          <div class="card-label">今日の1問</div>
+          <div style="font-size:12.5px;margin-top:4px;">実戦から選んだ1問を解いてみましょう</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+            <div class="btn-primary-full" style="height:36px;">次の一手</div>
+            <div class="btn-outline-full" style="height:36px;">詰将棋</div>
+          </div>
+          <div class="sub-line">3手〜5手詰から出題します</div>
+        </div>
+
+        <div class="sec-head">
+          <h2>直近の解析</h2>
+          <span class="link-all">すべて見る</span>
+        </div>
+
+        <div class="card" style="padding:11px 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div style="font-size:12.5px;font-weight:700;">将棋ウォーズ - 10分切れ負け</div>
+            <span class="badge-win">勝ち</span>
+          </div>
+          <div style="font-size:11.5px;margin-top:4px;"><span class="mono">113</span>手 &nbsp; <span style="color:var(--ink2);">2026/04/18 21:14</span></div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:2px;">▲hmiyado(1級) △opponent(初段)</div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:2px;">戦型：角換わり　囲い：矢倉</div>
+        </div>
+
+        <div class="card" style="padding:11px 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div style="font-size:12.5px;font-weight:700;">将棋倶楽部24 - 15分+60秒</div>
+            <span class="badge-loss">負け</span>
+          </div>
+          <div style="font-size:11.5px;margin-top:4px;"><span class="mono">98</span>手 &nbsp; <span style="color:var(--ink2);">2026/04/16 22:03</span></div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:2px;">▲opponent(初段) △hmiyado(1級)</div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:2px;">戦型：四間飛車　囲い：美濃囲い</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== COLUMN 1: PLAN 1 (RECOMMENDED) ==================== -->
+  <div class="col">
+    <div class="col-head recommended">
+      <span class="col-tag tag-rec">案1（推奨・DESIGN.md準拠）</span>
+      <div class="col-title">静かな計器盤・質感強化</div>
+      <div class="col-desc">細罫＋1段影＋上辺ハイライト。偏差値スケール・30日バー・卵黄座布団・勝敗左ラインで情報階層を明確化。</div>
+    </div>
+
+    <div class="phone p1">
+      <div class="status-bar"><span>9:41</span><span>5G 100%</span></div>
+      <div class="topbar">
+        <div class="topbar-title">
+          <svg class="koma-mark" viewBox="0 0 20 22" fill="none">
+            <path d="M10 1.5L16.8 5.2L18.5 20.5H1.5L3.2 5.2L10 1.5Z" fill="#F2E2BE" stroke="#3A4B7C" stroke-width="1.4" stroke-linejoin="round"/>
+            <text x="10" y="15.2" text-anchor="middle" font-family="Shippori Mincho" font-size="9.5" font-weight="700" fill="#2A375D">玉</text>
+          </svg>
+          棋譜解析
+        </div>
+        <div class="topbar-icons">
+          <div class="icon-btn">?</div>
+          <div class="icon-btn">⚙</div>
+        </div>
+      </div>
+
+      <div class="screen">
+        <div class="action-row">
+          <div class="btn-primary">
+            <span style="font-size:13px;">＋</span> KIFを読み込む
+          </div>
+          <div class="btn-secondary">
+            <span style="font-size:12px;">▦</span> 局面から検討
+          </div>
+        </div>
+
+        <!-- StrengthCard with Gauge -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-label"><span class="label-dot"></span>推定棋力</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="help-pill">?</span>
+              <span class="chevron">›</span>
+            </div>
+          </div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;">
+            <div>
+              <span class="mono" style="font-size:32px;font-weight:600;line-height:1.05;">51</span>
+              <span class="mono" style="font-size:12px;color:var(--ink3);margin-left:5px;">±25</span>
+            </div>
+            <span style="font-size:10.5px;color:var(--ink2);background:var(--surface2);padding:2px 7px;border-radius:4px;">申告 1級</span>
+          </div>
+          <div class="gauge-wrap">
+            <div class="gauge-track">
+              <div class="gauge-ci"></div>
+              <div class="gauge-marker"></div>
+            </div>
+            <div class="gauge-ticks">
+              <span>30</span><span>40</span><span>50</span><span>60</span><span>70+</span>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink3);">直近5局（2026/04/10〜2026/04/18）</div>
+        </div>
+
+        <!-- DrillRecordCard with progress bar + stat pills -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-label"><span class="label-dot"></span>学習の記録</div>
+            <span class="chevron">›</span>
+          </div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;">
+            <div>
+              <span class="mono" style="font-size:30px;font-weight:600;color:var(--primary);line-height:1.05;">12</span>
+              <span style="font-size:13px;color:var(--primary);font-weight:700;margin-left:2px;">日</span>
+              <span style="font-size:12.5px;color:var(--ink2);margin-left:5px;">/ <span class="mono">30</span>日中</span>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--ink3);">40%</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill"></div></div>
+          <div class="stat-pills">
+            <span class="stat-pill">累計 <strong>48</strong>問</span>
+            <span class="stat-pill">7日間連続 <strong>2</strong>回</span>
+          </div>
+        </div>
+
+        <!-- Today's Drill with highlightSoft zabuton -->
+        <div class="card-zabuton">
+          <div class="card-header" style="margin-bottom:4px;">
+            <div class="card-label"><span class="label-dot"></span>今日の1問</div>
+            <span style="font-size:10px;color:#7A6620;font-weight:700;">実戦問題</span>
+          </div>
+          <div style="font-size:12px;color:var(--ink);margin-bottom:9px;">実戦から選んだ1問を解いてみましょう</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="btn-primary" style="height:36px;">次の一手</div>
+            <div class="btn-secondary" style="height:36px;">詰将棋</div>
+          </div>
+          <div style="font-size:10.5px;color:#766D52;margin-top:6px;">3手〜5手詰から出題します</div>
+        </div>
+
+        <!-- Recent Analyses -->
+        <div class="sec-head">
+          <h2>直近の解析</h2>
+          <div class="sec-line"></div>
+          <span class="link-all">すべて見る ›</span>
+        </div>
+
+        <div class="game-card">
+          <div class="accent-bar accent-win"></div>
+          <div class="game-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-size:12.5px;font-weight:700;">将棋ウォーズ <span style="font-weight:400;color:var(--ink2);">10分切れ負け</span></div>
+              <span style="background:var(--primary-soft);color:var(--primary);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:4px;">勝ち</span>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:4px;display:flex;justify-content:space-between;">
+              <span>▲hmiyado(1級) △opponent(初段)</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+              <div>
+                <span class="mini-tag">角換わり</span>
+                <span class="mini-tag">矢倉</span>
+              </div>
+              <span class="mono" style="font-size:10.5px;color:var(--ink3);">113手 ・ 04/18</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="game-card">
+          <div class="accent-bar accent-loss"></div>
+          <div class="game-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-size:12.5px;font-weight:700;">将棋倶楽部24 <span style="font-weight:400;color:var(--ink2);">15分+60秒</span></div>
+              <span style="background:var(--loss-soft);color:var(--loss);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:4px;">負け</span>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:4px;">▲opponent(初段) △hmiyado(1級)</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+              <div>
+                <span class="mini-tag">四間飛車</span>
+                <span class="mini-tag">美濃囲い</span>
+              </div>
+              <span class="mono" style="font-size:10.5px;color:var(--ink3);">98手 ・ 04/16</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== COLUMN 2: PLAN 2 (EDITORIAL) ==================== -->
+  <div class="col">
+    <div class="col-head">
+      <span class="col-tag tag-alt">案2（棋書エディトリアル）</span>
+      <div class="col-title">和罫線・本榧アクセント</div>
+      <div class="col-desc">影を抑え、二重罫線・上端アクセント帯・本榧の淡い光沢で上質な棋書のような佇まいに。</div>
+    </div>
+
+    <div class="phone p2">
+      <div class="status-bar"><span>9:41</span><span>5G 100%</span></div>
+      <div class="topbar">
+        <div class="topbar-title">棋譜解析</div>
+        <div class="topbar-icons">
+          <div class="icon-btn">?</div>
+          <div class="icon-btn">⚙</div>
+        </div>
+      </div>
+
+      <div class="screen">
+        <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:8px;">
+          <div class="btn-primary">＋ KIFを読み込む</div>
+          <div class="btn-secondary">▦ 局面から検討</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="serif" style="font-size:13px;color:var(--ink);">推定棋力</span>
+            <span style="font-size:11px;color:var(--ink3);">詳細 ›</span>
+          </div>
+          <div style="display:flex;align-items:baseline;margin-top:5px;">
+            <span class="mono" style="font-size:32px;font-weight:600;line-height:1.05;">51</span>
+            <span class="mono" style="font-size:12px;color:var(--ink3);margin-left:6px;">±25</span>
+          </div>
+          <div class="gauge-wrap">
+            <div class="gauge-track">
+              <div class="gauge-ci"></div>
+              <div class="gauge-marker"></div>
+            </div>
+            <div class="gauge-ticks">
+              <span>30</span><span>50</span><span>70+</span>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--ink3);">直近5局 ・ 申告棋力 1級</div>
+        </div>
+
+        <div class="card-plain">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="serif" style="font-size:13px;color:var(--ink);">学習の記録</span>
+            <span style="font-size:11px;color:var(--ink3);">詳細 ›</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:14px;margin-top:6px;">
+            <div>
+              <span class="mono" style="font-size:28px;font-weight:600;color:var(--primary);">12</span>
+              <span style="font-size:12px;color:var(--ink2);">日 / 30日</span>
+            </div>
+            <div style="border-left:1px solid var(--line);padding-left:12px;font-size:11px;color:var(--ink2);line-height:1.5;">
+              累計 <strong class="mono" style="color:var(--ink);">48</strong>問<br/>
+              7日間連続 <strong class="mono" style="color:var(--ink);">2</strong>回
+            </div>
+          </div>
+        </div>
+
+        <div class="card-kaya">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="serif" style="font-size:13.5px;color:#5D461D;">今日の1問</span>
+            <span style="font-size:10px;color:#8E7138;">本榧ピックアップ</span>
+          </div>
+          <div style="font-size:12px;color:var(--ink);margin:5px 0 9px;">実戦から選んだ1問を解いてみましょう</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="btn-primary" style="height:36px;">次の一手</div>
+            <div class="btn-secondary" style="height:36px;">詰将棋</div>
+          </div>
+          <div style="font-size:10.5px;color:var(--ink3);margin-top:6px;">3手〜5手詰から出題します</div>
+        </div>
+
+        <div class="sec-head">
+          <h2>直近の解析</h2>
+          <span style="font-size:11px;color:var(--primary);font-weight:700;">すべて見る ›</span>
+        </div>
+
+        <div class="game-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:12.5px;font-weight:700;">将棋ウォーズ - 10分切れ負け</span>
+            <span style="color:var(--primary);border:1px solid var(--primary);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;">勝ち</span>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:4px;">▲hmiyado(1級) △opponent(初段)</div>
+          <div style="font-size:10.5px;color:var(--ink3);margin-top:4px;display:flex;justify-content:space-between;">
+            <span>角換わり・矢倉</span>
+            <span class="mono">113手 ・ 2026/04/18</span>
+          </div>
+        </div>
+
+        <div class="game-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:12.5px;font-weight:700;">将棋倶楽部24 - 15分+60秒</span>
+            <span style="color:var(--loss);border:1px solid var(--loss);font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;">負け</span>
+          </div>
+          <div style="font-size:11px;color:var(--ink2);margin-top:4px;">▲opponent(初段) △hmiyado(1級)</div>
+          <div style="font-size:10.5px;color:var(--ink3);margin-top:4px;display:flex;justify-content:space-between;">
+            <span>四間飛車・美濃囲い</span>
+            <span class="mono">98手 ・ 2026/04/16</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== COLUMN 3: PLAN 3 (TACTILE / RICH) ==================== -->
+  <div class="col">
+    <div class="col-head">
+      <span class="col-tag tag-ext">案3（リッチ振り切り・一部拡張）</span>
+      <div class="col-title">濃紺ヒーロー計器＋立体ボタン</div>
+      <div class="col-desc">推定棋力を濃紺ヒーローカードに強調し、ボタンに物理キー風の厚み（3pxリム）を追加。最もコントラスト強め。</div>
+    </div>
+
+    <div class="phone p3">
+      <div class="status-bar" style="background:var(--surface);"><span>9:41</span><span>5G 100%</span></div>
+      <div class="topbar">
+        <div class="topbar-title">
+          <svg class="koma-mark" viewBox="0 0 20 22" fill="none">
+            <path d="M10 1.5L16.8 5.2L18.5 20.5H1.5L3.2 5.2L10 1.5Z" fill="#E8C788" stroke="#6E4E22" stroke-width="1.4" stroke-linejoin="round"/>
+            <text x="10" y="15.2" text-anchor="middle" font-family="Shippori Mincho" font-size="9.5" font-weight="700" fill="#2A1C0A">玉</text>
+          </svg>
+          棋譜解析
+        </div>
+        <div class="topbar-icons">
+          <div class="icon-btn">?</div>
+          <div class="icon-btn">⚙</div>
+        </div>
+      </div>
+
+      <div class="screen">
+        <!-- Dark Navy Hero Strength Card -->
+        <div class="hero-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:11.5px;color:rgba(247,245,240,0.75);letter-spacing:0.05em;">推定棋力</span>
+            <span style="font-size:11px;color:rgba(247,245,240,0.65);">詳細 ›</span>
+          </div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:4px;">
+            <div>
+              <span class="mono" style="font-size:34px;font-weight:600;color:#FFF;line-height:1.05;">51</span>
+              <span class="mono" style="font-size:12.5px;color:rgba(247,245,240,0.65);margin-left:5px;">±25</span>
+            </div>
+            <span style="font-size:10.5px;background:rgba(232,199,136,0.18);color:#F3DCAB;padding:2px 8px;border-radius:4px;border:1px solid rgba(232,199,136,0.35);">申告 1級</span>
+          </div>
+          <div class="gauge-wrap">
+            <div class="gauge-track">
+              <div class="gauge-ci"></div>
+              <div class="gauge-marker"></div>
+            </div>
+            <div class="gauge-ticks">
+              <span>30</span><span>40</span><span>50</span><span>60</span><span>70+</span>
+            </div>
+          </div>
+          <div style="font-size:10.5px;color:rgba(247,245,240,0.62);">直近5局（2026/04/10〜2026/04/18）</div>
+        </div>
+
+        <!-- Tactile Action Row -->
+        <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:8px;">
+          <div class="btn-tactile">＋ KIFを読み込む</div>
+          <div class="btn-tactile-sub">▦ 局面から検討</div>
+        </div>
+
+        <!-- DrillRecord -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:11.5px;font-weight:700;color:var(--ink2);">学習の記録</span>
+            <span style="font-size:12px;color:var(--ink3);">›</span>
+          </div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:4px;">
+            <div>
+              <span class="mono" style="font-size:28px;font-weight:600;color:var(--primary);">12</span>
+              <span style="font-size:13px;color:var(--primary);font-weight:700;">日</span>
+              <span style="font-size:12px;color:var(--ink2);margin-left:4px;">/ 30日中</span>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--ink3);">累計 48問 ・ 連続 2回</span>
+          </div>
+          <div class="progress-bar" style="margin-bottom:2px;"><div class="progress-fill"></div></div>
+        </div>
+
+        <!-- Today's Drill -->
+        <div class="card" style="background:var(--highlight-soft);border-color:var(--highlight-line);">
+          <div style="font-size:11.5px;font-weight:700;color:#6E5A1A;">今日の1問</div>
+          <div style="font-size:12px;margin:4px 0 8px;">実戦から選んだ1問を解いてみましょう</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="btn-tactile" style="height:36px;">次の一手</div>
+            <div class="btn-tactile-sub" style="height:36px;">詰将棋</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px;">
+          <h2 class="serif" style="font-size:16px;">直近の解析</h2>
+          <span style="font-size:11px;color:var(--primary);font-weight:700;">すべて見る ›</span>
+        </div>
+
+        <div class="card" style="padding:0;overflow:hidden;display:flex;">
+          <div style="width:4px;background:var(--primary);"></div>
+          <div style="flex:1;padding:11px 12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:12.5px;font-weight:700;">将棋ウォーズ 10分切れ負け</span>
+              <span style="background:var(--primary-soft);color:var(--primary);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:4px;">勝ち</span>
+            </div>
+            <div style="font-size:11px;color:var(--ink2);margin-top:4px;">▲hmiyado(1級) △opponent(初段)</div>
+            <div style="font-size:10.5px;color:var(--ink3);margin-top:4px;display:flex;justify-content:space-between;">
+              <span>角換わり ・ 矢倉</span>
+              <span class="mono">113手 ・ 04/18</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ==================== SHARED COMPONENTS CATALOG ==================== -->
+<div class="catalog">
+  <div class="catalog-title">共通コンポーネント横展開（現行 → 案1 静かな計器盤）</div>
+  <div class="catalog-sub">ホーム画面だけでなく、棋譜一覧・レポート・設定・ドリルにも共通適用できるパーツの比較</div>
+  <div class="catalog-grid">
+    <!-- Buttons -->
+    <div class="cat-box">
+      <h3>1. ボタン <span>角丸8dp・単色</span></h3>
+      <div class="cat-pair">
+        <div>
+          <div class="mini-label">BEFORE (M3素のボタン)</div>
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1;background:var(--primary);color:#FFF;border-radius:8px;height:36px;display:grid;place-items:center;font-size:12px;font-weight:700;">次の一手</div>
+            <div style="flex:1;border:1px solid var(--primary);color:var(--primary);border-radius:8px;height:36px;display:grid;place-items:center;font-size:12px;font-weight:700;">詰将棋</div>
+          </div>
+        </div>
+        <div>
+          <div class="mini-label">AFTER (上辺ハイライト＋枠/影)</div>
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1;background:var(--primary);color:#FFF;border:1px solid var(--primary-dark);border-radius:8px;height:36px;display:grid;place-items:center;font-size:12px;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,0.2),0 1px 2px rgba(28,27,25,0.18);">次の一手</div>
+            <div style="flex:1;background:#FFF;border:1px solid #BFC7DC;color:var(--primary);border-radius:8px;height:36px;display:grid;place-items:center;font-size:12px;font-weight:700;box-shadow:0 1px 2px rgba(28,27,25,0.06);">詰将棋</div>
+          </div>
+        </div>
+      </div>
+      <div class="cat-note">グラデーション禁止を守りつつ、枠線と極薄の上辺ハイライト・微細影で押せる質感を追加。</div>
+    </div>
+
+    <!-- Cards -->
+    <div class="cat-box">
+      <h3>2. カード <span>角丸12dp</span></h3>
+      <div class="cat-pair">
+        <div>
+          <div class="mini-label">BEFORE (影のみ・役割の差なし)</div>
+          <div style="background:#FFF;border-radius:10px;padding:10px;font-size:11.5px;box-shadow:0 1px 2px rgba(0,0,0,0.08);">標準カード / 強調カード 同一見た目</div>
+        </div>
+        <div>
+          <div class="mini-label">AFTER (細罫＋影 / 卵黄座布団)</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="background:#FFF;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:11.5px;display:flex;justify-content:space-between;box-shadow:0 2px 5px rgba(28,27,25,0.045);"><span>標準計器カード</span><span style="color:var(--ink3);">›</span></div>
+            <div style="background:var(--highlight-soft);border:1px solid var(--highlight-line);border-radius:10px;padding:8px 10px;font-size:11.5px;color:#5D4E19;font-weight:700;">強調カード（今日の1問・注目局面）</div>
+          </div>
+        </div>
+      </div>
+      <div class="cat-note">通常カード・タップ遷移カード（›）・主役カード（卵黄座布団）の3階層を整理。</div>
+    </div>
+
+    <!-- Badges & Tags -->
+    <div class="cat-box">
+      <h3>3. バッジ・タグ <span>角丸4dp</span></h3>
+      <div class="cat-pair">
+        <div>
+          <div class="mini-label">BEFORE (戦型はプレーン文字)</div>
+          <div style="font-size:11.5px;color:var(--ink2);">戦型：角換わり　囲い：矢倉</div>
+        </div>
+        <div>
+          <div class="mini-label">AFTER (勝敗バー＋戦型ミニタグ)</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <span style="background:var(--primary-soft);color:var(--primary);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:4px;">勝ち</span>
+            <span style="background:var(--loss-soft);color:var(--loss);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:4px;">負け</span>
+            <span style="background:var(--surface2);color:var(--ink2);font-size:10.5px;padding:2px 7px;border-radius:4px;">角換わり</span>
+            <span style="background:var(--surface2);color:var(--ink2);font-size:10.5px;padding:2px 7px;border-radius:4px;">矢倉</span>
+          </div>
+        </div>
+      </div>
+      <div class="cat-note">棋譜一覧でも一目で勝敗・戦型・囲いがスキャンできる密度に整理。</div>
+    </div>
+
+    <!-- Section Headers & Gauges -->
+    <div class="cat-box">
+      <h3>4. 計器・見出し <span>MONO + 和罫線</span></h3>
+      <div class="cat-pair">
+        <div>
+          <div class="mini-label">和罫線セクション見出し</div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="serif" style="font-size:14px;">直近の解析</span>
+            <span style="flex:1;height:1px;background:var(--line);"></span>
+            <span style="font-size:10.5px;color:var(--primary);font-weight:700;">すべて見る ›</span>
+          </div>
+        </div>
+        <div>
+          <div class="mini-label">計器バー（推定棋力 / 30日進捗）</div>
+          <div class="gauge-track" style="margin-top:6px;">
+            <div class="gauge-ci"></div>
+            <div class="gauge-marker"></div>
+          </div>
+        </div>
+      </div>
+      <div class="cat-note">数字だけのカードに視覚的な目盛りを添え、レポートのグラフ類と世界観を統一。</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

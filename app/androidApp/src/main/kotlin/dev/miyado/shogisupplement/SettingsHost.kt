@@ -16,16 +16,19 @@ import dev.miyado.shogisupplement.ui.settings.SettingsScreen
 fun SettingsHost(vm: MainViewModel) {
     BackHandler { vm.loadHome() }
     val currentThemeMode by vm.themeMode.collectAsState()
+    val currentBoardStyle by vm.boardStyle.collectAsState()
     val currentEvalDisplay by vm.evalDisplay.collectAsState()
     val currentSkipSideConfirm by vm.skipSideConfirm.collectAsState()
     val context = LocalContext.current
     SettingsScreen(
         versionName = BuildConfig.VERSION_NAME,
         themeMode = currentThemeMode,
+        boardStyle = currentBoardStyle,
         evalDisplay = currentEvalDisplay,
         onBack = { vm.loadHome() },
         onOpenAccount = { vm.openAccount() },
         onThemeChange = { vm.saveThemeMode(it) },
+        onBoardStyleChange = { vm.saveBoardStyle(it) },
         onEvalDisplayChange = { vm.saveEvalDisplay(it) },
         skipSideConfirm = currentSkipSideConfirm,
         onSkipSideConfirmChange = { vm.saveSkipSideConfirm(it) },

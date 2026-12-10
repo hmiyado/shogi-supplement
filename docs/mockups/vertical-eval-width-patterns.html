@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>将棋サプリ｜サイド縦形勢グラフ 幅3パターン比較</title>
+<style>
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiSans'; src: url(../assets/fonts/ibm_plex_sans_jp_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMincho'; src: url(../assets/fonts/shippori_mincho_bold.ttf); font-weight: 700; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_regular.ttf); font-weight: 400; }
+@font-face { font-family: 'ShogiMono'; src: url(../assets/fonts/ibm_plex_mono_semi_bold.ttf); font-weight: 600; }
+
+:root {
+  --bg: #F7F3EA; --surface: #FFFDF7; --surface2: #EFE9DC;
+  --ink: #211E1A; --ink2: #5C564C; --ink3: #8C857B; --line: #DDD5C4;
+  --primary: #3A4B7C; --loss: #C73E3A; --page-backdrop: #E7DFCE;
+}
+[data-mode="dark"] {
+  --bg: #1A1815; --surface: #242119; --surface2: #2E2A21;
+  --ink: #EAE4D6; --ink2: #B5AC9C; --ink3: #857D6E; --line: #3B362B;
+  --primary: #8FA3D4; --loss: #E06B62; --page-backdrop: #0F0E0C;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page-backdrop); color: var(--ink);
+  font-family: 'ShogiSans', -apple-system, sans-serif; line-height: 1.5;
+}
+.toolbar {
+  position: sticky; top: 0; z-index: 40;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
+  padding: 10px 18px;
+}
+.toolbar-inner {
+  max-width: 1260px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+}
+.toolbar-title { font-family: 'ShogiMincho', serif; font-size: 15px; font-weight: 700; margin-right: auto; }
+.toolbar-title span { font-family: 'ShogiSans'; font-size: 11px; font-weight: 400; color: var(--ink3); margin-left: 8px; }
+.ctrl-group { display: flex; gap: 3px; background: var(--surface2); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
+.ctrl-group button {
+  appearance: none; border: 0; background: transparent; color: var(--ink2);
+  font-family: 'ShogiSans'; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+}
+.ctrl-group button.active { background: var(--primary); color: #FFFDF7; }
+[data-mode="dark"] .ctrl-group button.active { color: #1A1815; }
+
+.stage { max-width: 1260px; margin: 20px auto 48px; padding: 0 14px; }
+.grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; align-items: flex-start; }
+.phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.phone-caption { font-size: 12.5px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+.badge { font-size: 10.5px; padding: 1px 7px; border-radius: 4px; background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); }
+.phone {
+  width: 382px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 26px; overflow: hidden; box-shadow: 0 14px 36px rgba(20,16,10,.15);
+}
+.topbar { height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
+.topbar-title { font-family: 'ShogiMincho', serif; font-size: 14.5px; font-weight: 700; margin-right: auto; }
+.topbar-icon { width: 24px; height: 24px; display: grid; place-items: center; color: var(--ink2); font-size: 14px; }
+
+.board-band {
+  padding: 2px 6px 4px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+}
+.vgraph-slot {
+  padding-top: 52px;
+  flex-shrink: 0;
+  cursor: ns-resize;
+}
+.board-col { display: flex; flex-direction: column; align-items: center; }
+.komadai {
+  width: 280px; margin-right: 18px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 8px; height: 30px; border-radius: 7px;
+  background: linear-gradient(180deg, #E8DFC8 0%, #DFD3B6 100%);
+  border: 1px solid #C9B996; color: #3C3224; font-size: 10.5px; font-weight: 700;
+}
+[data-mode="dark"] .komadai {
+  background: linear-gradient(180deg, #302A20 0%, #262119 100%);
+  border: 1px solid #483E2E; color: #D2C7B4;
+}
+.komadai.active-turn { border-color: color-mix(in srgb, var(--primary) 65%, #C9B996); }
+.turn-dot { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+.komadai.active-turn .turn-dot { background: var(--primary); }
+.file-labels { display: flex; padding-right: 18px; margin: 2px 0 1px; }
+.file-label { width: 30.4px; text-align: center; font-family: 'ShogiMono'; font-size: 10px; color: var(--ink2); }
+.board-mid { display: flex; align-items: stretch; }
+.board-frame {
+  padding: 3px; border-radius: 5px;
+  background: linear-gradient(145deg, #B8935A 0%, #96723E 55%, #7D5D30 100%);
+  box-shadow: 0 4px 12px rgba(45,32,14,.18);
+}
+[data-mode="dark"] .board-frame { background: linear-gradient(145deg, #7C6238 0%, #5F4927 55%, #4B391D 100%); }
+.board-surface { position: relative; width: 274px; height: 274px; overflow: hidden; }
+.board-wood { position: absolute; inset: 0; width: 100%; height: 100%; }
+.board-cells { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(9,1fr); grid-template-rows: repeat(9,1fr); width: 100%; height: 100%; }
+.sq { position: relative; display: grid; place-items: center; }
+.sq.last-move::before { content: ""; position: absolute; inset: 0; background: rgba(238,221,119,.46); box-shadow: inset 0 0 0 1.5px rgba(185,138,36,.75); }
+.rank-labels { display: flex; flex-direction: column; margin-left: 2px; width: 16px; }
+.rank-label { height: 30.4px; display: grid; place-items: center; font-size: 10px; color: var(--ink2); }
+
+.nav-row { height: 40px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.mono { font-family: 'ShogiMono'; font-variant-numeric: tabular-nums; }
+.tabs { display: grid; grid-template-columns: repeat(3,1fr); border-bottom: 1px solid var(--line); }
+.tab { text-align: center; padding: 8px 4px; font-size: 12px; font-weight: 700; color: var(--ink2); position: relative; }
+.tab.active { color: var(--primary); }
+.tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--primary); }
+.panel { padding: 10px 12px 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--ink2); }
+</style>
+</head>
+<body data-mode="light">
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="toolbar-title">サイド縦形勢グラフ 幅3パターン比較<span>枠なし・凡例なし・実寸比率</span></div>
+    <div class="ctrl-group" id="modeCtrl">
+      <button data-mode="light" class="active">Light</button>
+      <button data-mode="dark">Dark</button>
+    </div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const EVALS = [
+  { ply: 0, cp: 0 }, { ply: 10, cp: 80 }, { ply: 20, cp: 220 },
+  { ply: 30, cp: 460 }, { ply: 40, cp: -380, blunder: true },
+  { ply: 50, cp: -240 }, { ply: 60, cp: 340 },
+  { ply: 70, cp: -680, blunder: true }, { ply: 80, cp: 280 },
+  { ply: 90, cp: 980 }, { ply: 100, cp: 1750 },
+];
+const SFEN = 'ln1g3nl/1k2s4/1ppp1p1p1/p3p1s1p/3+B3RP/P1P2S2P/1P1PP1P2/1KGG3+r1/LN5NL b BP2p 60';
+const KANJI = { K:['王','玉'], R:['飛','龍'], B:['角','馬'], G:['金','金'], S:['銀','全'], N:['桂','圭'], L:['香','杏'], P:['歩','と'] };
+const SCALE = { K:1, R:.96, B:.96, G:.92, S:.92, N:.88, L:.88, P:.83 };
+const PATTERNS = [
+  { width: 40, label: 'パターン1: 40dp', badge: 'ややスリム（現行56dp→40dp）' },
+  { width: 28, label: 'パターン2: 28dp', badge: '推奨・盤の中央感と視認性の均衡' },
+  { width: 18, label: 'パターン3: 18dp', badge: '極細・盤のバランス最優先' },
+];
+const state = { mode: 'light', idx: 6 };
+
+function parseSfen(sfen) {
+  const [b] = sfen.split(' '); const pieces = {};
+  b.split('/').forEach((row, r) => {
+    let f = 9;
+    for (let i = 0; i < row.length; i++) {
+      const c = row[i];
+      if (c === '+') { const nc = row[++i]; pieces[`${f},${r+1}`] = { t: nc.toUpperCase(), p: true, b: nc === nc.toUpperCase() }; f--; }
+      else if (c >= '1' && c <= '9') f -= Number(c);
+      else { pieces[`${f},${r+1}`] = { t: c.toUpperCase(), p: false, b: c === c.toUpperCase() }; f--; }
+    }
+  });
+  return pieces;
+}
+
+let uid = 0;
+function pieceSvg(t, p, isB, dark, mini = false) {
+  const id = `w${++uid}`;
+  const s = mini ? 0.82 : SCALE[t];
+  const w = (mini ? 22 : 28) * s, h = (mini ? 24 : 30) * s;
+  const top = dark ? '#F3DFB4' : '#FDF2D6', mid = dark ? '#DFC289' : '#F2DAA6', bot = dark ? '#C7A668' : '#DFC080';
+  const stroke = dark ? '#70582E' : '#96743D', edge = dark ? '#9B7C44' : '#B99352';
+  const ch = t === 'K' ? (isB ? '玉' : '王') : (p ? KANJI[t][1] : KANJI[t][0]);
+  const tc = p ? '#B82E2A' : '#1E1A16';
+  const rot = !isB && !mini ? 'rotate(180 50 54)' : '';
+  return `<svg width="${w.toFixed(1)}" height="${h.toFixed(1)}" viewBox="0 0 100 108" style="overflow:visible;display:block">
+    <defs><linearGradient id="${id}" x1="15%" y1="5%" x2="88%" y2="95%"><stop offset="0%" stop-color="${top}"/><stop offset="52%" stop-color="${mid}"/><stop offset="100%" stop-color="${bot}"/></linearGradient></defs>
+    <g transform="${rot}">
+      <polygon points="7,97 93,97 91,103 9,103" fill="${edge}" stroke="${stroke}" stroke-width="1.4"/>
+      <polygon points="50,5 85,20 93,97 7,97 15,20" fill="url(#${id})" stroke="${stroke}" stroke-width="1.8"/>
+      <text x="50" y="73" text-anchor="middle" font-family="ShogiMincho,serif" font-weight="700" font-size="50" fill="${tc}">${ch}</text>
+    </g>
+  </svg>`;
+}
+
+function drawWood(cv, dark) {
+  const dpr = window.devicePixelRatio || 2, w = 274, h = 274;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  if (dark) { g.addColorStop(0,'#C8A96B'); g.addColorStop(.55,'#B59457'); g.addColorStop(1,'#9E7F45'); }
+  else { g.addColorStop(0,'#F1D499'); g.addColorStop(.55,'#E6C27D'); g.addColorStop(1,'#D9B166'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  let seed = 17; const r = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let x = 0; x < w; x += 2.6) {
+    ctx.strokeStyle = dark ? `rgba(65,45,18,${(0.05*r()).toFixed(3)})` : `rgba(128,88,32,${(0.05*r()).toFixed(3)})`;
+    ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x+(r()-.5)*3, h); ctx.stroke();
+  }
+  const cw = w / 9;
+  ctx.strokeStyle = dark ? 'rgba(34,24,10,.78)' : 'rgba(42,30,14,.76)'; ctx.lineWidth = 0.8;
+  for (let i = 1; i < 9; i++) {
+    ctx.beginPath(); ctx.moveTo(i*cw, 0); ctx.lineTo(i*cw, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i*cw); ctx.lineTo(w, i*cw); ctx.stroke();
+  }
+  ctx.lineWidth = 1.4; ctx.strokeRect(.7, .7, w-1.4, h-1.4);
+  ctx.fillStyle = ctx.strokeStyle;
+  [[3,3],[6,3],[3,6],[6,6]].forEach(([a,b]) => { ctx.beginPath(); ctx.arc(a*cw, b*cw, 2.0, 0, Math.PI*2); ctx.fill(); });
+}
+
+function vGraphSvg(w) {
+  const id = `vg${++uid}`;
+  const h = 280, xMid = w / 2, padX = Math.min(3.5, w * 0.16), padY = 4, plotH = h - padY * 2;
+  const pts = EVALS.map((e, i) => [
+    xMid + (e.cp / 2000) * (xMid - padX),
+    padY + (i / (EVALS.length - 1)) * plotH,
+  ]);
+  const lineD = pts.map((p, i) => `${i===0?'M':'L'} ${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const cur = pts[state.idx];
+  const curCp = EVALS[state.idx].cp;
+  const dotR = w <= 20 ? 2.6 : 3.2;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;overflow:visible">
+    <defs>
+      <clipPath id="${id}R"><rect x="${xMid}" y="0" width="${xMid}" height="${h}"/></clipPath>
+      <clipPath id="${id}L"><rect x="0" y="0" width="${xMid}" height="${h}"/></clipPath>
+    </defs>
+    <line x1="${xMid}" y1="${padY}" x2="${xMid}" y2="${h-padY}" stroke="var(--ink3)" stroke-opacity="0.5" stroke-width="1"/>
+    <path d="${lineD}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#${id}R)"/>
+    <path d="${lineD}" fill="none" stroke="var(--loss)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#${id}L)"/>
+    ${EVALS.map((e,i)=>e.blunder?`<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${dotR}" fill="var(--bg)" stroke="var(--loss)" stroke-width="1.5"/>`:'').join('')}
+    <line x1="0" y1="${cur[1].toFixed(1)}" x2="${w}" y2="${cur[1].toFixed(1)}" stroke="var(--ink2)" stroke-opacity="0.65" stroke-width="1" stroke-dasharray="2.5 2"/>
+    <circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="${dotR}" fill="${curCp>=0?'var(--primary)':'var(--loss)'}" stroke="var(--bg)" stroke-width="1.3"/>
+  </svg>`;
+}
+
+function renderAll() {
+  document.body.dataset.mode = state.mode;
+  const dark = state.mode === 'dark';
+  const pieces = parseSfen(SFEN);
+  const files = [9,8,7,6,5,4,3,2,1], ranks = ['一','二','三','四','五','六','七','八','九'];
+  let cells = '';
+  for (let r = 1; r <= 9; r++) for (const f of files) {
+    const p = pieces[`${f},${r}`];
+    cells += `<div class="sq ${f===2&&r===5?'last-move':''}">${p ? pieceSvg(p.t, p.p, p.b, dark) : ''}</div>`;
+  }
+  const cur = EVALS[state.idx];
+  const cpStr = cur.cp > 0 ? `+${cur.cp}` : `${cur.cp}`;
+
+  document.getElementById('grid').innerHTML = PATTERNS.map(pt => `
+    <div class="phone-wrap">
+      <div class="phone-caption">${pt.label}<span class="badge">${pt.badge}</span></div>
+      <div class="phone">
+        <div class="topbar">
+          <div class="topbar-icon">←</div>
+          <div class="topbar-title">将棋ウォーズ - 10分切れ負け</div>
+          <div class="topbar-icon">ⓘ</div><div class="topbar-icon">⤴</div>
+        </div>
+        <div class="board-band">
+          <div class="vgraph-slot" data-vg="1">${vGraphSvg(pt.width)}</div>
+          <div class="board-col">
+            <div class="komadai"><span class="turn-dot"></span><span>☖持駒</span>${pieceSvg('P',false,true,dark,true)}</div>
+            <div class="file-labels">${files.map(f=>`<div class="file-label">${f}</div>`).join('')}</div>
+            <div class="board-mid">
+              <div class="board-frame"><div class="board-surface"><canvas class="board-wood"></canvas><div class="board-cells">${cells}</div></div></div>
+              <div class="rank-labels">${ranks.map(r=>`<div class="rank-label">${r}</div>`).join('')}</div>
+            </div>
+            <div class="komadai active-turn" style="margin-top:3px"><span class="turn-dot"></span><span>☗持駒</span>${pieceSvg('B',false,true,dark,true)}${pieceSvg('P',false,true,dark,true)}</div>
+          </div>
+        </div>
+        <div class="nav-row">
+          <span>⏮</span><span>◀</span>
+          <span>${cur.ply}手目 <span class="mono" style="color:var(--primary);font-weight:600">(${cpStr})</span></span>
+          <span>▶</span><span>⏭</span>
+        </div>
+        <div class="tabs"><div class="tab active">サマリー</div><div class="tab">悪手一覧</div><div class="tab">検討</div></div>
+        <div class="panel"><div class="card">形勢の推移（自分視点）※サマリー内にも表示</div></div>
+      </div>
+    </div>`).join('');
+
+  document.querySelectorAll('.board-wood').forEach(cv => drawWood(cv, dark));
+  document.querySelectorAll('[data-vg]').forEach(el => {
+    el.addEventListener('click', e => {
+      const rect = el.querySelector('svg').getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      state.idx = Math.round(ratio * (EVALS.length - 1));
+      renderAll();
+    });
+  });
+}
+
+document.querySelectorAll('#modeCtrl button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#modeCtrl button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active'); state.mode = b.dataset.mode; renderAll();
+}));
+renderAll();
+</script>
+</body>
+</html>
