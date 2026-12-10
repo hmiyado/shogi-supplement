@@ -189,6 +189,7 @@
     <string name="settings_section_about">このアプリについて</string>
     <string name="settings_row_help">ヘルプ</string>
     <string name="settings_row_feedback">X（更新情報・お問い合わせ）</string>
+    <string name="settings_row_store_review">アプリを評価する</string>
     <string name="settings_row_terms">利用規約・プライバシーポリシー</string>
     <string name="settings_row_release_notes">リリースノート</string>
     <string name="settings_row_licenses">オープンソースライセンス</string>

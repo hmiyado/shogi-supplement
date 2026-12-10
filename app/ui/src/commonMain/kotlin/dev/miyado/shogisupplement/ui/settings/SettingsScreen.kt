@@ -76,6 +76,8 @@ fun SettingsScreen(
     onSkipSideConfirmChange: (Boolean) -> Unit = {},
     onOpenHelp: () -> Unit,
     onOpenFeedback: () -> Unit,
+    /** null = 非表示（ストアレビュー導線を出さないプラットフォーム向け）。 */
+    onOpenStoreReview: (() -> Unit)? = null,
     onOpenTerms: () -> Unit,
     onOpenReleaseNotes: () -> Unit,
     onOpenLicenses: () -> Unit,
@@ -225,6 +227,12 @@ fun SettingsScreen(
                 label = stringResource(Res.string.settings_row_feedback),
                 onClick = onOpenFeedback,
             )
+            if (onOpenStoreReview != null) {
+                SettingsRow(
+                    label = stringResource(Res.string.settings_row_store_review),
+                    onClick = onOpenStoreReview,
+                )
+            }
             SettingsRow(
                 label = stringResource(Res.string.settings_row_terms),
                 onClick = onOpenTerms,

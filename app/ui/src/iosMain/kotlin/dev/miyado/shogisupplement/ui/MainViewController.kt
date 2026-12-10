@@ -353,6 +353,7 @@ private fun DemoApp(
         else -> DemoRoute.Home
     }
     fun navigate(target: DemoRoute, event: NavigationEvent = NavigationEvent.Open(target.destination)) {
+        val previousRoute = route
         if (event == NavigationEvent.Back) {
             val destination = rootNavigation.back(route.destination)
             controller.invalidateCompletedNavigation()
@@ -364,6 +365,9 @@ private fun DemoApp(
             controller.invalidateCompletedNavigation()
             dev.miyado.shogisupplement.navigation.RootTab.from(target.destination)?.let { rootNavigation = rootNavigation.select(it) }
             route = target
+        }
+        if (previousRoute is DemoRoute.Report && route !is DemoRoute.Report) {
+            onIosReportClosed(previousRoute.gameId)
         }
     }
 
@@ -1233,6 +1237,7 @@ private fun IosSettingsScreenHost(
         onSkipSideConfirmChange = { skip -> controller.saveSkipSideConfirm(skip) },
         onOpenHelp = { openUrl(IOS_HELP_URL) },
         onOpenFeedback = { openUrl(IOS_FEEDBACK_URL) },
+        onOpenStoreReview = { openUrl(IOS_STORE_REVIEW_URL) },
         onOpenTerms = { openUrl(IOS_TERMS_URL) },
         onOpenReleaseNotes = { openUrl(IOS_RELEASE_NOTES_URL) },
         onOpenLicenses = onOpenLicenses,
