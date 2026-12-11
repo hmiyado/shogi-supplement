@@ -190,6 +190,19 @@ class TransferRoutesTest {
         assertNoLeakedSecret()
     }
 
+    @Test
+    fun `MCP専用エンドポイントがAppCheckヘッダなしでセッションを発行する`() = testApplication {
+        application {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            routing { registerTransferRoutes(buildService(), path = "/v1/mcp/session") }
+        }
+        val response = client.post("/v1/mcp/session") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"k_auth":"$kAuthBase64"}""")
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+    }
+
     private fun assertNoLeakedSecret() {
         val messages = logAppender.list.map { it.formattedMessage }
         assertTrue(messages.isNotEmpty(), "CallLoggingが何も出力していない（テストのセットアップ自体を疑う）")

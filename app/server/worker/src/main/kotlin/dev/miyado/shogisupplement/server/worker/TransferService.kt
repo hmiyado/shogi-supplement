@@ -42,6 +42,7 @@ class TransferService(
     private val rateLimiter: IpRateLimiter,
     private val appCheckVerifier: AppCheckVerifier? = null,
     private val appPolicyGate: AppPolicyGate = AppPolicyGate.AlwaysAllow,
+    private val onSessionIssued: (suspend (userId: String) -> Unit)? = null,
 ) {
     suspend fun handle(
         request: TransferRequest,
@@ -81,6 +82,7 @@ class TransferService(
         val userId = transferSecretRepository.findUserId(hashBase64) ?: return TransferOutcome.NotFound
 
         val session = sessionIssuer.issueSession(userId)
+        onSessionIssued?.invoke(userId)
         return TransferOutcome.Success(
             TransferSessionJson(accessToken = session.accessToken, refreshToken = session.refreshToken),
         )

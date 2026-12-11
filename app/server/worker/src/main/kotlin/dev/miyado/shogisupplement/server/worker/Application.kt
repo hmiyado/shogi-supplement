@@ -205,6 +205,18 @@ fun Application.module(config: WorkerConfig) {
         appCheckVerifier = appCheckVerifier,
         appPolicyGate = appPolicyGate,
     )
+    // PC上のローカルMCPサーバ向け（App Checkなし・レート制限上限5回/分）
+    val mcpSessionRateLimiter = InMemoryIpRateLimiter(
+        limit = config.transferRateLimitPerMinute.coerceAtMost(5),
+        windowMs = 60_000,
+    )
+    val mcpSessionService = TransferService(
+        transferSecretRepository = transferSecretRepository,
+        sessionIssuer = transferSessionIssuer,
+        rateLimiter = mcpSessionRateLimiter,
+        appCheckVerifier = null,
+        onSessionIssued = { userId -> appUsageRepository.record(userId, platform = "mcp", build = 1) },
+    )
 
     val gameShareRepository =
         SupabaseStaticGameShareRepository(
@@ -224,6 +236,7 @@ fun Application.module(config: WorkerConfig) {
     routing {
         registerAnalysisRoutes(service)
         registerTransferRoutes(transferService)
+        registerTransferRoutes(mcpSessionService, path = "/v1/mcp/session")
         registerGameShareRoutes(gameShareService)
     }
 }

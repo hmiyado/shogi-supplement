@@ -12,9 +12,9 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.post
 
-// JWTを検証しない。未ログイン端末が引き継ぎを開始するため。
-fun Routing.registerTransferRoutes(service: TransferService) {
-    post("/v1/transfer") {
+// JWTを検証しない。未ログイン端末やローカルMCPサーバが引き継ぎコードのk_authでセッションを取得するため。
+fun Routing.registerTransferRoutes(service: TransferService, path: String = "/v1/transfer") {
+    post(path) {
         val appCheckHeader = call.request.headers[ApiHeaders.APP_CHECK]
         val platformHeader = call.request.headers[ApiHeaders.APP_PLATFORM]
         val buildHeader = call.request.headers[ApiHeaders.APP_BUILD]
