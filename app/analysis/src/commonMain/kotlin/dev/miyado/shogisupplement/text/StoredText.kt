@@ -42,6 +42,8 @@ object StoredText {
 
     fun clipboardFileName(dateStr: String): String = "クリップボード $dateStr"
 
+    fun sharedFileName(dateStr: String): String = "共有 $dateStr"
+
     fun restoredGameFileName(startedAt: String?): String = startedAt ?: "復元した棋譜"
 
 }

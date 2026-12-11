@@ -391,6 +391,14 @@ private fun DemoApp(
         }
     }
 
+    val pendingSharedKif by IosShareImportBridge.pending.collectAsState()
+    LaunchedEffect(controller, pendingSharedKif) {
+        val payload = pendingSharedKif ?: return@LaunchedEffect
+        if (IosShareImportBridge.consume(payload)) {
+            controller.handleShareImport(payload.fileName, payload.text)
+        }
+    }
+
     // Why not 同意ゲート通過後の条件を明示的に確認する: DemoAppはshowConsent=falseの時だけ
     // 組み立てられるため、ここに置くだけで自然に満たせる。
     LaunchedEffect(controller) {
@@ -481,7 +489,11 @@ private fun DemoApp(
         }
         is KifImportController.Step.Failed -> {
             ImportErrorDialog(
-                title = if (step.origin == KifOrigin.FILE) stringResource(Res.string.kif_source_file) else stringResource(Res.string.kif_source_clipboard),
+                title = when (step.origin) {
+                    KifOrigin.FILE -> stringResource(Res.string.kif_source_file)
+                    KifOrigin.SHARE -> stringResource(Res.string.kif_source_share)
+                    else -> stringResource(Res.string.kif_source_clipboard)
+                },
                 message = step.message,
                 onDismiss = { controller.kifImport.dismiss() },
             )

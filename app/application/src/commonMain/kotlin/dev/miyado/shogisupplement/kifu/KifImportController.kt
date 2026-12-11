@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** KIFの取込元。エラー文言の出し分けと、ファイル名の決め方が分かれる。 */
-enum class KifOrigin { FILE, CLIPBOARD, MANUAL }
+enum class KifOrigin { FILE, CLIPBOARD, MANUAL, SHARE }
 
 enum class InvalidKifReason { EMPTY, INVALID }
 
@@ -87,6 +87,12 @@ class KifImportController(
         text,
         StoredText.clipboardFileName(dateTimeLabel()),
         KifOrigin.CLIPBOARD,
+    )
+
+    fun beginFromShare(text: String?, fileName: String? = null) = begin(
+        text,
+        fileName?.takeIf { it.isNotBlank() } ?: StoredText.sharedFileName(dateTimeLabel()),
+        KifOrigin.SHARE,
     )
 
     fun beginManual(kifText: String, fileName: String) =

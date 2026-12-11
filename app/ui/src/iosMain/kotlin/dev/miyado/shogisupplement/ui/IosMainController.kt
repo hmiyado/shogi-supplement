@@ -525,6 +525,8 @@ class IosMainController(
      */
     fun handleFileImport(fileName: String, text: String?) = kifImport.beginFromFile(fileName, text)
 
+    fun handleShareImport(fileName: String?, text: String?) = kifImport.beginFromShare(text, fileName)
+
     /** 新規なら解析を即開始し、既存棋譜と同一ハッシュなら再解析しない。 */
     private suspend fun importConfirmedKif(request: KifImportRequest) {
         val next = GameImportFlow(gameRepository).import(

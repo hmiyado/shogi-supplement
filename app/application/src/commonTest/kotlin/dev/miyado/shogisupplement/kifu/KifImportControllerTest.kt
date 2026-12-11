@@ -360,6 +360,30 @@ class KifImportControllerTest {
         controller.beginFromFile("game.kif", "これは棋譜ではない")
         failed = assertIs<KifImportController.Step.Failed>(controller.step.value)
         assertEquals(KifOrigin.FILE, failed.origin)
+
+        controller.beginFromShare(null)
+        failed = assertIs<KifImportController.Step.Failed>(controller.step.value)
+        assertEquals(KifOrigin.SHARE, failed.origin)
+        assertEquals(InvalidKifReason.EMPTY, failed.reason)
+
+        controller.beginFromShare("これは棋譜ではない")
+        failed = assertIs<KifImportController.Step.Failed>(controller.step.value)
+        assertEquals(KifOrigin.SHARE, failed.origin)
+        assertEquals(InvalidKifReason.INVALID, failed.reason)
+    }
+
+    @Test
+    fun `共有取込はファイル名指定があれば採用し無ければ日時つきにする`() {
+        val settings = FakeSettingsRepository(serviceAccounts = mutableMapOf("lishogi" to "miyado"))
+        val (controller, recorder) = build(settings)
+
+        controller.beginFromShare(kif)
+        controller.confirmSide("sente", skipNext = false)
+        assertTrue(recorder.last.fileName.contains("2026-09-01 12:00"))
+
+        controller.beginFromShare(kif, fileName = "shared_game.kif")
+        controller.confirmSide("sente", skipNext = false)
+        assertEquals("shared_game.kif", recorder.last.fileName)
     }
 
     @Test

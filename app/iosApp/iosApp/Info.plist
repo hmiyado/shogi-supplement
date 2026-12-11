@@ -41,6 +41,17 @@
 	<!-- 輸出コンプライアンス: 使用する暗号化はHTTPS（Supabase/Sentry通信）のみで
 	     免除対象。このキーを持たないとTestFlightアップロードごとにApp Store Connectで
 	     暗号化質問への回答が必要になるため、ビルドに埋め込んで恒久化する。 -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(SHOGI_URL_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

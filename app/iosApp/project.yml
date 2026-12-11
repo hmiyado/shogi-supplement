@@ -13,6 +13,10 @@ configs:
   Release: release
   Debug-Engineless: debug
   Release-Engineless: release
+settings:
+  base:
+    CURRENT_PROJECT_VERSION: 24
+    MARKETING_VERSION: "1.23"
 targets:
   iosApp:
     type: application
@@ -48,10 +52,14 @@ targets:
         embed: true
       - framework: vendor/Firebase/RecaptchaInterop.xcframework
         embed: true
+      - target: ShareExtension
+        embed: true
     sources:
       - path: iosApp
         excludes:
           - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
       # engine_wrapper.h/.cpp はKotlin(:shared)のcinterop経由でのみ使う
       # （build_ios.shがlibshogiengine.aへコンパイル込み。実体はSharedUi.frameworkに
       # 埋め込まれるため、Xcodeターゲットのソースとしては含めない）。
@@ -77,8 +85,6 @@ targets:
         # CADisableMinimumFrameDurationOnPhone は GENERATE_INFOPLIST_FILE の
         # INFOPLIST_KEY_ 機構（既知キーのみ対応）では注入できないため、実ファイルを使用。
         GENERATE_INFOPLIST_FILE: NO
-        CURRENT_PROJECT_VERSION: 24
-        MARKETING_VERSION: "1.23"
         INFOPLIST_FILE: iosApp/Info.plist
         # :ui が :shared を export した umbrella framework（SharedUi）に統一。
         # :shared.framework は二重リンクせず、SharedUi 経由で :shared の公開APIも使う。
@@ -105,6 +111,7 @@ targets:
         # App Attest（Firebase App Check）に必須のentitlements。無いとRelease実機で
         # トークン取得に失敗し、サーバーがApp Check必須のときに解析が401になる
         CODE_SIGN_ENTITLEMENTS: iosApp/iosApp.entitlements
+        SHOGI_URL_SCHEME: shogisup
         "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/engine/build/sim"
         "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/engine/build/device"
         # SharedUi.framework（:ui の Kotlin/Native成果物）はApple Siliconホストでは
@@ -125,6 +132,8 @@ targets:
         # （どちらも無ければFirebase連携は起動せず、他の機能はそのまま動く）。
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug
+          CODE_SIGN_ENTITLEMENTS: iosApp/iosApp-Debug.entitlements
+          SHOGI_URL_SCHEME: shogisup-debug
           "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/../ui/build/bin/iosSimulatorArm64/debugFramework"
           "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/../ui/build/bin/iosArm64/debugFramework"
         Release:
@@ -140,6 +149,8 @@ targets:
         # （リンク自体を外すのが目的のため、baseの値を丸ごと上書きする）。
         Debug-Engineless:
           PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug
+          CODE_SIGN_ENTITLEMENTS: iosApp/iosApp-Debug.entitlements
+          SHOGI_URL_SCHEME: shogisup-debug
           "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/../ui/build/bin/iosSimulatorArm64/debugFramework"
           "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/../ui/build/bin/iosArm64/debugFramework"
           OTHER_LDFLAGS: "-framework SharedUi -lsqlite3 -lc++ -ObjC"
@@ -344,6 +355,58 @@ targets:
               /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
               /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PLIST" 2>/dev/null || true
               /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 開発中のアプリをMacの開発環境に接続して検証するために使います" "$PLIST"
+              ;;
+          esac
+        basedOnDependencyAnalysis: false
+  # 他アプリの共有シートからテキスト・KIFファイルを受け取って本体アプリへ渡す Share Extension。
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.ShareExtension
+        PRODUCT_NAME: ShareExtension
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        DEVELOPMENT_TEAM: C8DX3743C6
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug.ShareExtension
+          CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension-Debug.entitlements
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG"
+        Debug-Engineless:
+          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug.ShareExtension
+          CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension-Debug.entitlements
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG ENGINELESS"
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
+        Release-Engineless:
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENGINELESS"
+    postBuildScripts:
+      - name: "Mark ShareExtension as Dev (Debug only)"
+        inputFiles:
+          - "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"
+        script: |
+          set -e
+          case "$CONFIGURATION" in
+            Debug|Debug-Engineless)
+              PLIST="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+              /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 将棋サプリ Dev" "$PLIST"
               ;;
           esac
         basedOnDependencyAnalysis: false

@@ -6,6 +6,8 @@ import SwiftUI
 /// Swift側は起動時初期化（Sentry・ファイルピッカー登録）とタブ切替のみを持つ。
 @main
 struct iosAppApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     // KifFilePickerCoordinator の init で IosFileImportBridge へ
     // ピッカー提示ハンドラを登録する。起動時に一度参照して確実に初期化させる
     // （lazy static のため、参照するまでは init が走らない）。
@@ -37,6 +39,7 @@ struct iosAppApp: App {
         // （実際に使われるのはengineless版のみ。WasmStudyEngine.kt参照）。
         KentoAssetCache.shared.start()
         Self.seedPasteboardForUITestIfNeeded()
+        SharedKifInbox.consumeIfPresent()
     }
 
     /// クラッシュレポート初期化。DSNはビルド時にapp/local.propertiesから生成される
@@ -89,6 +92,14 @@ struct iosAppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL { _ in
+                    SharedKifInbox.consumeIfPresent()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        SharedKifInbox.consumeIfPresent()
+                    }
+                }
         }
     }
 }

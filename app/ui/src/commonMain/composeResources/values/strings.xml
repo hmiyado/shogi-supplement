@@ -198,10 +198,13 @@
     <string name="kif_source_file">ファイルから選ぶ</string>
     <string name="kif_source_clipboard">クリップボードから貼り付け</string>
     <string name="kif_source_manual">盤で入力する</string>
+    <string name="kif_source_share">共有された棋譜</string>
     <string name="kif_clipboard_empty">クリップボードにテキストがありません</string>
     <string name="kif_clipboard_invalid">クリップボードに棋譜（KIF）が見つかりませんでした</string>
     <string name="kif_file_empty">選択したファイルにテキストがありません</string>
     <string name="kif_file_invalid">選択したファイルに棋譜（KIF）が見つかりませんでした</string>
+    <string name="kif_share_empty">共有された内容にテキストがありません</string>
+    <string name="kif_share_invalid">共有された内容に棋譜（KIF）が見つかりませんでした</string>
     <string name="manual_kifu_title">盤で棋譜を入力</string>
     <string name="manual_kifu_details">詳細</string>
     <string name="manual_kifu_info_title">対局の詳細</string>
