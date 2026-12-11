@@ -1,0 +1,10 @@
+{
+  "kind": "screen",
+  "kindLabel": "画面（Screen）",
+  "category": "walkthrough",
+  "categoryLabel": "初回ウォークスルー",
+  "screen": "初回ウォークスルー",
+  "screenLabel": "初回ウォークスルー",
+  "state": "申告棋力入力",
+  "stateLabel": "棋力入力"
+}
