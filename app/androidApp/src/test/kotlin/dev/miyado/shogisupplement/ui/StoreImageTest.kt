@@ -102,7 +102,7 @@ class StoreImageTest {
     }
 
     private fun captureDuo(fileName: String, caption: String, inner: Boolean, screen: @Composable () -> Unit) {
-        val night = if (fileName == "02_home_dark") "-night" else "-notnight"
+        val night = if (fileName == "06_home_dark") "-night" else "-notnight"
         val canvasWidth = if (inner) 1084 else 652
         val canvasHeight = if (inner) 763 else 949
         RuntimeEnvironment.setQualifiers("w${canvasWidth}dp-h${canvasHeight}dp$night-xxhdpi")
@@ -138,9 +138,9 @@ class StoreImageTest {
 
 
     @Test
-    fun `01 home`() {
+    fun `04 home`() {
         capture(
-            "01_home",
+            "04_home",
             "悪手を復習して\n棋力向上",
             {
                 HomeScreen(
@@ -169,9 +169,9 @@ class StoreImageTest {
 
     @Test
     @Config(qualifiers = "+night")
-    fun `02 home dark`() {
+    fun `06 home dark`() {
         capture(
-            "02_home_dark",
+            "06_home_dark",
             "ダークモードも対応",
             {
                 HomeScreen(
@@ -199,19 +199,19 @@ class StoreImageTest {
     }
 
     @Test
-    fun `03 report graph`() {
-        capture("03_report_graph", "形勢をグラフで確認") { StoreReport() }
+    fun `01 report graph`() {
+        capture("01_report_graph", "形勢をグラフで確認") { StoreReport() }
     }
 
     @Test
-    fun `04 blunder list`() {
-        capture("04_blunder_list", "ポイントとなる\n悪手をピックアップ") { StoreReport(showBlunderList = true) }
+    fun `02 blunder list`() {
+        capture("02_blunder_list", "ポイントとなる\n悪手をピックアップ") { StoreReport(showBlunderList = true) }
     }
 
     @Test
-    fun `05 drill question`() {
+    fun `03 drill question`() {
         capture(
-            "05_drill_question",
+            "03_drill_question",
             "自分の棋譜から\n問題を出題",
             {
                 DrillQuestionContent(
@@ -234,9 +234,9 @@ class StoreImageTest {
     }
 
     @Test
-    fun `06 drill result`() {
+    fun `05 drill result`() {
         capture(
-            "06_drill_result",
+            "05_drill_result",
             "正解は AI で判定",
             {
                 DrillResultContent(

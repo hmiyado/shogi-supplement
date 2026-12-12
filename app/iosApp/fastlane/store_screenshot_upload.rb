@@ -2,7 +2,7 @@ require "deliver"
 require "fileutils"
 
 module StoreScreenshotUpload
-  DUO_SCENES = %w[01_home 03_report_graph 04_blunder_list 05_drill_question 06_drill_result].freeze
+  DUO_SCENES = %w[01_report_graph 02_blunder_list 03_drill_question 04_home 05_drill_result].freeze
   DISPLAY_TYPE = Spaceship::ConnectAPI::AppScreenshotSet::DisplayType
 
   def self.plan(project_dir: File.expand_path("..", __dir__))

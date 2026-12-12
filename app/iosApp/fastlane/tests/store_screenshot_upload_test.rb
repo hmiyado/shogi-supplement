@@ -34,7 +34,7 @@ class StoreScreenshotUploadTest < Minitest::Test
 
   def test_rejects_missing_selected_image_before_replacing_prepared_output
     sentinel = existing_output
-    FileUtils.rm(File.join(@project_dir, "fastlane/duo_screenshots/ja/01_home_duo_inner.png"))
+    FileUtils.rm(File.join(@project_dir, "fastlane/duo_screenshots/ja/01_report_graph_duo_inner.png"))
     assert_raises(RuntimeError) { StoreScreenshotUpload.prepare(project_dir: @project_dir) }
     assert_equal "prepared", File.read(sentinel)
   end
@@ -42,7 +42,7 @@ class StoreScreenshotUploadTest < Minitest::Test
   def test_rejects_iphone_image_substituted_for_duo
     sentinel = existing_output
     normal = Dir.glob(File.join(@project_dir, "fastlane/screenshots/ja/*.png")).first
-    FileUtils.cp(normal, File.join(@project_dir, "fastlane/duo_screenshots/ja/01_home_duo_inner.png"))
+    FileUtils.cp(normal, File.join(@project_dir, "fastlane/duo_screenshots/ja/01_report_graph_duo_inner.png"))
     assert_raises(RuntimeError) { StoreScreenshotUpload.prepare(project_dir: @project_dir) }
     assert_equal "prepared", File.read(sentinel)
   end
