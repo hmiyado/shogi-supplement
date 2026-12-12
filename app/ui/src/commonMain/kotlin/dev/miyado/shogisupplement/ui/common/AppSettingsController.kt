@@ -1,6 +1,9 @@
 package dev.miyado.shogisupplement.ui.common
 
+import dev.miyado.shogisupplement.crash.RecoveryDiagnostic
+import dev.miyado.shogisupplement.crash.sanitizeRecoveryDiagnostic
 import dev.miyado.shogisupplement.db.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +21,7 @@ class AppSettingsController(
     private val settingsRepository: SettingsRepository,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher,
+    private val onDiagnostic: (RecoveryDiagnostic) -> Unit = {},
 ) {
 
     private val _themeMode = MutableStateFlow("system")
@@ -36,18 +40,24 @@ class AppSettingsController(
 
     init {
         scope.launch {
-            val loaded = withContext(ioDispatcher) {
-                LoadedSettings(
-                    themeMode = settingsRepository.getThemeMode(),
-                    boardStyle = settingsRepository.getBoardStyle(),
-                    evalDisplay = settingsRepository.getEvalDisplay(),
-                    skipSideConfirm = settingsRepository.getSkipSideConfirm(),
-                )
+            try {
+                val loaded = withContext(ioDispatcher) {
+                    LoadedSettings(
+                        themeMode = settingsRepository.getThemeMode(),
+                        boardStyle = settingsRepository.getBoardStyle(),
+                        evalDisplay = settingsRepository.getEvalDisplay(),
+                        skipSideConfirm = settingsRepository.getSkipSideConfirm(),
+                    )
+                }
+                _themeMode.value = loaded.themeMode
+                _boardStyle.value = loaded.boardStyle
+                _evalDisplay.value = loaded.evalDisplay
+                _skipSideConfirm.value = loaded.skipSideConfirm
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                onDiagnostic(sanitizeRecoveryDiagnostic("settings.load", e))
             }
-            _themeMode.value = loaded.themeMode
-            _boardStyle.value = loaded.boardStyle
-            _evalDisplay.value = loaded.evalDisplay
-            _skipSideConfirm.value = loaded.skipSideConfirm
         }
     }
 

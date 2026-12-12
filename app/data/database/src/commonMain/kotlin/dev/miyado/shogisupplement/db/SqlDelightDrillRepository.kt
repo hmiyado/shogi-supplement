@@ -7,32 +7,52 @@ import dev.miyado.shogisupplement.util.currentEpochSeconds
 /** ドリル出題・解答履歴のDB永続化リポジトリ（[DrillRepository]のSQLDelight実装）。 */
 class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) : DrillRepository {
 
-    override fun getFirstDrillCandidate(): BlunderRecord? =
-        database.shogiSupplementQueries
-            .getFirstDrillCandidate()
-            .executeAsOneOrNull()
-            ?.toBlunderRecord()
+    override fun getFirstDrillCandidate(): BlunderRecord? {
+        val first = database.shogiSupplementQueries.getFirstDrillCandidate().executeAsOneOrNull() ?: return null
+        return first.toBlunderRecordOrNull()
+            ?: database.shogiSupplementQueries.getDrillCandidatesOrdered().executeAsList()
+                .firstNotNullOfOrNull { it.toBlunderRecordOrNull() }
+    }
 
     override fun getNextDrillQuestion(mode: DrillMode): DrillQuestionSelection = database.transactionWithResult {
         val queries = database.shogiSupplementQueries
         val mateOnly = if (mode == DrillMode.MATE) 1L else 0L
-        val candidate = queries.nextDrillQuestion(mateOnly).executeAsOneOrNull()?.toBlunderRecord()
+        val first = queries.nextDrillQuestion(mateOnly).executeAsOneOrNull()
+        val candidate = first?.toBlunderRecordOrNull()
+            ?: first?.let {
+                queries.nextDrillQuestionCandidates(mateOnly).executeAsList()
+                    .firstNotNullOfOrNull { row -> row.toBlunderRecordOrNull() }
+            }
         DrillQuestionSelection(
             candidate = candidate,
             attemptCount = candidate?.let { queries.countAttemptsForQuestion(it.id).executeAsOne().toInt() } ?: 0,
-            totalCandidates = queries.countDrillCandidates(mateOnly).executeAsOne().toInt(),
+            totalCandidates = if (candidate == null) 0 else countSelectableDrillCandidates(mateOnly),
         )
     }
 
-    override fun hasDrillCandidates(mode: DrillMode): Boolean =
-        database.shogiSupplementQueries.hasDrillCandidates(if (mode == DrillMode.MATE) 1L else 0L)
-            .executeAsOne()
+    override fun hasDrillCandidates(mode: DrillMode): Boolean {
+        val mateOnly = if (mode == DrillMode.MATE) 1L else 0L
+        return if (!database.shogiSupplementQueries.hasDrillCandidates(mateOnly).executeAsOne()) {
+            false
+        } else {
+            countSelectableDrillCandidates(mateOnly) > 0
+        }
+    }
+
+    private fun countSelectableDrillCandidates(mateOnly: Long): Int {
+        val queries = database.shogiSupplementQueries
+        val total = queries.countDrillCandidates(mateOnly).executeAsOne().toInt()
+        val invalidLegacy = queries.getLegacyStartposDrillCandidates(mateOnly)
+            .executeAsList()
+            .count { it.toBlunderRecordOrNull() == null }
+        return (total - invalidLegacy).coerceAtLeast(0)
+    }
 
     override fun getDrillCandidatesByGame(gameId: Long): List<BlunderRecord> {
         return database.shogiSupplementQueries
             .getDrillCandidatesByGame(gameId)
             .executeAsList()
-            .map { it.toBlunderRecord() }
+            .mapNotNull { it.toBlunderRecordOrNull() }
     }
 
     override fun getBlunderById(id: Long): BlunderRecord? {

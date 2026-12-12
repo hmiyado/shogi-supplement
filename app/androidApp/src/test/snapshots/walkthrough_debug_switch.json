@@ -1,10 +1,10 @@
 {
   "kind": "screen",
   "kindLabel": "画面（Screen）",
-  "category": "walkthrough",
-  "categoryLabel": "初回ウォークスルー",
-  "screen": "初回ウォークスルー",
-  "screenLabel": "初回ウォークスルー",
-  "state": "デバッグ切替",
-  "stateLabel": "デバッグ切替"
+  "category": "settings",
+  "categoryLabel": "設定",
+  "screen": "デバッグ設定",
+  "screenLabel": "デバッグ設定",
+  "state": "初回案内切替",
+  "stateLabel": "初回案内切替"
 }

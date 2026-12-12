@@ -2,9 +2,9 @@
   "kind": "screen",
   "kindLabel": "画面（Screen）",
   "category": "walkthrough",
-  "categoryLabel": "初回ウォークスルー",
-  "screen": "初回ウォークスルー",
-  "screenLabel": "初回ウォークスルー",
-  "state": "ドラッグ操作",
-  "stateLabel": "ドラッグ中"
+  "categoryLabel": "初回案内",
+  "screen": "紹介ページ",
+  "screenLabel": "紹介ページ",
+  "state": "スワイプ遷移中",
+  "stateLabel": "スワイプ遷移中"
 }

@@ -75,6 +75,8 @@ fun classifyStatsOpening(moves: List<String>, standard: Boolean): Pair<OpeningSt
         OpeningClassifier.classify(moves)
     } catch (_: IllegalArgumentException) {
         return null to null
+    } catch (_: IllegalStateException) {
+        return null to null
     } catch (_: IndexOutOfBoundsException) {
         return null to null
     }

@@ -65,6 +65,16 @@ struct iosAppApp: App {
             let build = info?["CFBundleVersion"] as? String ?? "0"
             options.releaseName = "dev.miyado.shogisupplement.ios@\(version)+\(build)"
         }
+        CrashDiagnosticBridge.shared.handler = { operation, exceptionType, frames in
+            SentrySDK.capture(message: "[\(operation)] \(exceptionType)") { scope in
+                scope.setLevel(.warning)
+                scope.setTag(value: operation, key: "recovery_operation")
+                scope.setTag(value: exceptionType, key: "exception_type")
+                if !frames.isEmpty {
+                    scope.setExtra(value: frames, key: "frames")
+                }
+            }
+        }
     }
 
     /// 実機ではXCUITestランナー（バックグラウンドプロセス）からのUIPasteboard書き込みが

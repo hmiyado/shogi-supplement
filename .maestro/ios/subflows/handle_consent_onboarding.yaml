@@ -13,6 +13,20 @@ appId: dev.miyado.shogisupplement.ios.debug
     text: "あとで"
     optional: true
 - extendedWaitUntil:
+    visible: "スキップ"
+    timeout: 5000
+    optional: true
+- tapOn:
+    text: "スキップ"
+    optional: true
+- extendedWaitUntil:
+    visible: "あとで"
+    timeout: 3000
+    optional: true
+- tapOn:
+    text: "あとで"
+    optional: true
+- extendedWaitUntil:
     visible: "はじめに"
     timeout: 5000
     optional: true
