@@ -28,6 +28,7 @@ interface DrillRepository {
         lossWp: Double?,
         attemptedAt: Long = currentEpochSeconds(),
         readPv: String? = null,
+        elapsedMs: Long? = null,
     ): Long
 
     /** 指定 blunder_report の解答履歴を返す（新しい順）。 */

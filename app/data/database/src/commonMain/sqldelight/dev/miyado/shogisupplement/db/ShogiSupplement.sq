@@ -308,12 +308,25 @@ CREATE TABLE IF NOT EXISTS drill_attempt (
     read_pv TEXT
 );
 
+CREATE TABLE IF NOT EXISTS drill_attempt_timing (
+    attempt_id INTEGER NOT NULL PRIMARY KEY REFERENCES drill_attempt(id) ON DELETE CASCADE,
+    elapsed_ms INTEGER NOT NULL
+);
+
 insertDrillAttempt:
 INSERT INTO drill_attempt (blunder_report_id, user_move_usi, is_correct, loss_wp, attempted_at, read_pv)
 VALUES (?, ?, ?, ?, ?, ?);
 
+insertDrillAttemptTiming:
+INSERT OR REPLACE INTO drill_attempt_timing (attempt_id, elapsed_ms)
+VALUES (?, ?);
+
 getDrillAttemptsByBlunder:
-SELECT * FROM drill_attempt WHERE blunder_report_id = ? ORDER BY attempted_at DESC;
+SELECT drill_attempt.*, drill_attempt_timing.elapsed_ms
+FROM drill_attempt
+LEFT JOIN drill_attempt_timing ON drill_attempt_timing.attempt_id = drill_attempt.id
+WHERE blunder_report_id = ?
+ORDER BY attempted_at DESC;
 
 getDrillCandidatesByGame:
 SELECT * FROM blunder_report
@@ -351,7 +364,9 @@ SELECT game_id, COUNT(*) AS blunder_count FROM blunder_report GROUP BY game_id;
 -- 解答送信は必ず失敗する。JOINで対象から外し、その解答がattempted_at昇順の先頭に居座って
 -- 後続の送信可能な解答を止め続ける事態（head-of-line blocking）を避ける。
 getDrillAttemptsNotUploaded:
-SELECT drill_attempt.* FROM drill_attempt
+SELECT drill_attempt.*, drill_attempt_timing.elapsed_ms
+FROM drill_attempt
+LEFT JOIN drill_attempt_timing ON drill_attempt_timing.attempt_id = drill_attempt.id
 INNER JOIN blunder_report ON drill_attempt.blunder_report_id = blunder_report.id
 INNER JOIN game ON blunder_report.game_id = game.id
 WHERE drill_attempt.uploaded_at IS NULL AND game.uploaded_at IS NOT NULL

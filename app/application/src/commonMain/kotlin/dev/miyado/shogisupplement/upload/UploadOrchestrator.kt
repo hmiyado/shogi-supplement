@@ -412,6 +412,7 @@ class UploadOrchestrator(
                 isCorrect = attempt.isCorrect,
                 lossWp = attempt.lossWp,
                 attemptedAt = attempt.attemptedAt,
+                elapsedMs = attempt.elapsedMs,
             ),
         )
         if (authRepository.currentUser.value?.id != userId) return UploadResult.Failure("アカウントが変更されました")

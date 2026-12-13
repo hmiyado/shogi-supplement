@@ -281,6 +281,7 @@ class SupabaseUploadRepository(
                 put("is_correct", attempt.isCorrect)
                 put("loss_wp", attempt.lossWp)
                 put("attempted_at", Instant.fromEpochSeconds(attempt.attemptedAt).toString())
+                attempt.elapsedMs?.let { put("elapsed_ms", it) }
             })
         }).decodeAs<Boolean>()
         if (accepted) UploadResult.Success else UploadResult.Failure("回答の解析世代または内容が一致しません")
@@ -361,6 +362,7 @@ class SupabaseUploadRepository(
                     isCorrect = attempt.isCorrect,
                     lossWp = attempt.lossWp,
                     attemptedAt = Instant.fromEpochSeconds(attempt.attemptedAt).toString(),
+                    elapsedMs = attempt.elapsedMs,
                 ),
             ) {
                 onConflict = "user_id,client_attempt_id"
@@ -488,6 +490,7 @@ class SupabaseUploadRepository(
         @SerialName("is_correct") val isCorrect: Boolean,
         @SerialName("loss_wp") val lossWp: Double?,
         @SerialName("attempted_at") val attemptedAt: String,
+        @SerialName("elapsed_ms") val elapsedMs: Long? = null,
     )
 
     private fun BlunderRecord.toJson() = BlunderReportJson(

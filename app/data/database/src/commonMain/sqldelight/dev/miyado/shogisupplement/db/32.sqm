@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS drill_attempt_timing (
+    attempt_id INTEGER NOT NULL PRIMARY KEY REFERENCES drill_attempt(id) ON DELETE CASCADE,
+    elapsed_ms INTEGER NOT NULL
+);

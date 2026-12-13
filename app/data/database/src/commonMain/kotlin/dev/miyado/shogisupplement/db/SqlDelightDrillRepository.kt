@@ -69,6 +69,7 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
         lossWp: Double?,
         attemptedAt: Long,
         readPv: String?,
+        elapsedMs: Long?,
     ): Long {
         return database.transactionWithResult {
             database.shogiSupplementQueries.insertDrillAttempt(
@@ -79,7 +80,14 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
                 attempted_at = attemptedAt,
                 read_pv = readPv,
             )
-            database.shogiSupplementQueries.getLastInsertRowId().executeAsOne()
+            val id = database.shogiSupplementQueries.getLastInsertRowId().executeAsOne()
+            if (elapsedMs != null) {
+                database.shogiSupplementQueries.insertDrillAttemptTiming(
+                    attempt_id = id,
+                    elapsed_ms = elapsedMs,
+                )
+            }
+            id
         }
     }
 
@@ -98,6 +106,7 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
                     syncId = it.sync_id,
                     uploadedAt = it.uploaded_at,
                     readPv = it.read_pv,
+                    elapsedMs = it.elapsed_ms,
                 )
             }
     }
@@ -106,7 +115,20 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
         return database.shogiSupplementQueries
             .getDrillAttemptsNotUploaded(limit.toLong())
             .executeAsList()
-            .map { it.toDrillAttemptRecord() }
+            .map {
+                DrillAttemptRecord(
+                    id = it.id,
+                    blunderReportId = it.blunder_report_id,
+                    userMoveUsi = it.user_move_usi,
+                    isCorrect = it.is_correct != 0L,
+                    lossWp = it.loss_wp,
+                    attemptedAt = it.attempted_at,
+                    syncId = it.sync_id,
+                    uploadedAt = it.uploaded_at,
+                    readPv = it.read_pv,
+                    elapsedMs = it.elapsed_ms,
+                )
+            }
     }
 
     override fun updateDrillAttemptSyncId(id: Long, syncId: String) {
@@ -155,17 +177,4 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
             )
         }
     }
-
-    private fun dev.miyado.shogisupplement.db.Drill_attempt.toDrillAttemptRecord() =
-        DrillAttemptRecord(
-            id = id,
-            blunderReportId = blunder_report_id,
-            userMoveUsi = user_move_usi,
-            isCorrect = is_correct != 0L,
-            lossWp = loss_wp,
-            attemptedAt = attempted_at,
-            syncId = sync_id,
-            uploadedAt = uploaded_at,
-            readPv = read_pv,
-        )
 }

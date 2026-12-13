@@ -10,6 +10,7 @@ data class DrillAttemptUpload(
     val isCorrect: Boolean,
     val lossWp: Double?,
     val attemptedAt: Long,
+    val elapsedMs: Long? = null,
 )
 
 /**

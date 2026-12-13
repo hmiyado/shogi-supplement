@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -80,6 +81,7 @@ import dev.miyado.shogisupplement.ui.report.StudyOrigin
 import dev.miyado.shogisupplement.ui.report.StudyPanel
 import dev.miyado.shogisupplement.ui.report.StudyPromoteDialog
 import dev.miyado.shogisupplement.ui.report.StudyState
+import dev.miyado.shogisupplement.ui.theme.IbmPlexMonoFamily
 import dev.miyado.shogisupplement.ui.theme.ShipporiMinchoFamily
 import dev.miyado.shogisupplement.ui.theme.ShogiTheme
 import dev.miyado.shogisupplement.ui.theme.TextStyleDataMove
@@ -150,21 +152,29 @@ fun DrillQuestionContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(Res.string.drill_question_prompt),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = ShipporiMinchoFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.drill_question_prompt),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = ShipporiMinchoFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        DrillElapsedTimerBadge(elapsedMs = state.elapsedMs)
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(Res.string.drill_question_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.shogiColors.ink2,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     DrillYourLineCard(
                         sfenAtQuestion = state.blunder.sfenBefore,
@@ -172,7 +182,7 @@ fun DrillQuestionContent(
                         onUndoMove = onUndoMove,
                         onResetMoves = onResetMoves,
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     // 周回情報
                     Row(
@@ -189,36 +199,40 @@ fun DrillQuestionContent(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = onSubmitAnswer,
-                        enabled = state.moves.isNotEmpty() && !state.isJudging,
-                        modifier = Modifier.fillMaxWidth(0.6f),
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // ラベルと入れ替えるとボタンの幅が変わる。文字は残したまま重ねる。
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                stringResource(Res.string.drill_submit_answer),
-                                modifier = Modifier.alpha(if (state.isJudging) 0f else 1f),
-                            )
-                            if (state.isJudging) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(JUDGING_INDICATOR_SIZE_DP.dp),
-                                    strokeWidth = JUDGING_INDICATOR_STROKE_DP.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                        ShogiSecondaryButton(
+                            onClick = onSurrender,
+                            enabled = !state.isJudging,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(Res.string.drill_give_up))
+                        }
+                        Button(
+                            onClick = onSubmitAnswer,
+                            enabled = state.moves.isNotEmpty() && !state.isJudging,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            // ラベルと入れ替えるとボタンの幅が変わる。文字は残したまま重ねる。
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    stringResource(Res.string.drill_submit_answer),
+                                    modifier = Modifier.alpha(if (state.isJudging) 0f else 1f),
                                 )
+                                if (state.isJudging) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(JUDGING_INDICATOR_SIZE_DP.dp),
+                                        strokeWidth = JUDGING_INDICATOR_STROKE_DP.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    ShogiSecondaryButton(
-                        onClick = onSurrender,
-                        enabled = !state.isJudging,
-                        modifier = Modifier.fillMaxWidth(0.6f),
-                    ) {
-                        Text(stringResource(Res.string.drill_give_up))
-                    }
-                    Spacer(Modifier.height(16.dp + bottomContentPadding))
+                    Spacer(Modifier.height(12.dp + bottomContentPadding))
                 }
             }
         }
@@ -245,6 +259,37 @@ fun DrillQuestionContent(
                 boardPane()
                 bodyPane()
             }
+        }
+    }
+}
+
+/** 出題画面の経過時間バッジ（IBM Plex Mono・tabular-nums で桁変化時の横ブレを防ぐ）。 */
+@Composable
+private fun DrillElapsedTimerBadge(elapsedMs: Long) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.shogiColors.line),
+        shape = RoundedCornerShape(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
+            Text(
+                text = formatDrillElapsedTime(elapsedMs),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = IbmPlexMonoFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -351,6 +396,8 @@ fun DrillResultContent(
     onNext: () -> Unit,
     onBack: () -> Unit,
     bottomContentPadding: Dp = 0.dp,
+    /** 解答までにかかった時間（ミリ秒）。未計測時はnullで非表示。 */
+    elapsedMs: Long? = null,
 ) {
 
     // ── KifuLineViewer 用ライン構築 ──────────────────────────────
@@ -580,12 +627,46 @@ fun DrillResultContent(
                             .padding(vertical = 12.dp, horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = if (isCorrect) stringResource(Res.string.drill_correct) else stringResource(Res.string.drill_incorrect),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = if (isCorrect) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.error,
-                        )
+                        if (elapsedMs != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isCorrect) stringResource(Res.string.drill_correct) else stringResource(Res.string.drill_incorrect),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = if (isCorrect) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.error,
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.drill_elapsed_time_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = shogiColors.ink2,
+                                    )
+                                    Text(
+                                        text = formatDrillElapsedTime(elapsedMs),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = IbmPlexMonoFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = if (isCorrect) stringResource(Res.string.drill_correct) else stringResource(Res.string.drill_incorrect),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = if (isCorrect) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(16.dp))

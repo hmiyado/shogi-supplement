@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -23,6 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Context
 import dev.miyado.shogisupplement.db.AppDatabase
@@ -111,6 +115,23 @@ fun DrillScreen(
     // 画面を離れるときは検討を畳む（ViewModelは画面より長く生きる）。
     val leave = { vm.endStudy(); onBack() }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm) {
+        vm.setTimerPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> vm.setTimerPaused(true)
+                Lifecycle.Event.ON_RESUME -> vm.setTimerPaused(false)
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            vm.setTimerPaused(true)
+        }
+    }
+
     Scaffold { padding ->
         Column(
             modifier = Modifier
@@ -173,6 +194,7 @@ fun DrillScreen(
                         study = vm.studyController,
                         onNext = vm::loadNextQuestion,
                         onBack = leave,
+                        elapsedMs = s.elapsedMs,
                     )
                 }
             }

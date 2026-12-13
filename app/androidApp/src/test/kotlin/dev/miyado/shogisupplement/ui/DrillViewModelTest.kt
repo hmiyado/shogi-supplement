@@ -23,12 +23,14 @@ import dev.miyado.shogisupplement.pipeline.BlunderReport
 import dev.miyado.shogisupplement.ui.common.PvExtState
 import dev.miyado.shogisupplement.ui.drill.DrillUiState
 import dev.miyado.shogisupplement.ui.drill.DrillViewModel
+import dev.miyado.shogisupplement.ui.drill.formatDrillElapsedTime
 import dev.miyado.shogisupplement.upload.FakeUploadRepository
 import dev.miyado.shogisupplement.upload.UploadOrchestrator
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -158,6 +160,7 @@ class DrillViewModelTest {
     private fun buildVmAtQuestion(
         repos: TestRepos = createDb(),
         ioDispatcher: CoroutineDispatcher = testDispatcher,
+        monotonicNowMs: (() -> Long)? = null,
     ): DrillViewModel {
         val report = BlunderReport(
             ply = 1,
@@ -190,12 +193,22 @@ class DrillViewModelTest {
             sfenBefore = sfenBefore,
             userSide = "sente",
         )
-        return DrillViewModel(
-            gameRepository = repos.game,
-            drillRepository = repos.drill,
-            settingsRepository = repos.settings,
-            ioDispatcher = ioDispatcher,
-        )
+        return if (monotonicNowMs != null) {
+            DrillViewModel(
+                gameRepository = repos.game,
+                drillRepository = repos.drill,
+                settingsRepository = repos.settings,
+                ioDispatcher = ioDispatcher,
+                monotonicNowMs = monotonicNowMs,
+            )
+        } else {
+            DrillViewModel(
+                gameRepository = repos.game,
+                drillRepository = repos.drill,
+                settingsRepository = repos.settings,
+                ioDispatcher = ioDispatcher,
+            )
+        }
     }
 
     private fun sfenAtLineEnd(bestPv: String): String {
@@ -399,7 +412,7 @@ class DrillViewModelTest {
     @Test
     fun submitAnswer_判定中も出題状態のまま盤の入力を保つ() {
         // 判定を止めておくため、IOだけ手動で進めるdispatcherにする。
-        val io = StandardTestDispatcher()
+        val io = StandardTestDispatcher(TestCoroutineScheduler())
         val vm = buildVmAtQuestion(ioDispatcher = io)
         io.scheduler.advanceUntilIdle() // 出題の読み込みだけ先に流す
         vm.onSquareTapped(ShogiSquare(7, 7))
@@ -488,5 +501,43 @@ class DrillViewModelTest {
         val saved = repos.drill.getDrillAttempts(result.blunder.id).first()
         assertEquals("7g7f", saved.userMoveUsi)
         assertEquals("3c3d", saved.readPv)
+    }
+
+    @Test
+    fun timer_tracksElapsedMsWithPauseResume_andPersistsOnSubmitAndSurrender() {
+        val repos = createDb()
+        var nowMs = 1_000L
+        val vm = buildVmAtQuestion(
+            repos = repos,
+            monotonicNowMs = { nowMs },
+        )
+
+        // 10秒経過後に一時停止 → 一時停止中の5秒は加算されない → 再開後3秒経過して解答 = 13秒
+        nowMs += 10_000L
+        vm.setTimerPaused(true)
+        nowMs += 5_000L
+        vm.setTimerPaused(false)
+        nowMs += 3_000L
+
+        vm.onSquareTapped(ShogiSquare(7, 7))
+        vm.onSquareTapped(ShogiSquare(7, 6))
+        vm.submitAnswer()
+
+        val result = vm.state.value as DrillUiState.Result
+        assertEquals(13_000L, result.elapsedMs)
+        val saved = repos.drill.getDrillAttempts(result.blunder.id).first()
+        assertEquals(13_000L, saved.elapsedMs)
+
+        // 次の問題で0にリセットされ、降参時も経過時間が保存される
+        vm.loadNextQuestion()
+        val nextQ = vm.state.value as DrillUiState.Question
+        assertEquals(0L, nextQ.elapsedMs)
+        nowMs += 4_500L
+        vm.onSurrender()
+        val surrendered = vm.state.value as DrillUiState.Result
+        assertEquals(4_500L, surrendered.elapsedMs)
+        assertEquals("00:00", formatDrillElapsedTime(0L))
+        assertEquals("00:42", formatDrillElapsedTime(42_900L))
+        assertEquals("1:05:09", formatDrillElapsedTime(3_909_000L))
     }
 }

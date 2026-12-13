@@ -17,4 +17,6 @@ data class DrillAttemptRecord(
      * Why not Supabase同期に含める: 受け側のスキーマが未対応のため、当面は端末内表示専用の情報として扱う。
      */
     val readPv: String? = null,
+    /** 出題から解答までの経過時間（ミリ秒）。未計測の過去記録はnull。 */
+    val elapsedMs: Long? = null,
 )

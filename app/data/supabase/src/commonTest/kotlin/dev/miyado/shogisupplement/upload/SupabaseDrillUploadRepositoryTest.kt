@@ -82,11 +82,12 @@ class SupabaseDrillUploadRepositoryTest {
                 assertEquals(kotlinx.serialization.json.JsonPrimitive("attempt-id"), attempt["client_attempt_id"])
                 assertTrue("problem_id" !in attempt)
                 assertEquals(kotlinx.serialization.json.JsonPrimitive("user"), attempt["user_id"])
+                assertEquals(kotlinx.serialization.json.JsonPrimitive(13_500L), attempt["elapsed_ms"])
                 if (mode == "missing") respond("{}", HttpStatusCode.NotFound, jsonHeaders)
                 else respond((mode == "accepted").toString(), HttpStatusCode.OK, jsonHeaders)
             }
             val outcome = repository(engine).uploadGenerationAttempt("user", "hash", "frozen-generation", problem(),
-                DrillAttemptUpload("attempt-id", "2g2f", true, null, 1780000000))
+                DrillAttemptUpload("attempt-id", "2g2f", true, null, 1780000000, elapsedMs = 13_500L))
             if (mode == "accepted") assertEquals(UploadResult.Success, outcome)
             else assertTrue(outcome is UploadResult.Failure)
             assertEquals(1, requests.size)

@@ -1138,6 +1138,29 @@ private fun IosDrillScreen(
     // 画面を離れるときは検討を畳む（ViewModelは画面より長く生きる）。
     val leave = { vm.endStudy(); onBack() }
 
+    DisposableEffect(vm) {
+        vm.setTimerPaused(
+            UIApplication.sharedApplication.applicationState !=
+                platform.UIKit.UIApplicationState.UIApplicationStateActive,
+        )
+        val center = platform.Foundation.NSNotificationCenter.defaultCenter
+        val resignObserver = center.addObserverForName(
+            name = platform.UIKit.UIApplicationWillResignActiveNotification,
+            `object` = null,
+            queue = null,
+        ) { _ -> vm.setTimerPaused(true) }
+        val activeObserver = center.addObserverForName(
+            name = platform.UIKit.UIApplicationDidBecomeActiveNotification,
+            `object` = null,
+            queue = null,
+        ) { _ -> vm.setTimerPaused(false) }
+        onDispose {
+            center.removeObserver(resignObserver)
+            center.removeObserver(activeObserver)
+            vm.setTimerPaused(true)
+        }
+    }
+
     Scaffold(contentWindowInsets = scaffoldContentInsets()) { padding ->
         val bottomContentPadding = padding.calculateBottomPadding()
         Column(modifier = Modifier.fillMaxSize().scaffoldTopAndSides(padding)) {
@@ -1183,6 +1206,7 @@ private fun IosDrillScreen(
                         onNext = vm::loadNextQuestion,
                         onBack = leave,
                         bottomContentPadding = bottomContentPadding,
+                        elapsedMs = s.elapsedMs,
                     )
                 }
             }

@@ -47,6 +47,8 @@ sealed class DrillUiState {
          * 確かめられなくなる。待ちは押したボタンの中だけで示す。
          */
         val isJudging: Boolean = false,
+        /** 出題開始からの経過時間（ミリ秒）。バックグラウンド中は停止する。 */
+        val elapsedMs: Long = 0L,
     ) : DrillUiState()
 
     /** 判定結果を表示中。 */
@@ -69,5 +71,18 @@ sealed class DrillUiState {
          * 保存対象。ユーザーの手順の続きは今回の解答の話なので画面の状態に留める。
          */
         val userLineExtension: List<String> = emptyList(),
+        /** 解答までにかかった時間（ミリ秒）。 */
+        val elapsedMs: Long? = null,
     ) : DrillUiState()
+}
+
+/** 経過ミリ秒をタイマー表示（MM:SS、1時間以上は H:MM:SS）へ整形する。 */
+fun formatDrillElapsedTime(elapsedMs: Long): String {
+    val totalSeconds = (elapsedMs.coerceAtLeast(0L)) / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    val mm = minutes.toString().padStart(2, '0')
+    val ss = seconds.toString().padStart(2, '0')
+    return if (hours > 0L) "$hours:$mm:$ss" else "$mm:$ss"
 }

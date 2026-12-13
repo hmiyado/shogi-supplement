@@ -24,12 +24,16 @@ import dev.miyado.shogisupplement.ui.report.StudyController
 import dev.miyado.shogisupplement.ui.report.StudyState
 import dev.miyado.shogisupplement.upload.DrillAttemptSync
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.TimeSource
 
 // ViewModelはリポジトリと判定関数だけに依存し、エンジンのライフサイクルはホストへ委ねる。
 // Android固有のevalDirやApplicationInfoは注入関数を組み立てるホストに閉じ込める。
@@ -45,6 +49,7 @@ class DrillViewModel(
     private val drillAttemptSync: DrillAttemptSync? = null,
     private val localEngineLikelyAvailable: () -> Boolean = { true },
     val mode: DrillMode = DrillMode.NORMAL,
+    private val monotonicNowMs: () -> Long = defaultMonotonicNowMs,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<DrillUiState>(DrillUiState.Loading)
@@ -77,7 +82,13 @@ class DrillViewModel(
     private var currentBoard: ShogiBoard? = null
     private var currentBlunder: BlunderRecord? = null
 
+    private var timerAccumulatedMs: Long = 0L
+    private var timerResumedAtMs: Long? = null
+    private var timerPausedByHost: Boolean = false
+    private var timerJob: Job? = null
+
     override fun onCleared() {
+        timerJob?.cancel()
         studyController?.dispose()
         super.onCleared()
     }
@@ -99,6 +110,7 @@ class DrillViewModel(
 
     /** 次の問題をロードする。周回決定則（解答回数少→◎○順→priority降順）で選択する。 */
     fun loadNextQuestion() {
+        stopTimer(reset = true)
         studyController?.endStudy()
         _state.value = DrillUiState.Loading
         viewModelScope.launch {
@@ -121,9 +133,64 @@ class DrillViewModel(
                     attemptCount = selection.attemptCount,
                     totalCandidates = selection.totalCandidates,
                     flip = flip,
+                    elapsedMs = 0L,
                 )
+                startTimerIfActive()
             }
         }
+    }
+
+    /** ホスト画面のバックグラウンド移行／復帰に合わせて経過時間計測を一時停止・再開する。 */
+    fun setTimerPaused(paused: Boolean) {
+        timerPausedByHost = paused
+        if (paused) {
+            pauseTimer()
+        } else {
+            startTimerIfActive()
+        }
+    }
+
+    private fun currentElapsedMs(): Long =
+        timerAccumulatedMs + (timerResumedAtMs?.let { (monotonicNowMs() - it).coerceAtLeast(0L) } ?: 0L)
+
+    private fun startTimerIfActive() {
+        val current = _state.value as? DrillUiState.Question ?: return
+        if (timerPausedByHost || current.isJudging) return
+        if (timerResumedAtMs == null) {
+            timerResumedAtMs = monotonicNowMs()
+        }
+        if (timerJob?.isActive == true) return
+        timerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(TIMER_TICK_MS)
+                val q = _state.value as? DrillUiState.Question ?: break
+                if (q.isJudging || timerPausedByHost) break
+                _state.value = q.copy(elapsedMs = currentElapsedMs())
+            }
+        }
+    }
+
+    private fun pauseTimer() {
+        val started = timerResumedAtMs
+        if (started != null) {
+            timerAccumulatedMs += (monotonicNowMs() - started).coerceAtLeast(0L)
+            timerResumedAtMs = null
+        }
+        timerJob?.cancel()
+        timerJob = null
+        val q = _state.value as? DrillUiState.Question
+        if (q != null) {
+            _state.value = q.copy(elapsedMs = timerAccumulatedMs)
+        }
+    }
+
+    private fun stopTimer(reset: Boolean = false): Long {
+        val total = currentElapsedMs()
+        timerJob?.cancel()
+        timerJob = null
+        timerResumedAtMs = null
+        timerAccumulatedMs = if (reset) 0L else total
+        return total
     }
 
     /** 盤面タップを処理し、合法手なら確定、無効なら選択状態を更新する。 */
@@ -250,6 +317,7 @@ class DrillViewModel(
             bestMoveUsi = blunder.bestUsi,
             reason = DrillJudge.Reason.MATCH_ACTUAL_BLUNDER,
         )
+        val elapsedMs = stopTimer()
         viewModelScope.launch {
             withContext(ioDispatcher) {
                 drillRepository.saveDrillAttempt(
@@ -257,9 +325,16 @@ class DrillViewModel(
                     userMoveUsi = "[降参]",
                     isCorrect = false,
                     lossWp = blunder.lossWp,
+                    elapsedMs = elapsedMs,
                 )
             }
-            _state.value = DrillUiState.Result(surrenderResult, blunder, blunder.sfenBefore, flip)
+            _state.value = DrillUiState.Result(
+                drillResult = surrenderResult,
+                blunder = blunder,
+                sfenBefore = blunder.sfenBefore,
+                flip = flip,
+                elapsedMs = elapsedMs,
+            )
             startDrillAttemptUpload()
         }
     }
@@ -305,7 +380,8 @@ class DrillViewModel(
         val readPv = state.moves.drop(1).takeIf { it.isNotEmpty() }?.joinToString(" ")
         val flip = state.flip
 
-        _state.value = state.copy(isJudging = true)
+        val elapsedMs = stopTimer()
+        _state.value = state.copy(isJudging = true, elapsedMs = elapsedMs)
 
         viewModelScope.launch {
             val result = withContext(ioDispatcher) {
@@ -319,10 +395,18 @@ class DrillViewModel(
                         isCorrect = result.isCorrect,
                         lossWp = if (result.lossWp.isNaN()) null else result.lossWp,
                         readPv = readPv,
+                        elapsedMs = elapsedMs,
                     )
                 }
             }
-            _state.value = DrillUiState.Result(result, blunder, blunder.sfenBefore, flip, readPv)
+            _state.value = DrillUiState.Result(
+                drillResult = result,
+                blunder = blunder,
+                sfenBefore = blunder.sfenBefore,
+                flip = flip,
+                readPv = readPv,
+                elapsedMs = elapsedMs,
+            )
             startDrillAttemptUpload()
         }
     }
@@ -427,6 +511,10 @@ class DrillViewModel(
     }
 
     companion object {
+        private const val TIMER_TICK_MS = 1000L
+        private val processStartMark = TimeSource.Monotonic.markNow()
+        private val defaultMonotonicNowMs: () -> Long = { processStartMark.elapsedNow().inWholeMilliseconds }
+
         /** ViewModelProvider.Factory を作成する（コンポーザブルからの注入に使用）。 */
         fun factory(
             gameRepository: GameRepository,
