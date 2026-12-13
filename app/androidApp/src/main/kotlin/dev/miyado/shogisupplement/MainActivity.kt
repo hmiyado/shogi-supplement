@@ -205,10 +205,20 @@ fun MainApp(vm: MainViewModel, state: MainUiState) {
             MainUiState.Repertoire -> {
                 val owner by vm.repertoireOwner.collectAsState()
                 val repertoireEvalDisplay by vm.evalDisplay.collectAsState()
+                var repertoireGames by androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf<List<dev.miyado.shogisupplement.db.GameRecord>?>(null)
+                }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    repertoireGames = vm.loadAllGamesForRepertoire()
+                }
                 dev.miyado.shogisupplement.ui.repertoire.RepertoireScreen(
                     vm.repertoireRepository, owner?.id, vm.repertoireSync, vm::createRepertoireEngine,
                     onBack = { vm.loadHome() },
                     evalDisplay = repertoireEvalDisplay,
+                    games = repertoireGames,
+                    onOpenGame = { gameId, ply ->
+                        vm.showReport(gameId, initialPlyIndex = ply, returnToRepertoire = true)
+                    },
                 )
             }
             is MainUiState.GameList -> {

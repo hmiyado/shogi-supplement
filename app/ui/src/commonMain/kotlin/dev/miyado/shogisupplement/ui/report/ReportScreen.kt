@@ -136,6 +136,9 @@ fun ReportScreen(
     initialBodyModeList: Boolean = false,
     justCompleted: Boolean = false,
     studyAnalysisAvailability: (() -> StudyAnalysisAvailability)? = null,
+    repertoireRepository: dev.miyado.shogisupplement.repertoire.RepertoireRepository? = null,
+    repertoireOwner: String? = null,
+    repertoireSync: dev.miyado.shogisupplement.repertoire.RepertoireSync? = null,
 ) {
     val labelGameResultLoss = stringResource(Res.string.game_result_loss)
 
@@ -173,6 +176,7 @@ fun ReportScreen(
         )
     }
     var showMoveList by remember { mutableStateOf(false) }
+    var showAddToRepertoire by remember { mutableStateOf(false) }
     var pendingExtendAdvance by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -333,6 +337,28 @@ fun ReportScreen(
             },
         )
 
+        if (showAddToRepertoire && repertoireRepository != null && game.movesUsi.isNotEmpty()) {
+            val defaultEnd = if (plyIndex > 0) plyIndex else minOf(20, game.movesUsi.size)
+            val suggested = game.openingTags?.split("|")?.firstOrNull { it.isNotBlank() }
+                ?: game.openingStyle
+                ?: ""
+            dev.miyado.shogisupplement.ui.repertoire.AddToRepertoireSheet(
+                repository = repertoireRepository,
+                owner = repertoireOwner,
+                sync = repertoireSync,
+                movesUsi = game.movesUsi,
+                initialEndPly = defaultEnd,
+                suggestedName = suggested,
+                userSide = game.userSide,
+                flip = flip,
+                onDismiss = { showAddToRepertoire = false },
+                onCompleted = { msg ->
+                    showAddToRepertoire = false
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                },
+            )
+        }
+
         Scaffold(
             contentWindowInsets = scaffoldContentInsets(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -357,6 +383,11 @@ fun ReportScreen(
                                 snackbarHostState.showSnackbar(getString(Res.string.kif_copied_message))
                             }
                         }
+                    },
+                    onAddToRepertoireClick = if (repertoireRepository != null && game.movesUsi.isNotEmpty()) {
+                        { showAddToRepertoire = true }
+                    } else {
+                        null
                     },
                     onDeleteClick = if (canDelete) { { showDeleteDialog = true } } else null,
                     onShareClick = onShare,

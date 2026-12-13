@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui
 
+import dev.miyado.shogisupplement.repertoire.forRepertoire
 import dev.miyado.shogisupplement.ui.text.title
 
 import dev.miyado.shogisupplement.ui.text.message
@@ -295,7 +296,12 @@ private fun IosConsentScreenHost(
  */
 private sealed class DemoRoute {
     object Home : DemoRoute()
-    data class Report(val gameId: Long, val justCompleted: Boolean = false) : DemoRoute()
+    data class Report(
+        val gameId: Long,
+        val justCompleted: Boolean = false,
+        val initialPlyIndex: Int = 0,
+        val returnToRepertoire: Boolean = false,
+    ) : DemoRoute()
     data class Drill(val mode: DrillMode = DrillMode.NORMAL) : DemoRoute()
     object Settings : DemoRoute()
     object Licenses : DemoRoute()
@@ -605,15 +611,31 @@ private fun DemoApp(
         }
         DemoRoute.Repertoire -> {
             val repo = remember { DatabaseFactory.repertoireRepository() }
+            val gameRepo = remember { DatabaseFactory.gameRepository() }
             val owner = supabaseServices?.authRepository?.currentUser?.collectAsState()?.value?.id
             val sync = remember(supabaseServices) { supabaseServices?.let { services ->
                 dev.miyado.shogisupplement.repertoire.RepertoireSync(repo, services.repertoireRemote) {
                     services.authRepository.currentUser.value?.id
                 }
             } }
-            dev.miyado.shogisupplement.ui.repertoire.RepertoireScreen(repo, owner, sync,
-                controller::createRepertoireEngine, onBack = { navigate(DemoRoute.Home, NavigationEvent.Back) },
-                evalDisplay = controller.evalDisplay.collectAsState().value)
+            var repertoireGames by remember { mutableStateOf<List<dev.miyado.shogisupplement.db.GameRecord>?>(null) }
+            LaunchedEffect(Unit) {
+                repertoireGames = kotlinx.coroutines.withContext(dev.miyado.shogisupplement.ui.common.defaultIoDispatcher) {
+                    gameRepo.getAllGames().map { it.forRepertoire() }
+                }
+            }
+            dev.miyado.shogisupplement.ui.repertoire.RepertoireScreen(
+                repo,
+                owner,
+                sync,
+                controller::createRepertoireEngine,
+                onBack = { navigate(DemoRoute.Home, NavigationEvent.Back) },
+                evalDisplay = controller.evalDisplay.collectAsState().value,
+                games = repertoireGames,
+                onOpenGame = { gameId, ply ->
+                    navigate(DemoRoute.Report(gameId, initialPlyIndex = ply, returnToRepertoire = true))
+                },
+            )
         }
         DemoRoute.ManualKifu -> {
             // route切替をsave直後ではなく保存確定後（Analyzing/Reportへの遷移）に遅らせる
@@ -672,8 +694,9 @@ private fun DemoApp(
                 services = supabaseServices,
                 gameId = r.gameId,
                 justCompleted = r.justCompleted,
+                initialPlyIndex = r.initialPlyIndex,
                 controller = controller,
-                onBack = { navigate(DemoRoute.Home, NavigationEvent.Back) },
+                onBack = { navigate(if (r.returnToRepertoire) DemoRoute.Repertoire else DemoRoute.Home, NavigationEvent.Back) },
                 onShare = { shareCurrentScreen(shareTitle) },
                 onShareGameUrl = { shareText(it) },
             )
@@ -1005,6 +1028,7 @@ private fun IosReportScreenHost(
     controller: IosMainController,
     onBack: () -> Unit,
     justCompleted: Boolean = false,
+    initialPlyIndex: Int = 0,
     onShare: () -> Unit = {},
     onShareGameUrl: (String) -> Unit = {},
 ) {
@@ -1034,6 +1058,15 @@ private fun IosReportScreenHost(
     val evalDisplay by controller.evalDisplay.collectAsState()
     val pvExtState by controller.pvExtState.collectAsState()
     val studyState by controller.studyState.collectAsState()
+    val repertoireRepo = remember { DatabaseFactory.repertoireRepository() }
+    val repertoireOwner = services?.authRepository?.currentUser?.collectAsState()?.value?.id
+    val repertoireSync = remember(services) {
+        services?.let { svc ->
+            dev.miyado.shogisupplement.repertoire.RepertoireSync(repertoireRepo, svc.repertoireRemote) {
+                svc.authRepository.currentUser.value?.id
+            }
+        }
+    }
 
     ReportScreen(
         game = g,
@@ -1067,6 +1100,7 @@ private fun IosReportScreenHost(
             }
         },
         justCompleted = justCompleted,
+        initialPlyIndex = initialPlyIndex,
         onBack = onBack,
         pvExtState = pvExtState,
         // iOSは読み筋延長のUI導線を非表示にする（決定済み・機能自体は消さない。Androidは不変）。
@@ -1107,6 +1141,9 @@ private fun IosReportScreenHost(
         onShare = onShare,
         gameShareService = controller.gameShareService,
         onShareGameUrl = onShareGameUrl,
+        repertoireRepository = repertoireRepo,
+        repertoireOwner = repertoireOwner,
+        repertoireSync = repertoireSync,
     )
 }
 

@@ -42,7 +42,7 @@ class SupabaseRepertoireRemoteTest {
         }
         try {
             val remote = SupabaseRepertoireRemote(client, store)
-            val payload = RepertoireCodec.encode(RepertoireDocument("角道を開ける", dev.miyado.shogisupplement.board.ShogiBoard().toSfen()))
+            val payload = RepertoireCodec.encode(RepertoireDocument("角道を開ける", listOf(dev.miyado.shogisupplement.repertoire.RepertoireStart(dev.miyado.shogisupplement.board.ShogiBoard().toSfen()))))
             val entry = RepertoireEntry("one", "line", payload, 1, null, true, "a".repeat(64))
             val first = remote.put("alice", entry)
             val retry = remote.put("alice", entry)

@@ -12,9 +12,11 @@ import dev.miyado.shogisupplement.navigation.AppDestination
 import dev.miyado.shogisupplement.navigation.NavigationEvent
 import dev.miyado.shogisupplement.navigation.NavigationMachine
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,8 +44,10 @@ fun RepertoireScreen(
     engineFactory: suspend () -> StudyEngine,
     onBack: () -> Unit,
     evalDisplay: String = "cp",
+    games: List<dev.miyado.shogisupplement.db.GameRecord>? = null,
+    onOpenGame: ((gameId: Long, initialPly: Int) -> Unit)? = null,
 ) {
-    key(owner) { RepertoireScreenContent(repository, owner, sync, engineFactory, onBack, evalDisplay) }
+    key(owner) { RepertoireScreenContent(repository, owner, sync, engineFactory, onBack, evalDisplay, games, onOpenGame) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
@@ -55,6 +59,8 @@ private fun RepertoireScreenContent(
     engineFactory: suspend () -> StudyEngine,
     onBack: () -> Unit,
     evalDisplay: String = "cp",
+    games: List<dev.miyado.shogisupplement.db.GameRecord>? = null,
+    onOpenGame: ((gameId: Long, initialPly: Int) -> Unit)? = null,
 ) {
     val labelRepertoireSyncPending = stringResource(Res.string.repertoire_sync_pending)
     val labelRepertoireSyncOffline = stringResource(Res.string.repertoire_sync_offline)
@@ -104,11 +110,14 @@ private fun RepertoireScreenContent(
         val entry = entries.firstOrNull { it.id == id }
         var savedPayload by remember(id) { mutableStateOf(entry?.payload) }
         val document = remember(id) { entry?.let { RepertoireCodec.document(it.payload) }
-            ?: RepertoireDocument("", ShogiBoard().toSfen()) }
+            ?: RepertoireDocument("", listOf(RepertoireStart(ShogiBoard().toSfen()))) }
         RepertoireStudyScreen(
             document = document,
             evalDisplay = evalDisplay,
             engineFactory = engineFactory,
+            games = games,
+            labelEntries = entries.filter { it.kind == "labels" },
+            onOpenGame = onOpenGame,
             onBack = {
                 destination = NavigationMachine.next(destination, NavigationEvent.Back)
                 if (destination == AppDestination.REPERTOIRE) { selected = null; refresh() }
@@ -209,6 +218,9 @@ private fun RepertoireStudyScreen(
     document: RepertoireDocument,
     evalDisplay: String,
     engineFactory: suspend () -> StudyEngine,
+    games: List<dev.miyado.shogisupplement.db.GameRecord>?,
+    labelEntries: List<RepertoireEntry>,
+    onOpenGame: ((gameId: Long, initialPly: Int) -> Unit)?,
     onBack: () -> Unit,
     onSave: (RepertoireDocument) -> Unit,
     labelContent: @Composable (String, RepertoireDocument, (String) -> Unit) -> Unit,
@@ -229,15 +241,21 @@ private fun RepertoireStudyScreen(
     val labelRepertoireRegister = stringResource(Res.string.repertoire_register)
     val labelRepertoireRename = stringResource(Res.string.repertoire_rename)
     val labelInitialPositionCreate = stringResource(Res.string.initial_position_create)
+    val labelRepertoireGamesTabLoading = stringResource(Res.string.repertoire_games_tab_loading)
 
     val scope = rememberCoroutineScope()
     var draftPayload by rememberSaveable { mutableStateOf(RepertoireCodec.encode(document)) }
-    val initialDocument = remember { RepertoireCodec.document(draftPayload) }
-    var base by rememberSaveable { mutableStateOf(initialDocument.initialSfen) }
-    var name by rememberSaveable { mutableStateOf(initialDocument.name) }
-    var nameInput by rememberSaveable { mutableStateOf(initialDocument.name) }
-    var flip by rememberSaveable { mutableStateOf(false) }
+    var doc by remember { mutableStateOf(RepertoireCodec.document(draftPayload)) }
+    var activeStartIndex by rememberSaveable { mutableIntStateOf(0) }
+    fun activeIndex(): Int = activeStartIndex.coerceIn(0, doc.starts.lastIndex)
+    fun baseSfen(): String = doc.starts[activeIndex()].sfen
+    var shownTree by remember { mutableStateOf(doc.expandTree(activeIndex())) }
+    var name by rememberSaveable { mutableStateOf(doc.name) }
+    var nameInput by rememberSaveable { mutableStateOf(doc.name) }
+    var flip by rememberSaveable { mutableStateOf(doc.starts.firstOrNull()?.side == "gote") }
     var destination by rememberSaveable { mutableStateOf(AppDestination.REPERTOIRE_STUDY) }
+    var addingNewStart by rememberSaveable { mutableStateOf(false) }
+    var deletingStartIndex by remember { mutableStateOf<Int?>(null) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var discard by remember { mutableStateOf(false) }
@@ -246,10 +264,33 @@ private fun RepertoireStudyScreen(
     val saveAction = remember { object { var invoke: () -> Unit = {} } }
     val controller = remember { StudyController(scope, engineFactory, { currentEvalDisplay }, onTreeChanged = { saveAction.invoke() }) }
     val state by controller.studyState.collectAsState()
+    val gameIndex by produceState<GamePositionIndex?>(null, games) {
+        value = games?.let { kotlinx.coroutines.withContext(defaultIoDispatcher) { GamePositionIndex.build(it) } }
+    }
+    val labelFingerprints = remember(doc, labelEntries) { doc.labelFingerprints(labelEntries) }
+    val gameMask = remember(gameIndex, labelFingerprints) { gameIndex?.labelledGameMask(labelFingerprints) }
+    val hirateKey = remember { exactPositionKey(ShogiBoard().toSfen()) }
+    fun start(sfen: String, lines: List<RepertoireLine>) {
+        controller.startStudy(sfen, false, false, 0, null, 0, StudyOrigin("", null), initialTree = lines.toStudyTree(), protectedMoves = emptyList())
+    }
+    fun resyncStudy() {
+        val tree = doc.expandTree(activeIndex())
+        val held = controller.currentTree()?.rootChildren?.toLines() ?: return
+        if (tree == held) return
+        val path = controller.studyState.value?.moves.orEmpty()
+        shownTree = tree
+        start(baseSfen(), tree)
+        controller.navigateToMoves(tree.resolvePath(baseSfen(), path))
+    }
     fun save(): Boolean = try {
-        val draft = RepertoireDocument(name.trim(), base, controller.currentTree()?.rootChildren?.toLines() ?: initialDocument.lines)
-        draftPayload = RepertoireCodec.encode(draft)
-        if (name.isNotBlank()) onSave(draft)
+        val after = controller.currentTree()?.rootChildren?.toLines() ?: shownTree
+        val index = activeIndex()
+        doc = doc.applyTreeEdit(index, shownTree, after).copy(name = name.trim())
+        shownTree = after
+        // onTreeChanged の最中にコントローラを作り直すと編集が壊れるため、次のディスパッチへ回す。
+        if (doc.expandTree(index) != after) scope.launch { resyncStudy() }
+        draftPayload = RepertoireCodec.encode(doc)
+        if (name.isNotBlank()) onSave(doc)
         saveError = null
         controller.setSaveFailed(false)
         true
@@ -260,23 +301,73 @@ private fun RepertoireStudyScreen(
     }
     saveAction.invoke = { save() }
     fun leave() {
-        if (name.isBlank() && (controller.currentTree()?.rootChildren?.isNotEmpty() == true || base != document.initialSfen)) discard = true
+        val hasEdits = doc.moves.isNotEmpty() || doc.starts.size > 1 ||
+            baseSfen() != document.starts.first().sfen
+        if (name.isBlank() && hasEdits) discard = true
         else if (save()) onBack() else discard = true
     }
-    fun start(sfen: String, lines: List<RepertoireLine>) {
-        controller.startStudy(sfen, false, false, 0, null, 0, StudyOrigin("", null), initialTree = lines.toStudyTree(), protectedMoves = emptyList())
+    fun switchStart(targetIndex: Int) {
+        save()
+        activeStartIndex = targetIndex.coerceIn(0, doc.starts.lastIndex)
+        val target = doc.starts[activeStartIndex]
+        shownTree = doc.expandTree(activeStartIndex)
+        target.side?.let { flip = it == "gote" }
+        start(target.sfen, shownTree)
     }
-    LaunchedEffect(Unit) { start(base, initialDocument.lines) }
+    LaunchedEffect(Unit) { start(baseSfen(), shownTree) }
     DisposableEffect(controller) { onDispose { controller.dispose() } }
     if (discard) AlertDialog(
         onDismissRequest = { discard = false }, title = { Text(labelRepertoireDiscardTitle) },
         confirmButton = { TextButton(onClick = onBack) { Text(labelDiscardAndClose) } },
         dismissButton = { TextButton(onClick = { discard = false; naming = true }) { Text(labelRepertoireSave) } },
     )
+    deletingStartIndex?.let { delIdx ->
+        AlertDialog(
+            onDismissRequest = { deletingStartIndex = null },
+            title = { Text(stringResource(Res.string.repertoire_root_delete_title)) },
+            text = { Text(stringResource(Res.string.repertoire_root_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (doc.starts.size > 1) {
+                        val current = activeIndex()
+                        save()
+                        doc = doc.withoutStart(delIdx)
+                        activeStartIndex = if (delIdx < current) current - 1 else current.coerceAtMost(doc.starts.lastIndex)
+                        shownTree = doc.expandTree(activeIndex())
+                        start(baseSfen(), shownTree)
+                        save()
+                    }
+                    deletingStartIndex = null
+                }) { Text(stringResource(Res.string.repertoire_root_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deletingStartIndex = null }) { Text(labelKentoCancelButton) } },
+        )
+    }
     if (destination == AppDestination.REPERTOIRE_INITIAL_POSITION) {
-        InitialPositionEditorScreen(base, state?.displayLine?.isNotEmpty() == true, initialFlip = flip,
-            onClose = { destination = NavigationMachine.next(destination, NavigationEvent.Back) }, onApply = { sfen ->
-                if (sfen != dev.miyado.shogisupplement.board.InitialPositionEditor.fromSfen(base).toSfen()) { base = sfen; start(sfen, emptyList()); save() }
+        val editorInitialSfen = if (addingNewStart) ShogiBoard().toSfen() else baseSfen()
+        val editorHasMoves = !addingNewStart && state?.displayLine?.isNotEmpty() == true
+        InitialPositionEditorScreen(editorInitialSfen, editorHasMoves, initialFlip = flip,
+            onClose = {
+                addingNewStart = false
+                destination = NavigationMachine.next(destination, NavigationEvent.Back)
+            }, onApply = { sfen ->
+                if (addingNewStart) {
+                    val key = exactPositionKey(sfen)
+                    val existing = doc.starts.indexOfFirst { exactPositionKey(it.sfen) == key }
+                    if (existing >= 0) {
+                        switchStart(existing)
+                    } else {
+                        doc = doc.withStart(RepertoireStart(sfen, null))
+                        switchStart(doc.starts.lastIndex)
+                    }
+                    addingNewStart = false
+                } else if (sfen != dev.miyado.shogisupplement.board.InitialPositionEditor.fromSfen(baseSfen()).toSfen()) {
+                    save()
+                    doc = doc.withStartReplaced(activeIndex(), sfen)
+                    shownTree = doc.expandTree(activeIndex())
+                    start(sfen, shownTree)
+                    save()
+                }
                 destination = NavigationMachine.next(destination, NavigationEvent.Back)
             })
         return
@@ -298,29 +389,107 @@ private fun RepertoireStudyScreen(
         }) },
     ) { padding ->
         val current = state
-        if (current != null) Column(Modifier.fillMaxSize().padding(padding).adaptiveContentWidth()) {
-            val sfen = computeSfenAtStep(base, current.moves, current.moves.size)
+        val bottomInset = padding.calculateBottomPadding()
+        if (current != null) Column(Modifier.fillMaxSize().scaffoldTopAndSides(padding).adaptiveContentWidth()) {
+            val sfen = computeSfenAtStep(baseSfen(), current.moves, current.moves.size)
+            val positionLookup = remember(sfen, gameIndex, gameMask) { gameIndex?.lookup(sfen, gameMask) }
             ShogiBoardView(sfen, Modifier.heightIn(max = boardMaxHeight()), flip = flip, selectedFrom = current.selectedFrom,
                 selectedDropType = current.selectedDropType, legalDestinations = current.legalDestinations,
                 onSquareTapped = controller::onStudySquareTapped, onHandPieceTapped = controller::onStudyHandPieceTapped)
             StudyPromoteDialog(current.showPromoteDialog, controller::onStudyPromoteDecision)
             StudyNavRow(current, ShogiBoard.fromSfen(sfen).turn == Side.BLACK, controller::studyStepBack,
                 { controller.onChipTapped(current.moves.size + 1) }, null)
-            BoardTabRow(listOf(labelRepertoireTitle, labelPositionLabelTitle, labelReportTabStudy), tab, { tab = it })
+            BoardTabRow(
+                listOf(
+                    labelRepertoireTitle,
+                    positionLookup?.let { stringResource(Res.string.repertoire_games_tab, it.totalGames) } ?: labelRepertoireGamesTabLoading,
+                    labelPositionLabelTitle,
+                    labelReportTabStudy,
+                ),
+                tab,
+                { tab = it },
+            )
             when (tab) {
-                0 -> Column(Modifier.padding(16.dp)) {
+                0 -> Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomInset),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Text(name.ifEmpty { labelRepertoireNew }, style = MaterialTheme.typography.titleMedium)
+                    if (doc.starts.size > 1) {
+                        Text(
+                            text = stringResource(Res.string.repertoire_root_list_title, doc.starts.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        doc.starts.forEachIndexed { idx, start ->
+                            val isSelected = idx == activeIndex()
+                            val isHirate = exactPositionKey(start.sfen) == hirateKey
+                            val title = formatRootChipLabel(idx + 1, start.side, isHirate)
+                            val desc = (if (isHirate) {
+                                stringResource(Res.string.repertoire_root_hirate_desc)
+                            } else {
+                                stringResource(Res.string.repertoire_root_custom_desc)
+                            }) + if (isSelected) stringResource(Res.string.repertoire_root_current_suffix) else ""
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { if (!isSelected) switchStart(idx) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(title, style = MaterialTheme.typography.titleSmall)
+                                        Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick = { deletingStartIndex = idx }) {
+                                        Text(stringResource(Res.string.repertoire_root_delete), color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     TextButton(onClick = { nameInput = name; naming = true }) { Text(if (name.isEmpty()) labelRepertoireRegister else labelRepertoireRename) }
-                    TextButton(onClick = { destination = NavigationMachine.next(destination, NavigationEvent.Open(AppDestination.REPERTOIRE_INITIAL_POSITION)) }) { Text(labelInitialPositionCreate) }
+                    TextButton(onClick = {
+                        addingNewStart = false
+                        destination = NavigationMachine.next(destination, NavigationEvent.Open(AppDestination.REPERTOIRE_INITIAL_POSITION))
+                    }) {
+                        Text(if (doc.starts.size > 1) stringResource(Res.string.repertoire_root_edit_current) else labelInitialPositionCreate)
+                    }
+                    TextButton(onClick = {
+                        addingNewStart = true
+                        destination = NavigationMachine.next(destination, NavigationEvent.Open(AppDestination.REPERTOIRE_INITIAL_POSITION))
+                    }) { Text(stringResource(Res.string.repertoire_root_add)) }
                 }
-                1 -> Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) { labelContent(sfen, RepertoireDocument(name, base, controller.currentTree()?.rootChildren?.toLines().orEmpty())) { key ->
-                    val draft = RepertoireDocument(name, base, controller.currentTree()?.rootChildren?.toLines().orEmpty())
-                    draft.firstLabelPath(key)?.let(controller::navigateToMoves)
+                1 -> RepertoireGamesTab(
+                    currentSfen = sfen,
+                    lookup = positionLookup,
+                    onSelectNextMove = controller::onCandidateSelected,
+                    onOpenGame = onOpenGame,
+                    bottomInset = bottomInset,
+                    modifier = Modifier.weight(1f),
+                )
+                2 -> Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = bottomInset)) { labelContent(sfen, doc) { key ->
+                    doc.firstLabelStartAndPath(key)?.let { (startIdx, path) ->
+                        if (startIdx != activeIndex()) switchStart(startIdx)
+                        controller.navigateToMoves(path)
+                    }
                 } }
-                2 -> StudyPanel(current, controller::onChipTapped, controller::onBranchChipTapped,
+                3 -> StudyPanel(current, controller::onChipTapped, controller::onBranchChipTapped,
                     controller::onBranchPopupDismiss, controller::onBranchNodeSelected, controller::analyzeCurrentPosition,
-                    controller::onCandidateSelected, modifier = Modifier.weight(1f),
+                    controller::onCandidateSelected, modifier = Modifier.weight(1f).padding(bottom = bottomInset),
                     onSave = { result -> result(save()) },
                     onDeleteBranch = controller::deleteBranchForPosition)
             }
@@ -441,6 +610,22 @@ fun PositionLabelEditor(repository: RepertoireRepository, owner: String, sfen: S
 }
 
 private fun List<StudyNode>.toLines(): List<RepertoireLine> = map { RepertoireLine(it.moveUsi, it.children.toLines()) }
+
+@Composable
+private fun formatRootChipLabel(number: Int, side: String?, isHirate: Boolean): String {
+    val tags = buildList {
+        when (side) {
+            "sente" -> add(stringResource(Res.string.repertoire_root_side_sente))
+            "gote" -> add(stringResource(Res.string.repertoire_root_side_gote))
+        }
+        if (isHirate) add(stringResource(Res.string.repertoire_root_tag_hirate))
+    }
+    return if (tags.isEmpty()) {
+        stringResource(Res.string.repertoire_root_chip, number)
+    } else {
+        stringResource(Res.string.repertoire_root_chip_with_tag, number, tags.joinToString("・"))
+    }
+}
 private fun List<RepertoireLine>.toStudyTree(): StudyTree {
     var id = 1L
     fun convert(lines: List<RepertoireLine>): List<StudyNode> = lines.map { StudyNode(id++, it.move, children = convert(it.children)) }
@@ -489,9 +674,8 @@ fun RepertoirePositionActions(
         HorizontalDivider()
         OutlinedTextField(name, { name = it.take(100) }, label = { Text(labelRepertoireName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         TextButton(enabled = name.isNotBlank(), onClick = {
-            var line = emptyList<RepertoireLine>()
-            for (move in moves.asReversed()) line = listOf(RepertoireLine(move, line))
-            repository.save(owner, Uuid.random().toString(), "line", RepertoireCodec.encode(RepertoireDocument(name.trim(), baseSfen, line)))
+            val document = RepertoireDocument(name.trim(), listOf(RepertoireStart(baseSfen))).withLine(baseSfen, moves)
+            repository.save(owner, Uuid.random().toString(), "line", RepertoireCodec.encode(document))
             name = ""
             saved()
         }) { Text(labelRepertoireRegister) }

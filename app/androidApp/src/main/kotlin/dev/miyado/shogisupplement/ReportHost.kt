@@ -20,9 +20,11 @@ import dev.miyado.shogisupplement.ui.report.ReportScreen
 fun ReportHost(vm: MainViewModel, state: MainUiState.ShowReport) {
     val labelReportFallbackTitle = stringResource(Res.string.report_fallback_title)
 
-    BackHandler { vm.loadHome() }
+    val backAction: () -> Unit = { if (state.returnToRepertoire) vm.openRepertoire() else vm.loadHome() }
+    BackHandler(onBack = backAction)
     val pvExtState by vm.pvExtState.collectAsState()
     val studyState by vm.studyState.collectAsState()
+    val repertoireOwner by vm.repertoireOwner.collectAsState()
     val context = LocalContext.current
     val view = LocalView.current
     val app = context.applicationContext as ShogiApp
@@ -47,7 +49,8 @@ fun ReportHost(vm: MainViewModel, state: MainUiState.ShowReport) {
             vm.updatePlayers(state.report.game.id, senteName, goteName)
         },
         justCompleted = state.justCompleted,
-        onBack = { vm.loadHome() },
+        initialPlyIndex = state.initialPlyIndex,
+        onBack = backAction,
         pvExtState = pvExtState,
         onExtendBestPv = { blunderId, sfenAtEnd, currentPv ->
             vm.extendBestPv(blunderId, sfenAtEnd, currentPv)
@@ -81,5 +84,8 @@ fun ReportHost(vm: MainViewModel, state: MainUiState.ShowReport) {
         onShare = { shareScreen(context, view) },
         gameShareService = app.gameShareService,
         onShareGameUrl = { url -> shareText(context, url) },
+        repertoireRepository = vm.repertoireRepository,
+        repertoireOwner = repertoireOwner?.id,
+        repertoireSync = vm.repertoireSync,
     )
 }

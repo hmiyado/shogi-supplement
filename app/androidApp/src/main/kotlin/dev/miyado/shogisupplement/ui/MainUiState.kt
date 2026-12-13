@@ -59,6 +59,8 @@ sealed class MainUiState {
          * 解析完了バナーを一度出す（棋譜一覧経由の表示ではfalseのまま）。
          */
         val justCompleted: Boolean = false,
+        val initialPlyIndex: Int = 0,
+        val returnToRepertoire: Boolean = false,
     ) : MainUiState()
     data class Error(val message: String, val pastGames: List<GameRecord> = emptyList()) : MainUiState()
     /** ドリル画面に遷移する。 */

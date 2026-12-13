@@ -12,8 +12,9 @@ import kotlin.test.*
 class RepertoireTest {
     @Test fun labelPathFindsBranchAndEarliestMatchingShape() {
         val board = ShogiBoard()
-        val document = RepertoireDocument("test", board.toSfen(), listOf(
-            RepertoireLine("7g7f", emptyList()), RepertoireLine("2g2f", listOf(RepertoireLine("3c3d", emptyList())))))
+        val document = RepertoireDocument("test", listOf(RepertoireStart(board.toSfen())))
+            .withMove(board.toSfen(), "7g7f")
+            .withLine(board.toSfen(), listOf("2g2f", "3c3d"))
         assertEquals(emptyList<String>(), document.firstLabelPath(positionLabelKey(board.toSfen(), PositionLabelScope.WHITE)))
         board.push(ShogiMove.fromUsi("2g2f"))
         board.push(ShogiMove.fromUsi("3c3d"))
@@ -62,7 +63,9 @@ class RepertoireTest {
             repo.save("a", "$index", "labels", RepertoireCodec.encode(PositionLabels(positionLabelKey(sfen), listOf(name))))
         }
         repo.save("a", "side", "labels", RepertoireCodec.encode(PositionLabels(positionLabelKey(initial, PositionLabelScope.WHITE), listOf("平手"))))
-        val doc = RepertoireDocument("分岐", initial, listOf(RepertoireLine("7g7f"), RepertoireLine("2g2f")))
+        val doc = RepertoireDocument("分岐", listOf(RepertoireStart(initial)))
+            .withMove(initial, "7g7f")
+            .withMove(initial, "2g2f")
         assertEquals(setOf("開始", "角道", "飛車先", "後手：平手"), doc.allLabels(repo.entries("a")).toSet())
         assertEquals(4, doc.allLabels(repo.entries("a")).size)
         val old = RepertoireCodec.labels("""{"positionKey":"old","labels":["旧ラベル"]}""")
@@ -94,9 +97,40 @@ class RepertoireTest {
     }
 
     @Test fun documentRoundTripKeepsArbitraryInitialPositionAndBranches() {
-        val doc = RepertoireDocument("定跡", "9/9/9/9/9/9/9/9/9 w 2R2B4G4S4N4L18P 1",
-            listOf(RepertoireLine("P*5e", listOf(RepertoireLine("P*5d"), RepertoireLine("P*4d")))))
+        val sfen = "9/9/9/9/9/9/9/9/9 w 2R2B4G4S4N4L18P 1"
+        val doc = RepertoireDocument("定跡", listOf(RepertoireStart(sfen, "gote")))
+            .withMove(sfen, "P*5e")
+            .withMove(sfen, "P*5d")
+            .withMove(sfen, "P*4d")
         assertEquals(doc, RepertoireCodec.document(RepertoireCodec.encode(doc)))
+    }
+
+    @Test fun legacyPayloadDecodesToSingleStartWithEveryEdge() {
+        val hirate = ShogiBoard().toSfen()
+        val payload = """{"name":"a","initialSfen":"$hirate","lines":[{"move":"7g7f","children":[{"move":"3c3d"}]}]}"""
+        val document = RepertoireCodec.document(payload)
+        assertEquals(listOf(RepertoireStart(hirate)), document.starts)
+        assertEquals(2, document.moves.values.sumOf { it.size })
+    }
+
+    @Test fun legacyPayloadWithExtraRootsConvertsEveryRootToStart() {
+        val hirate = ShogiBoard().toSfen()
+        val afterPawn = ShogiBoard().also { it.push(ShogiMove.fromUsi("7g7f")) }.toSfen()
+        val payload = """{"name":"a","initialSfen":"$hirate","lines":[{"move":"7g7f"}],"primarySide":"sente","extraRoots":[{"initialSfen":"$afterPawn","lines":[{"move":"3c3d"}],"side":"gote"}]}"""
+        val document = RepertoireCodec.document(payload)
+        assertEquals(listOf(RepertoireStart(hirate, "sente"), RepertoireStart(afterPawn, "gote")), document.starts)
+        assertEquals(listOf("7g7f"), document.movesAt(hirate))
+        assertEquals(listOf("3c3d"), document.movesAt(afterPawn))
+    }
+
+    @Test fun firstLabelStartAndPathFindsPositionReachableOnlyFromSecondStart() {
+        val hirate = ShogiBoard().toSfen()
+        val afterFirst = ShogiBoard().also { it.push(ShogiMove.fromUsi("2g2f")) }.toSfen()
+        val target = ShogiBoard.fromSfen(afterFirst).also { it.push(ShogiMove.fromUsi("8c8d")) }.toSfen()
+        val document = RepertoireDocument("two", listOf(RepertoireStart(hirate), RepertoireStart(afterFirst)))
+            .withLine(afterFirst, listOf("8c8d"))
+        assertEquals(1 to listOf("8c8d"), document.firstLabelStartAndPath(positionLabelKey(target)))
+        assertEquals(listOf("8c8d"), document.firstLabelPath(positionLabelKey(target)))
     }
 
     @Test fun accountSwitchDuringUploadDoesNotAcknowledgeOrDownload() = runTest {

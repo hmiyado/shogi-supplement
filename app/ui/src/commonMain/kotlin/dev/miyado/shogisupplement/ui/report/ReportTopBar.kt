@@ -30,6 +30,7 @@ internal fun ReportTopBar(
     onInfoClick: () -> Unit,
     kifText: String?,
     onCopyKifClick: () -> Unit,
+    onAddToRepertoireClick: (() -> Unit)? = null,
     onShareClick: (() -> Unit)?,
     onShareGameClick: (() -> Unit)?,
     onDeleteClick: (() -> Unit)?,
@@ -48,6 +49,15 @@ internal fun ReportTopBar(
                 Icon(
                     imageVector = vectorResource(Res.drawable.ic_outlined_content_copy),
                     contentDescription = stringResource(Res.string.kif_copy_icon_desc),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (onAddToRepertoireClick != null) {
+            IconButton(onClick = onAddToRepertoireClick, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = vectorResource(Res.drawable.ic_auto_mirrored_filled_menu_book),
+                    contentDescription = stringResource(Res.string.repertoire_add_from_game_title),
                     modifier = Modifier.size(18.dp),
                 )
             }

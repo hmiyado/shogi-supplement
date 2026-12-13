@@ -2,15 +2,19 @@ package dev.miyado.shogisupplement.repertoire
 
 import dev.miyado.shogisupplement.board.ShogiBoard
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 data class RepertoireLine(val move: String, val children: List<RepertoireLine> = emptyList())
 
 @Serializable
+data class RepertoireStart(val sfen: String, val side: String? = null)
+
+@Serializable
 data class RepertoireDocument(
     val name: String,
-    val initialSfen: String,
-    val lines: List<RepertoireLine> = emptyList(),
+    val starts: List<RepertoireStart>,
+    val moves: Map<String, List<String>> = emptyMap(),
     val deleted: Boolean = false,
 )
 
@@ -54,20 +58,28 @@ private fun Map<String, List<String>>.matching(board: ShogiBoard): List<String> 
     PositionLabelScope.entries.flatMap { get(positionLabelKey(board, it)).orEmpty() }
 
 fun RepertoireDocument.labelEntries(entries: List<RepertoireEntry>): List<RepertoireEntry> {
-    val keys = mutableSetOf<String>()
-    val queue = ArrayDeque<Pair<String, List<RepertoireLine>>>()
-    queue.add(initialSfen to lines)
-    while (queue.isNotEmpty()) {
-        val (sfen, children) = queue.removeFirst()
-        val position = ShogiBoard.fromSfen(sfen)
-        PositionLabelScope.entries.forEach { keys.add(positionLabelKey(position, it)) }
-        for (line in children) {
-            val board = ShogiBoard.fromSfen(sfen)
-            board.push(dev.miyado.shogisupplement.board.ShogiMove.fromUsi(line.move))
-            queue.add(board.toSfen() to line.children)
-        }
+    val keys = reachablePositions().flatMapTo(mutableSetOf()) { reached ->
+        PositionLabelScope.entries.map { positionLabelKey(reached.sfen, it) }
     }
     return entries.filter { it.kind == "labels" && RepertoireCodec.labels(it.payload).positionKey in keys }
+}
+
+/** 空でない局面ラベルが付いた局面のうち、この定跡の到達可能局面に現れるものの scope 別指紋を返す。 */
+fun RepertoireDocument.labelFingerprints(labelEntries: List<RepertoireEntry>): Set<Long> {
+    val keys = labelEntries
+        .filter { it.kind == "labels" }
+        .map { RepertoireCodec.labels(it.payload) }
+        .filter { it.labels.isNotEmpty() }
+        .mapTo(mutableSetOf()) { it.positionKey }
+    if (keys.isEmpty()) return emptySet()
+    val fingerprints = HashSet<Long>()
+    for (reached in reachablePositions()) {
+        val board = runCatching { ShogiBoard.fromSfen(reached.sfen) }.getOrNull() ?: continue
+        for (scope in PositionLabelScope.entries) {
+            if (positionLabelKey(board, scope) in keys) fingerprints += PositionFingerprint.ofLabelScope(board, scope)
+        }
+    }
+    return fingerprints
 }
 
 fun RepertoireDocument.allLabels(entries: List<RepertoireEntry>): List<String> =
@@ -120,9 +132,54 @@ interface RepertoireRemote {
     suspend fun put(owner: String, entry: RepertoireEntry): String?
 }
 
+@Serializable
+private data class LegacyRoot(
+    val initialSfen: String,
+    val lines: List<RepertoireLine> = emptyList(),
+    val side: String? = null,
+)
+
+@Serializable
+private data class LegacyDocument(
+    val name: String,
+    val initialSfen: String,
+    val lines: List<RepertoireLine> = emptyList(),
+    val deleted: Boolean = false,
+    val primarySide: String? = null,
+    val extraRoots: List<LegacyRoot> = emptyList(),
+)
+
+private fun LegacyDocument.toDocument(): RepertoireDocument {
+    val roots = listOf(LegacyRoot(initialSfen, lines, primarySide)) + extraRoots
+    val moves = LinkedHashMap<String, MutableList<String>>()
+    roots.forEach { collectLegacyEdges(normalizeRepertoireSfen(it.initialSfen), it.lines, moves) }
+    return RepertoireDocument(
+        name = name,
+        starts = roots.map { RepertoireStart(it.initialSfen, it.side) },
+        moves = moves.mapValues { it.value.toList() },
+        deleted = deleted,
+    )
+}
+
+private fun collectLegacyEdges(
+    sfen: String,
+    lines: List<RepertoireLine>,
+    moves: MutableMap<String, MutableList<String>>,
+) {
+    for (line in lines) {
+        val child = playUsi(sfen, line.move) ?: continue
+        val usis = moves.getOrPut(exactPositionKey(sfen)) { mutableListOf() }
+        if (line.move !in usis) usis.add(line.move)
+        collectLegacyEdges(child, line.children, moves)
+    }
+}
+
 object RepertoireCodec {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-    fun document(payload: String): RepertoireDocument = json.decodeFromString(payload)
+    fun document(payload: String): RepertoireDocument {
+        if ("starts" in json.parseToJsonElement(payload).jsonObject) return json.decodeFromString(payload)
+        return json.decodeFromString<LegacyDocument>(payload).toDocument()
+    }
     fun labels(payload: String): PositionLabels = json.decodeFromString(payload)
     fun encode(document: RepertoireDocument): String = json.encodeToString(document)
     fun encode(labels: PositionLabels): String = json.encodeToString(labels)
@@ -166,18 +223,14 @@ fun RepertoireRepository.labelledGames(owner: String, games: List<dev.miyado.sho
     }
 }
 
-fun RepertoireDocument.firstLabelPath(key: String): List<String>? {
-    fun find(sfen: String, children: List<RepertoireLine>, moves: List<String>): List<String>? {
-        if (PositionLabelScope.entries.any { positionLabelKey(sfen, it) == key }) return moves
-        for (line in children) {
-            val board = ShogiBoard.fromSfen(sfen)
-            board.push(dev.miyado.shogisupplement.board.ShogiMove.fromUsi(line.move))
-            find(board.toSfen(), line.children, moves + line.move)?.let { return it }
-        }
-        return null
-    }
-    return find(initialSfen, lines, emptyList())
-}
+fun RepertoireDocument.firstLabelPath(key: String): List<String>? =
+    firstLabelStartAndPath(key)?.second
+
+/** ラベルキーに一致する最初の到達可能局面の開始局面インデックスと、そこへの手順を返す。 */
+fun RepertoireDocument.firstLabelStartAndPath(key: String): Pair<Int, List<String>>? =
+    reachablePositions().firstOrNull { reached ->
+        PositionLabelScope.entries.any { positionLabelKey(reached.sfen, it) == key }
+    }?.let { it.startIndex to it.path }
 
 fun RepertoireRepository.allPositionLabels(owner: String): List<String> = entries(owner)
     .filter { it.kind == "labels" }.flatMap { RepertoireCodec.labels(it.payload).displayLabels() }.distinct().sorted()

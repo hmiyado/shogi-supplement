@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui
 
+import dev.miyado.shogisupplement.repertoire.forRepertoire
 import dev.miyado.shogisupplement.drill.DrillMode
 
 import dev.miyado.shogisupplement.importing.KifFileReader
@@ -529,7 +530,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** @param justCompleted trueなら解析完了バナーを一度だけ表示する。 */
-    fun showReport(gameId: Long, justCompleted: Boolean = false, expectedRequestId: String? = null) {
+    fun showReport(
+        gameId: Long,
+        justCompleted: Boolean = false,
+        expectedRequestId: String? = null,
+        initialPlyIndex: Int = 0,
+        returnToRepertoire: Boolean = false,
+    ) {
         viewModelScope.launch {
             val report = reportViewModel.loadReport(gameId).toScreenState()
             if (expectedRequestId != null) {
@@ -538,12 +545,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         (current as? MainUiState.AnalyzingReport)?.requestId, expectedRequestId)) return@launch
             }
             _state.value = if (report != null) {
-                MainUiState.ShowReport(report, appSettings.evalDisplay.value, justCompleted)
+                MainUiState.ShowReport(
+                    report = report,
+                    evalDisplay = appSettings.evalDisplay.value,
+                    justCompleted = justCompleted,
+                    initialPlyIndex = initialPlyIndex,
+                    returnToRepertoire = returnToRepertoire,
+                )
             } else {
                 MainUiState.Error(LocalizedStrings.gameNotFound(gameId))
             }
         }
     }
+
+    suspend fun loadAllGamesForRepertoire(): List<GameRecord> =
+        withContext(Dispatchers.IO) { gameRepository.getAllGames().map { it.forRepertoire() } }
 
     /** 未アップロードの全ゲームをアップロードする。 */
     fun uploadAll() {

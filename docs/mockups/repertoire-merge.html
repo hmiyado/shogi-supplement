@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>定跡＝複数の開始局面から辿るグラフ モック</title>
+<style>
+body{margin:0;font-family:var(--font-sans,system-ui,sans-serif);color:var(--foreground,#171717);background:var(--background,#fff)}
+.note{font-size:13px;line-height:1.7;margin:0 0 12px}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.cap{font-size:12px;font-weight:600;margin:0 0 6px;color:var(--muted-foreground,#666)}
+.ph{--bg:#F7F3EA;--sf:#FFFDF7;--sf2:#EFE9DC;--ink:#211E1A;--ink2:#5C564C;--line:#DDD5C4;--pri:#3A4B7C;--pris:#E4E8F2;--loss:#C73E3A;--hl:#EEDD77;
+ width:280px;background:var(--bg);color:var(--ink);border-radius:var(--radius,12px);padding:16px 0 0;overflow:hidden;border:1px solid #ccc;font-size:12px;position:relative}
+.bar{display:flex;justify-content:space-between;padding:0 14px 10px;font-size:15px;font-weight:600}
+.bar span:last-child{font-size:11px;color:var(--pri);font-weight:400}
+.board{margin:0 auto;width:200px;height:170px;background:#E9C98E;border:1px solid #A98B54;display:flex;align-items:center;justify-content:center;color:#7a6440;text-align:center;line-height:1.6}
+.nav{margin-top:8px;background:var(--pris);display:flex;justify-content:space-between;padding:8px 12px;color:var(--pri)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs div{flex:1;text-align:center;padding:8px 0;color:var(--ink2);font-size:11px}
+.tabs .on{color:var(--pri);border-bottom:2px solid var(--pri);font-weight:600}
+.body{padding:12px 14px 16px;display:flex;flex-direction:column;gap:8px}
+.mv{display:flex;border-top:1px solid var(--line);font-family:ui-monospace,monospace}
+.mv:last-child{border-bottom:1px solid var(--line)}
+.mv .n{width:30px;background:var(--sf2);color:var(--ink2);padding:8px 6px}
+.mv .a{flex:1;padding:8px}
+.mv .a.cur{background:var(--hl)}
+.mv .alt{padding:8px;white-space:nowrap}
+.item{background:var(--sf);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center}
+.item.on{background:var(--pris);border-color:var(--pri)}
+.item small{display:block;color:var(--ink2)}
+.d{color:var(--loss)}
+.lbl{color:var(--ink2);font-size:11px}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.dlg{background:var(--sf);border-radius:12px;width:236px;padding:16px}
+.dlg h4{margin:0 0 8px;font-size:14px}
+.dlg p{margin:0 0 14px;line-height:1.7;color:var(--ink2)}
+.btns{display:flex;justify-content:flex-end;gap:8px}
+.b{padding:6px 12px;border-radius:8px;color:var(--pri)}
+.b.del{border:1px solid var(--loss);color:var(--loss)}
+.k{font-size:11px;color:var(--ink2);margin-top:6px;line-height:1.6}
+</style></head><body>
+<p class="note">前提：定跡は「局面 → 次の手」のグラフ1つ。開始局面は、そのグラフを辿り始める入口が複数あるだけ。<br>例：開始局面2（途中局面）から指し進めると、開始局面1から登録した局面に着く。そこから先は、局面に登録された手がそのまま分岐として出る。合流は特別に表示しない。</p>
+<div class="row">
+<div><p class="cap">① 検討タブ（開始局面2から辿った局面）</p>
+<div class="ph"><div class="bar"><span>定跡</span><span>反転</span></div>
+<div class="board">盤<br>（開始局面1でも<br>登録済みの局面）</div>
+<div class="nav"><span>‹</span><span>13手目</span><span>›</span></div>
+<div class="tabs"><div>定跡</div><div>対局 (8)</div><div>局面ラベル</div><div class="on">検討</div></div>
+<div class="body">
+<div><div class="mv"><span class="n">12</span><span class="a">▲2六歩</span></div>
+<div class="mv"><span class="n">13</span><span class="a cur">△8四歩</span><span class="alt">△3二金</span></div>
+<div class="mv"><span class="n">14</span><span class="a">▲2五歩</span></div></div>
+<div class="k">13手目の分岐（△8四歩／△3二金）は、どの開始局面から登録した手でも同じように並ぶ。</div>
+</div></div></div>
+
+<div><p class="cap">② 定跡タブ（開始局面の一覧）</p>
+<div class="ph"><div class="bar"><span>定跡</span><span>反転</span></div>
+<div class="board">盤</div>
+<div class="nav"><span>‹</span><span>検討開始局面</span><span>›</span></div>
+<div class="tabs"><div class="on">定跡</div><div>対局 (20)</div><div>局面ラベル</div><div>検討</div></div>
+<div class="body">
+<div style="font-size:14px;font-weight:600">相掛かり</div>
+<div class="lbl">登録されている開始局面（2件）</div>
+<div class="item"><div>開始局面 1（先手・平手）<small>平手初期局面スタート</small></div><span class="d">削除</span></div>
+<div class="item on"><div>開始局面 2（先手）<small>途中局面スタート · 表示中</small></div><span class="d">削除</span></div>
+<div class="k">いまの画面から変更なし。</div>
+</div></div></div>
+
+<div><p class="cap">③ 開始局面の削除</p>
+<div class="ph"><div class="bar"><span>定跡</span><span>反転</span></div>
+<div class="board">盤</div>
+<div class="nav"><span>‹</span><span>検討開始局面</span><span>›</span></div>
+<div class="tabs"><div class="on">定跡</div><div>対局 (20)</div><div>局面ラベル</div><div>検討</div></div>
+<div class="body"><div style="height:120px"></div></div>
+<div class="dim"><div class="dlg"><h4>この開始局面を削除しますか？</h4><p>この開始局面と、ほかの開始局面からは辿れない手順を削除します。</p><div class="btns"><span class="b">キャンセル</span><span class="b del">削除</span></div></div></div>
+</div></div>
+</div>
+</body></html>
