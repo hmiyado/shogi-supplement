@@ -123,12 +123,30 @@ class StudyControllerTest {
         assertTrue(controller.studyState.value!!.canDeleteBranch)
         assertTrue(controller.deleteBranchForPosition(startSfen, listOf("2g2f")))
         assertEquals(emptyList(), controller.studyState.value?.moves)
-        assertEquals(emptyList(), controller.studyState.value?.displayLine)
+        assertEquals(listOf("7g7f"), controller.studyState.value?.displayLine)
         assertNull(controller.currentTree()?.notesAt(listOf("2g2f", "8c8d")))
         assertNotNull(controller.currentTree()?.notesAt(listOf("7g7f")))
         assertFalse(controller.deleteBranchForPosition(startSfen, listOf("2g2f")))
         controller.dispose()
     }
+    @Test
+    fun `分岐を削除すると残った兄弟の手順が表示手順に続き次へ進める`() {
+        val initial = StudyTree().withMovePlayed(emptyList(), "7g7f", 1)
+            .withMovePlayed(listOf("7g7f"), "3c3d", 2)
+            .withMovePlayed(listOf("7g7f", "3c3d"), "2g2f", 3)
+            .withMovePlayed(listOf("7g7f"), "8c8d", 4)
+        val (controller, _) = newController()
+        controller.startStudy(startSfen, false, false, 0, null, 0, noOrigin, initialTree = initial, protectedMoves = emptyList())
+        controller.navigateToMoves(listOf("7g7f", "8c8d"))
+        assertTrue(controller.deleteBranchForPosition(startSfen, listOf("7g7f", "8c8d")))
+        val state = controller.studyState.value!!
+        assertEquals(listOf("7g7f"), state.moves)
+        assertEquals(listOf("7g7f", "3c3d", "2g2f"), state.displayLine)
+        controller.onChipTapped(2)
+        assertEquals(listOf("7g7f", "3c3d"), controller.studyState.value!!.moves)
+        controller.dispose()
+    }
+
     @Test
     fun `保存済みツリーを読み込んで着手編集を保存用に取り出せる`() {
         val initial = StudyTree().withMovePlayed(emptyList(), "7g7f", 500)

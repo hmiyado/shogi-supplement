@@ -130,9 +130,10 @@ class StudyController(
         if (nodeId != null && current.nodeId != nodeId) return false
         if (current.baseSfen != baseSfen || current.moves != moves || !current.canDeleteBranch) return false
         val tree = treesByOrigin[baseSfen] ?: return false
-        treesByOrigin[baseSfen] = tree.withoutBranch(moves)
+        val pruned = tree.withoutBranch(moves)
+        treesByOrigin[baseSfen] = pruned
         val parent = moves.dropLast(1)
-        applyMoves(current.copy(displayLine = parent), parent)
+        applyMoves(current.copy(displayLine = pruned.continuation(parent)), parent)
         onTreeChanged()
         return true
     }
