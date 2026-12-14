@@ -15,6 +15,8 @@ ISSUER_ID = ENV.fetch("ASC_ISSUER_ID", "9f6a60f5-d95c-484a-9c8c-574f65a93b7b")
 TEAM_ID = "C8DX3743C6"
 BUNDLE_ID = "dev.miyado.shogisupplement.ios"
 PROFILE_NAME = "shogisup ios appstore"
+SHARE_EXTENSION_BUNDLE_ID = "#{BUNDLE_ID}.ShareExtension"
+SHARE_EXTENSION_PROFILE_NAME = "shogisup ios share appstore"
 ARCHIVE_PATH = File.join(IOS_PROJECT_DIR, "build/testflight/shogisup.xcarchive")
 
 # scripts/ExportOptions-testflight.plist と署名設定は同じだが、destinationは
@@ -32,7 +34,10 @@ EXPORT_OPTIONS = {
   destination: "export",
   signingStyle: "manual",
   signingCertificate: "Apple Distribution",
-  provisioningProfiles: { BUNDLE_ID => PROFILE_NAME },
+  provisioningProfiles: {
+    BUNDLE_ID => PROFILE_NAME,
+    SHARE_EXTENSION_BUNDLE_ID => SHARE_EXTENSION_PROFILE_NAME
+  },
   teamID: TEAM_ID
 }.freeze
 
@@ -113,7 +118,7 @@ platform :ios do
       export_options: EXPORT_OPTIONS.dup,
       xcargs: "CURRENT_PROJECT_VERSION=#{build_number} MARKETING_VERSION=#{version_name} " \
               "DEVELOPMENT_TEAM=#{TEAM_ID} " \
-              "CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates " \
+              "-allowProvisioningUpdates " \
               "-authenticationKeyID #{KEY_ID} -authenticationKeyIssuerID #{ISSUER_ID}",
       # 認証引数はapp_store_connect_api_key設定時にgymが自動付与するため
       # ここで渡すと-authenticationKeyIDの二重指定でxcodebuildが失敗する。

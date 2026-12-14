@@ -161,6 +161,11 @@ targets:
           "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/../ui/build/bin/iosArm64/releaseFramework"
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENGINELESS"
           OTHER_LDFLAGS: "-framework SharedUi -lsqlite3 -lc++ -ObjC"
+          # Why not 自動署名: コマンドラインのxcodebuildはXcodeのアカウント認証を使えず、
+          # 拡張のプロファイルを作れない。ストア提出用の構成だけ配布用プロファイルを固定する。
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: shogisup ios appstore
           SWIFT_OPTIMIZATION_LEVEL: -Osize
           DEAD_CODE_STRIPPING: YES
           STRIP_INSTALLED_PRODUCT: YES
@@ -397,6 +402,9 @@ targets:
         Release-Engineless:
           SWIFT_OPTIMIZATION_LEVEL: -Osize
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENGINELESS"
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: shogisup ios share appstore
     postBuildScripts:
       - name: "Mark ShareExtension as Dev (Debug only)"
         inputFiles:
