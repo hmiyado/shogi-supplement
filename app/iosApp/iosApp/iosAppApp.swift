@@ -33,11 +33,6 @@ struct iosAppApp: App {
         // WasmStudyHost の init で WasmStudyBridge へ実処理のクロージャを登録する
         // （対話的解析。WasmAnalysisHostと同じ理由で起動時に一度参照する）。
         _ = WasmStudyHost.shared
-        // 検討モード・ドリル等の対話的解析（単発局面）向けWASMバイナリのローカルキャッシュの取得を
-        // 裏で開始する（進捗UIは無し。準備できるまで対話的解析はサーバーへ向かう。
-        // KentoAssetCache KDoc参照）。エンジン入り版でも起動コストは無視できるため常に呼ぶ
-        // （実際に使われるのはengineless版のみ。WasmStudyEngine.kt参照）。
-        KentoAssetCache.shared.start()
         Self.seedPasteboardForUITestIfNeeded()
         SharedKifInbox.consumeIfPresent()
     }
@@ -102,6 +97,7 @@ struct iosAppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onAppear { KentoStartup.schedule() }
                 .onOpenURL { _ in
                     SharedKifInbox.consumeIfPresent()
                 }
@@ -111,5 +107,25 @@ struct iosAppApp: App {
                     }
                 }
         }
+    }
+}
+
+@MainActor
+private final class KentoStartup {
+    private var firstTick = true
+
+    static func schedule() {
+        let link = CADisplayLink(target: KentoStartup(), selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        // onAppear と最初のコールバックは初回フレームの描画前にも呼ばれる。
+        if firstTick {
+            firstTick = false
+            return
+        }
+        link.invalidate()
+        KentoAssetCache.shared.start()
     }
 }

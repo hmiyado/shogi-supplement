@@ -14,7 +14,7 @@ import Foundation
 /// 進捗UIは持たず、準備状態は [state]（`.notReady`/`.downloading`/`.ready`）で公開する。
 ///
 /// 完全性は配信側のマニフェスト（docs/generate-kento-manifest.sh）のSHA-256と照合する。
-/// 保存済みの資産も起動ごとに照合し、壊れていれば取得し直す。
+/// 保存済み資産はファイル属性または期待ハッシュが変わると再照合する。
 ///
 /// Why not マニフェストが取れないときに未準備へ倒す: アプリの更新が配信側より先に
 /// 届くとマニフェストがまだ無い。その間はサイズ照合と存在確認だけで動かし、
@@ -53,7 +53,7 @@ final class KentoAssetCache {
         startedRefresh = true
         lock.unlock()
 
-        Task.detached(priority: .utility) { [weak self] in
+        Task.detached(priority: .background) { [weak self] in
             await self?.refresh()
         }
     }
@@ -266,13 +266,17 @@ final class KentoAssetCache {
         guard FileManager.default.fileExists(atPath: dir.path) else {
             return KentoAssetCachePolicy.LocalState(version: nil, isComplete: false)
         }
+        var verification = KentoVerification(directory: dir)
         let complete = expectedRelativePaths(version: version).allSatisfy { relativePath in
             let fileURL = dir.appendingPathComponent(relativePath)
             guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
             guard let expected = manifest?.expected(path: relativePath) else { return manifest == nil }
-            guard let actual = sha256Hex(fileAt: fileURL) else { return false }
-            return KentoAssetManifest.shared.matches(expected: expected, actual: actual)
+            return verification.verify(fileURL, relativePath: relativePath, expected: expected) {
+                guard let actual = sha256Hex(fileAt: fileURL) else { return false }
+                return KentoAssetManifest.shared.matches(expected: expected, actual: actual)
+            }
         }
+        if complete { verification.save() }
         return KentoAssetCachePolicy.LocalState(version: complete ? version : nil, isComplete: complete)
     }
 
