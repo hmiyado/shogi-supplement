@@ -14,7 +14,7 @@ cd app
 画面と対応するテストクラスは `androidApp/src/test/kotlin/**/…ScreenshotTest.kt` にある。
 どれが関係するか迷ったら、変更したComposable名でテストを検索する。
 
-意図した見た目の変更なら記録し直してから差分を目視する。
+意図した見た目の変更は、手元で仮記録して差分を目視する。
 
 ```sh
 ./gradlew :androidApp:recordRoborazziDebug --tests "*ReportViewer*"
@@ -23,6 +23,20 @@ git diff --stat androidApp/src/test/snapshots
 
 **記録し直したら、変更したつもりのない画像が混ざっていないか必ず確認する**
 （描画のゆらぎで無関係な画像が書き換わることがある。その場合は `git checkout` で戻す）。
+
+## 期待画像は Ubuntu CI の描画を基準にする
+
+盤の木目や半透明の塗りは、同じコードでも環境によって色にわずかな差が出る。
+手元と CI で結果が異なる場合は、次の手順で期待画像を確定する。
+
+1. 対象コミットの VRT 実行を GitHub Actions で開き、失敗した各シャードの
+   `vrt-comparison-shard-*` を取得する（保存期間は7日）。
+2. `outputs/roborazzi/*_compare.png` で旧画像・差分・実画像を確認する。
+   駒の位置や文字、レイアウトに意図しない変化があれば更新を止める。
+3. 確認した `*_actual.png` だけを、末尾の `_actual` を外して
+   `androidApp/src/test/snapshots/` の対応する PNG にコピーする。
+   環境差が疑われる場合は、同じコミットの別実行でも実画像が一致するか確認する。
+4. 変更ファイルを確認し、PR の VRT で全シャードの成功を確認する。
 
 ## 全件はCIに任せる
 
