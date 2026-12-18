@@ -93,6 +93,8 @@ fun HomeScreen(
     /** 推定棋力カードのタップ（「?」アイコン部分を除く）。推定棋力詳細画面へ遷移する。 */
     onOpenStrengthDetail: () -> Unit = {},
     onOpenDrillRecordDetail: () -> Unit = {},
+    announcement: dev.miyado.shogisupplement.announcement.Announcement? = null,
+    onDismissAnnouncement: (String) -> Unit = {},
 ) {
     val labelHomeRepertoire = stringResource(Res.string.home_repertoire)
 
@@ -152,6 +154,9 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (announcement != null) {
+                item { AnnouncementBanner(announcement, onDismissAnnouncement) }
+            }
             if (onOpenRepertoire != null && !rootTabHost) {
                 item { TextButton(onClick = onOpenRepertoire) { Text(labelHomeRepertoire) } }
             }

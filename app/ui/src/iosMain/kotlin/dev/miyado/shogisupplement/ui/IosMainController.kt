@@ -68,6 +68,8 @@ import dev.miyado.shogisupplement.upload.GameDeleter
 import dev.miyado.shogisupplement.upload.UploadOrchestrator
 import dev.miyado.shogisupplement.util.currentEpochSeconds
 import dev.miyado.shogisupplement.util.sha256Hex
+import dev.miyado.shogisupplement.announcement.AnnouncementApi
+import dev.miyado.shogisupplement.announcement.Announcements
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
@@ -164,6 +166,20 @@ class IosMainController(
                 socketTimeoutMillis = STUDY_ANALYSIS_SOCKET_TIMEOUT_MS
             }
         }
+    }
+
+    val announcements by lazy {
+        val defaults = platform.Foundation.NSUserDefaults.standardUserDefaults
+        val key = "dismissedAnnouncements." + DebugBackendStore.namespace.orEmpty()
+        Announcements(
+            fetch = {
+                AnnouncementApi(
+                    checkNotNull(analysisBaseUrl), "ios", checkNotNull(analysisHttpClient),
+                ).fetch()
+            },
+            readDismissed = { defaults.stringArrayForKey(key)?.filterIsInstance<String>()?.toSet().orEmpty() },
+            saveDismissed = { defaults.setObject(it.toList(), forKey = key) },
+        )
     }
 
     private val gameShareBaseUrl = IosSupabaseConfig.loadGameShareBaseUrl() ?: analysisBaseUrl
@@ -376,6 +392,9 @@ class IosMainController(
      * そのまま反映するだけでよい（[ForceUpdatePolicyChecker] のKDoc参照）。
      */
     private fun checkForceUpdate() {
+        if (!analysisBaseUrl.isNullOrBlank()) {
+            scope.launch(kotlinx.coroutines.Dispatchers.Main) { announcements.refresh() }
+        }
         val checker = forceUpdatePolicyChecker ?: return
         scope.launch {
             try {

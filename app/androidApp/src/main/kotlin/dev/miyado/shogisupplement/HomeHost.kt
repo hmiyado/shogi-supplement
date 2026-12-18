@@ -23,7 +23,10 @@ fun HomeHost(
     val context = LocalContext.current
     val owner by vm.repertoireOwner.collectAsState()
     val games = dev.miyado.shogisupplement.ui.repertoire.rememberLabelledGames(state.pastGames, vm.repertoireRepository, owner?.id, vm.repertoireSync)
+    val announcements = (context.applicationContext as ShogiApp).announcements
     HomeScreen(
+        announcement = announcements.visible.collectAsState().value,
+        onDismissAnnouncement = announcements::dismiss,
         pastGames = games,
         isLoggedIn = state.isLoggedIn,
         strengthCard = state.strengthCard,
