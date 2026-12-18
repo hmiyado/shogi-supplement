@@ -234,6 +234,7 @@ fun Application.module(config: WorkerConfig) {
     )
 
     routing {
+        registerAnnouncementRoutes(AnnouncementRepository(restClient, config.supabaseUrl, config.supabaseServiceRoleKey)::active)
         registerAnalysisRoutes(service)
         registerTransferRoutes(transferService)
         registerTransferRoutes(mcpSessionService, path = "/v1/mcp/session")
