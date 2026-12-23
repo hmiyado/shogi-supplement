@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(33);
 insert into auth.users(id, instance_id, aud, role) values
  ('50000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000000','authenticated','authenticated');
 select is(public.admin_statistics_rollout()->>'stage','off','default off');
@@ -32,8 +32,9 @@ set local role authenticated;
 select is(public.statistics_stage(auth.uid()),'off','pause overrides trial');
 select ok(not public.delete_analysis_generation(repeat('a',64),'60000000-0000-0000-0000-000000000001',gen_random_uuid(),auth.uid()),'rollback retains protection');
 reset role;
-update public.statistics_rollout set paused=false;
-update public.statistics_overrides set stage='read' where user_id=auth.uid();
+select is(public.admin_statistics_rollout('{"version":1,"paused":false,"stage":"off","overrides":{"50000000-0000-0000-0000-000000000007":"read"}}')#>>'{overrides,50000000-0000-0000-0000-000000000007}','read','change account trial');
+select is(public.admin_statistics_rollout('{"version":2,"paused":false,"stage":"read","overrides":{}}')->'overrides','{}'::jsonb,'remove last override');
+select is(public.admin_statistics_rollout('{"version":3,"paused":false,"stage":"read","overrides":{}}')->>'version','4','save with no overrides');
 set local role authenticated;
 select throws_ok($$select public.complete_game_stats(auth.uid(),repeat('a',64),null,4,gen_random_uuid(),'{}')$$,'P0001','statistics writes disabled','read only');
 select ok(public.delete_stat_game(auth.uid(),repeat('a',64),'60000000-0000-0000-0000-000000000001',4,'60000000-0000-0000-0000-000000000002'),'delete');
