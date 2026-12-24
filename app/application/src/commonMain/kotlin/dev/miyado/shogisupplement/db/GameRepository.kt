@@ -142,6 +142,7 @@ interface GameRepository {
         timeControlRaw: String? = null,
         timeControlByoyomiRaw: String? = null,
         studyKif: String? = null,
+        restoredEngineMetaJson: String? = null,
     ): Long = error("Pending games are not supported by this repository")
 
     /** 解析結果を保存し、新しい game_id を返す。 */

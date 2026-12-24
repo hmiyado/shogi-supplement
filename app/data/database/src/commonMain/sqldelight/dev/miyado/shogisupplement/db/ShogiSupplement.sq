@@ -174,6 +174,9 @@ SELECT * FROM game ORDER BY analyzed_at DESC;
 getRecentGames:
 SELECT * FROM game ORDER BY analyzed_at DESC LIMIT ?;
 
+getAnalysisMetadata:
+SELECT engine_meta_json FROM game WHERE id = ?;
+
 getGameById:
 SELECT * FROM game WHERE id = ?;
 

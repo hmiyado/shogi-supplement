@@ -229,4 +229,6 @@ private fun dev.miyado.shogisupplement.api.analysis.EngineMetaJson.toAnalysisEng
         usiHash = usiHash,
         fvScale = fvScale,
         conditionName = conditionName,
+        engineId = engineId,
+        analysisVersion = analysisVersion,
     )

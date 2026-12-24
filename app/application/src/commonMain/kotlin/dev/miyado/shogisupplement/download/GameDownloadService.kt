@@ -31,6 +31,7 @@ data class ReconstructedGame(
     val ratingDeclaredAt: Long? = null,
     val sourcePlaceOverride: String?,
     val studyKif: String? = null,
+    val restoredEngineMetaJson: String? = null,
 )
 
 /** 1局ぶんの取込コールバックの結果。 */

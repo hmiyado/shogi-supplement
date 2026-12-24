@@ -37,6 +37,26 @@ import kotlinx.coroutines.test.runTest
 @OptIn(ExperimentalEncodingApi::class)
 class SupabaseGameDownloadServiceTest {
     @Test
+    fun restoredGameCarriesItsAnalysisVersion() = runTest {
+        val encoded = encryptedPrivateEnc(
+            "hash",
+            PrivateKifuFields(senteName = "太郎", goteName = "花子", extraHeaders = emptyMap(), comments = emptyList()),
+        )
+        var restored: String? = null
+        val rows = """[{"id":"row","content_hash":"hash","moves_usi":["7g7f"],"move_times":[null],"headers":{},"result":"投了","source_place":"other","side":"sente","private_enc":"$encoded","engine_meta":{"engine_id":"kurogane","analysis_version":2}}]"""
+        val progress = mutableListOf<Int>()
+        val outcome = service(rowsResponseEngine(rows)).downloadAndImport(
+            onProgress = { done, _ -> progress.add(done) },
+        ) {
+            restored = it.restoredEngineMetaJson
+            GameImportOutcome(true, 123)
+        }
+        assertEquals("""{"engine_id":"kurogane","analysis_version":2}""", restored)
+        assertEquals(GameDownloadOutcome.Completed(1, 1, 0), outcome)
+        assertEquals(listOf(0, 1), progress)
+    }
+
+    @Test
     fun `Web詳細は検討と基準原文を分離して復元し一覧には全文を含めない`() = runTest {
         val original = "1 ７六歩(77)\n2 投了"
         val edited = "1 ７六歩(77)\n*Webでコピーするメモ\n2 投了"
@@ -85,6 +105,7 @@ class SupabaseGameDownloadServiceTest {
         assertEquals(GameDownloadOutcome.Completed(1, 1, 0), result)
         assertEquals(original, imported?.kifText)
         assertEquals(edited, imported?.studyKif)
+        assertEquals("{}", imported?.restoredEngineMetaJson)
     }
 
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")

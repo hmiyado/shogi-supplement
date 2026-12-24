@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.report
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.ui.text.UiStrings
 
 import org.jetbrains.compose.resources.stringResource
@@ -112,10 +113,10 @@ fun BlunderCard(
                                 else UiStrings.blunderLossCp(cpBefore + cpAfter),
                 )
             }
-            evalDisplay == "wp" && cpBefore != null && cpAfter != null -> {
-                val beforeWp = DisplayWinProb.winProb(cpBefore)
-                val userAfterWp = DisplayWinProb.winProb(-cpAfter)
-                val lossWp = DisplayWinProb.lossWp(cpBefore, cpAfter)
+            evalDisplay == "wp" && report.analysisVersion != AnalysisVersion.UNSUPPORTED && cpBefore != null && cpAfter != null -> {
+                val beforeWp = DisplayWinProb.winProb(cpBefore, report.analysisVersion)
+                val userAfterWp = DisplayWinProb.winProb(-cpAfter, report.analysisVersion)
+                val lossWp = beforeWp - userAfterWp
                 EvalDisplay(
                     beforeLabel = "${formatFixed0(beforeWp * 100)}%",
                     afterLabel = "${formatFixed0(userAfterWp * 100)}%",

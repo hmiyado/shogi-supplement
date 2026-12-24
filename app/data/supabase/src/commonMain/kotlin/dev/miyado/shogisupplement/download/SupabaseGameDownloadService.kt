@@ -119,6 +119,8 @@ class SupabaseGameDownloadService(
             ReconstructedGame(
                 kifText = kifText,
                 studyKif = studyKif,
+                // 旧バックアップの来歴欠落も、新規取込とは区別して旧方式に固定する。
+                restoredEngineMetaJson = row.engineMeta?.toString() ?: "{}",
                 fileName = StoredText.restoredGameFileName(public.headers["開始日時"]),
                 contentHash = row.contentHash,
                 userSide = row.side,

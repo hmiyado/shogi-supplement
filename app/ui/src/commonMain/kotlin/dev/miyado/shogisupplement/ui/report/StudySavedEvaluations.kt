@@ -19,7 +19,7 @@ fun StudyTree.withSavedMainlineEvaluations(
     val rows = evaluations.associateBy { it.ply }
     fun value(ply: Int): StudyEvalState.Value? {
         val row = rows[ply] ?: return null
-        fun label(cp: Int?, mate: Int?, verified: Boolean) = PositionEvalDisplay.format(cp, mate, userIsGote, evalDisplay, ply, verified)
+        fun label(cp: Int?, mate: Int?, verified: Boolean) = PositionEvalDisplay.format(cp, mate, userIsGote, evalDisplay, ply, verified, row.analysisVersion)
         val primary = label(row.scoreCp, row.mateIn, row.mateVerified) ?: return null
         val board = runCatching { ShogiBoard.fromSfen(computeSfenAtStep(null, mainline, ply)) }.getOrNull()
         val candidates = listOf(row.bestUsi to primary, row.secondUsi to label(row.secondScoreCp, row.secondMateIn, row.secondMateVerified))

@@ -48,6 +48,35 @@ class AnalysisOrchestratorTest {
         return orchestrator to repository
     }
 
+    @Test
+    fun versionMustMatchBeforeSavingOrReanalyzing() = runBlocking {
+        val (_, repository) = newOrchestrator()
+        val coefficients = CoefficientTable.fromJson(resource(CoefficientTable.COEFFICIENTS_FILE_NAME))
+        var calls = 0
+        var meta: AnalysisEngineMeta? = null
+        fun analyzerFor(version: AnalysisVersion) = object : GameAnalyzer {
+            override val analysisVersion = version
+            override suspend fun analyzeGame(
+                moves: List<String>, forceReanalysis: Boolean, requestId: String?,
+                onPositionResult: ((Int, List<PvInfo>) -> Unit)?, onProgress: ((Int, Int) -> Unit)?,
+            ): GameAnalysisResult {
+                calls++
+                return GameAnalysisResult(List(moves.size + 1) { FakeEngine().analyze(moves.take(it), 1) }, meta)
+            }
+        }
+        suspend fun analyze(version: AnalysisVersion) = AnalysisOrchestrator(
+            repository = repository, coefTable = coefficients, analyzer = analyzerFor(version),
+        ).analyzeAndSave(fourMoveKif(), fileName = "mixed.kif", forceReanalysis = true)
+        kotlin.test.assertIs<AnalysisOrchestrator.Outcome.Failed>(analyze(AnalysisVersion.KUROGANE_V2))
+        assertEquals(0, repository.getAllGames().size)
+        meta = AnalysisEngineMeta("test", "eval", 400000, 1, 2, 128, 24, engineId = "kurogane", analysisVersion = 2)
+        val saved = kotlin.test.assertIs<AnalysisOrchestrator.Outcome.Completed>(analyze(AnalysisVersion.KUROGANE_V2))
+        assertEquals(AnalysisVersion.KUROGANE_V2, AnalysisVersion.read(repository.getGameById(saved.gameId)?.engineMetaJson))
+        meta = null
+        kotlin.test.assertIs<AnalysisOrchestrator.Outcome.Failed>(analyze(AnalysisVersion.LEGACY))
+        assertEquals(2, calls)
+    }
+
     private fun fourMoveKif(): String = listOf(
         "手合割：平手",
         "先手：太郎",

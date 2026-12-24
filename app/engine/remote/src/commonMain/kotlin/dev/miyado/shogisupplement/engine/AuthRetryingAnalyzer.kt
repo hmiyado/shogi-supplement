@@ -12,6 +12,8 @@ class AuthRetryingAnalyzer(
     private val delegate: GameAnalyzer,
     private val authRepository: AuthRepository,
 ) : GameAnalyzer {
+    override val analysisVersion: AnalysisVersion get() = delegate.analysisVersion
+
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun analyzeGame(
         moves: List<String>,

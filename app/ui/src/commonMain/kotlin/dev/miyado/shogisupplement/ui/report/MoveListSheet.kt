@@ -90,7 +90,8 @@ fun MoveListSheet(
                         PositionEvalDisplay.format(
                             scoreCp = row.scoreCp,
                             mateIn = row.mateIn,
-                mateVerified = row.mateVerified,
+                            mateVerified = row.mateVerified,
+                            version = row.analysisVersion,
                             userIsGote = userIsGote,
                             evalDisplay = evalDisplay,
                             ply = ply,

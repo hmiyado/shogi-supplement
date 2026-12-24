@@ -743,6 +743,7 @@ class IosMainController(
             contentHash = game.contentHash,
             sourcePlaceOverride = game.sourcePlaceOverride,
             studyKif = game.studyKif,
+            restoredEngineMetaJson = game.restoredEngineMetaJson,
         )
         return when (outcome) {
             is GameImporter.Outcome.Imported -> GameImportOutcome(success = true, gameId = outcome.gameId)

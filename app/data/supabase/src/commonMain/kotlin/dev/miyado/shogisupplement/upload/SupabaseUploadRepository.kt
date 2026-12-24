@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.upload
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.crypto.PrivateEncCodec
 import dev.miyado.shogisupplement.crypto.TransferSecretKeys
 import dev.miyado.shogisupplement.crypto.TransferSecretManager
@@ -207,6 +208,9 @@ class SupabaseUploadRepository(
         reports: List<BlunderRecord>,
         send: suspend (UploadedGamePayload) -> UploadResult,
     ): UploadResult {
+        if (AnalysisVersion.read(game.engineMetaJson) != AnalysisVersion.LEGACY) {
+            return UploadResult.Failure("Unsupported analysis version")
+        }
         val kifText = game.kifText
             ?: return UploadResult.Failure("KIF原文が無いため v2 形式でアップロードできません（旧解析）")
         return try {

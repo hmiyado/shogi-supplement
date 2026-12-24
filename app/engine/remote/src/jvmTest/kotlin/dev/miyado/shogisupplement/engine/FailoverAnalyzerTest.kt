@@ -10,6 +10,19 @@ import kotlin.test.assertTrue
 
 /** [FailoverAnalyzer] の単体テスト。 */
 class FailoverAnalyzerTest {
+    @Test
+    fun differentAnalysisVersionDoesNotReplaceFailedPrimary() = runBlocking {
+        val delegate = ScriptedAnalyzer(listOf({ throw RemoteAnalysisException.ConnectionLost("timeout") }))
+        val primary = object : GameAnalyzer by delegate {
+            override val analysisVersion = AnalysisVersion.KUROGANE_V2
+        }
+        val fallback = ScriptedAnalyzer(listOf({ fakeResult }))
+        val analyzer = FailoverAnalyzer(primary, fallback)
+        assertEquals(AnalysisVersion.KUROGANE_V2, analyzer.analysisVersion)
+        assertFailsWith<RemoteAnalysisException.ConnectionLost> { analyzer.analyzeGame(listOf("7g7f")) }
+        assertEquals(0, fallback.callCount)
+    }
+
 
     /** 呼び出しごとに [responses] を先頭から1つずつ消費して返す/投げる GameAnalyzer。 */
     private class ScriptedAnalyzer(private val responses: List<() -> GameAnalysisResult>) : GameAnalyzer {

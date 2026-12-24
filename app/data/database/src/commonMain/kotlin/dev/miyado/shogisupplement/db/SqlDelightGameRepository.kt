@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.db
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.board.ShogiBoard
 import dev.miyado.shogisupplement.board.ShogiMove
 import dev.miyado.shogisupplement.kifu.KifuDecomposer
@@ -199,6 +200,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
         timeControlRaw: String?,
         timeControlByoyomiRaw: String?,
         studyKif: String?,
+        restoredEngineMetaJson: String?,
     ): Long = database.transactionWithResult {
         database.shogiSupplementQueries.insertGame(
             file_name = fileName,
@@ -228,7 +230,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
             gote_rating = goteRating,
             time_control_raw = timeControlRaw,
             time_control_byoyomi_raw = timeControlByoyomiRaw,
-            engine_meta_json = null,
+            engine_meta_json = restoredEngineMetaJson,
         )
         val gameId = database.shogiSupplementQueries.getLastInsertRowId().executeAsOne()
         if (studyKif != null) {
@@ -275,6 +277,17 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
 
         return database.transactionWithResult {
             val existing = database.shogiSupplementQueries.getGameByHash(contentHash).executeAsOneOrNull()
+            val version = AnalysisVersion.read(engineMetaJson)
+            check(version != AnalysisVersion.UNSUPPORTED)
+            if (existing != null) {
+                // 同一棋譜の上書きは問題と解答も消す。復元した未解析棋譜には旧方式のデータが残る。
+                val pending = existing.analysis_status == GameAnalysisStatus.PENDING.wireValue
+                if (!pending || existing.engine_meta_json != null || existing.uploaded_at != null ||
+                    database.analysisRemoteBaseQueries.hasRemoteBase(existing.id).executeAsOne()
+                ) {
+                    check(AnalysisVersion.read(existing.engine_meta_json) == version)
+                }
+            }
             val replaceId = existing?.id
             if (replaceId == null) {
                 database.shogiSupplementQueries.insertGame(
@@ -645,10 +658,11 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
 
     /** 指定ゲームの悪手レポートリストを返す（ply昇順）。 */
     override fun getReports(gameId: Long): List<BlunderRecord> {
+        val version = database.analysisVersion(gameId)
         return database.shogiSupplementQueries
             .getBlundersByGameId(gameId)
             .executeAsList()
-            .map { it.toBlunderRecord() }
+            .map { it.toBlunderRecord().copy(analysisVersion = version) }
     }
 
     override fun getBlunderCounts(): Map<Long, Int> {
@@ -691,11 +705,13 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
 
     /** 指定ゲームの全局面評価値を ply 昇順で返す。 */
     override fun getPositionEvals(gameId: Long): List<PositionEvalRow> {
+        val version = database.analysisVersion(gameId)
         return database.shogiSupplementQueries
             .getPositionEvalsByGameId(gameId)
             .executeAsList()
             .map {
                 PositionEvalRow(
+                    analysisVersion = version,
                     ply = it.ply.toInt(),
                     scoreCp = it.score_cp?.toInt(),
                     mateIn = it.mate_in?.toInt(),
@@ -921,3 +937,6 @@ internal fun tryConvertLegacySfen(sfenBefore: String): String? {
         null
     }
 }
+
+internal fun ShogiSupplementDatabase.analysisVersion(gameId: Long): AnalysisVersion =
+    AnalysisVersion.read(shogiSupplementQueries.getAnalysisMetadata(gameId).executeAsOneOrNull()?.engine_meta_json)

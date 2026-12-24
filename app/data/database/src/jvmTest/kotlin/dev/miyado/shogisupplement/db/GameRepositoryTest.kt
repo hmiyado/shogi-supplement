@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.db
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.miyado.shogisupplement.classify.ClassificationResult
 import dev.miyado.shogisupplement.judge.Judgement
@@ -17,6 +18,53 @@ import kotlin.test.assertTrue
  * インメモリSQLiteで保存・重複検出・復元を検証する。
  */
 class GameRepositoryTest {
+    @Test
+    fun mixedVersionsKeepPreviousAnalysisAndAttempts() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        ShogiSupplementDatabase.Schema.create(driver)
+        val db = ShogiSupplementDatabase(driver)
+        val repo = SqlDelightGameRepository(db)
+        val drill = SqlDelightDrillRepository(db)
+        val original = GameRepository.AnalysisSaveRequest(
+            fileName = "old.kif", contentHash = "before", moves = listOf("7g7f"),
+            headers = emptyMap(), reports = listOf(sampleReport().copy(ply = 1)), rating = 1000,
+            coefVersion = "old", positionEvalRows = listOf(PositionEvalRow(0, 500, null)),
+        )
+        val meta = """{"engine_id":"kurogane","analysis_version":2}"""
+        val oldId = repo.saveAnalysisAtomically(original)
+        val problem = repo.getReports(oldId).single()
+        val attempt = drill.saveDrillAttempt(problem.id, "7g7f", true, 0.0)
+        val before = repo.getAnalysisUploadSnapshot(oldId)
+        val updated = original.copy(engineMetaJson = meta, coefVersion = "new")
+        assertFailsWith<IllegalStateException> { repo.saveAnalysisAtomically(updated) }
+        assertEquals(before, repo.getAnalysisUploadSnapshot(oldId))
+        assertEquals(attempt, drill.getDrillAttempts(problem.id).single().id)
+        assertEquals(AnalysisVersion.LEGACY, repo.getPositionEvals(oldId).single().analysisVersion)
+
+        val fresh = updated.copy(contentHash = "after")
+        val pending = repo.savePendingGame("new.kif", "after", original.moves, emptyMap(), kifText = "test", userSide = "sente")
+        assertEquals(pending, repo.saveAnalysisAtomically(fresh))
+        assertFailsWith<IllegalStateException> { repo.saveAnalysisAtomically(fresh.copy(engineMetaJson = null)) }
+        val reopened = SqlDelightGameRepository(ShogiSupplementDatabase(driver))
+        assertEquals(meta, reopened.getGameById(pending)?.engineMetaJson)
+        assertEquals(AnalysisVersion.KUROGANE_V2, reopened.getPositionEvals(pending).single().analysisVersion)
+        val newProblem = reopened.getReports(pending).single()
+        assertEquals(AnalysisVersion.KUROGANE_V2, newProblem.analysisVersion)
+        assertEquals(newProblem, drill.getBlunderById(newProblem.id))
+        val restored = repo.savePendingGame("restore.kif", "restore", original.moves, emptyMap(), kifText = "test", userSide = "sente")
+        repo.confirmRestoredGame(restored, "owner", "generation", 100)
+        assertFailsWith<IllegalStateException> { repo.saveAnalysisAtomically(updated.copy(contentHash = "restore")) }
+        assertEquals(GameAnalysisStatus.PENDING, repo.getGameById(restored)?.analysisStatus)
+        assertEquals(restored, repo.saveAnalysisAtomically(original.copy(contentHash = "restore")))
+        val remote = repo.savePendingGame(
+            "remote.kif", "remote", original.moves, emptyMap(), kifText = "test", userSide = "sente",
+            restoredEngineMetaJson = meta,
+        )
+        assertFailsWith<IllegalStateException> { repo.saveAnalysisAtomically(original.copy(contentHash = "remote")) }
+        assertEquals(remote, repo.saveAnalysisAtomically(updated.copy(contentHash = "remote")))
+        driver.close()
+    }
+
     @Test
     fun `19sqmは既存の検討編集を未送信として引き継ぐ`() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)

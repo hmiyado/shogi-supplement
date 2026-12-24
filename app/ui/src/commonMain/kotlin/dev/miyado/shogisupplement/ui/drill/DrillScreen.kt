@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.drill
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 
 import dev.miyado.shogisupplement.ui.text.text
 
@@ -460,6 +461,7 @@ fun DrillResultContent(
                     sign = -1,
                 )
                 else -> PositionEvalDisplay.format(
+                    version = blunder.analysisVersion,
                     scoreCp = senteCp,
                     mateIn = null,
                     userIsGote = userIsGote,
@@ -470,6 +472,7 @@ fun DrillResultContent(
             val missedMateInValue = blunder.missedMateIn?.toInt()
             if (missedMateInValue != null) {
                 PositionEvalDisplay.format(
+                    version = blunder.analysisVersion,
                     scoreCp = null,
                     mateIn = if (moverIsGote) -missedMateInValue else missedMateInValue,
                     userIsGote = userIsGote,
@@ -743,8 +746,9 @@ fun DrillResultContent(
                                     UiStrings.blunderLossCp(cpLoss)
                                 }
                             }
-                            evalDisplay == "wp" && cpBefore != null && cpAfter != null -> {
-                                val displayLoss = DisplayWinProb.lossWp(cpBefore.toInt(), cpAfter.toInt())
+                            evalDisplay == "wp" && blunder.analysisVersion != AnalysisVersion.UNSUPPORTED && cpBefore != null && cpAfter != null -> {
+                                val displayLoss = DisplayWinProb.winProb(cpBefore.toInt(), blunder.analysisVersion) -
+                                    DisplayWinProb.winProb(-cpAfter.toInt(), blunder.analysisVersion)
                                 "−${formatFixed1(displayLoss * 100)}%"
                             }
                             !result.lossWp.isNaN() && result.lossWp > 0.0 -> {

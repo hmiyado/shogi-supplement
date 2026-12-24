@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.download
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.auth.AuthRepository
 import dev.miyado.shogisupplement.board.ShogiBoard
 import dev.miyado.shogisupplement.board.ShogiMove
@@ -68,7 +69,8 @@ class SupabaseGameSummaryService(
         } catch (_: IllegalArgumentException) {
             return GameDetailOutcome.NetworkError("game_decryption_failed")
         }
-        val reports = row.analysisJson.orEmpty().map { it.toBlunderRecord(row.movesUsi) }
+        val version = AnalysisVersion.read(game.engineMetaJson)
+        val reports = row.analysisJson.orEmpty().map { it.toBlunderRecord(row.movesUsi).copy(analysisVersion = version) }
         return GameDetailOutcome.Loaded(GameDetail(game, reports))
     }
 

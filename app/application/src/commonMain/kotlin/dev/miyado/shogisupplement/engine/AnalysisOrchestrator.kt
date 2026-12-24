@@ -86,6 +86,13 @@ class AnalysisOrchestrator(
                 return Outcome.Completed(existingId, alreadyExisted = true)
             }
 
+            val version = analyzer.analysisVersion
+            check(version != AnalysisVersion.UNSUPPORTED)
+            if (existing != null && (existing.analysisStatus == dev.miyado.shogisupplement.db.GameAnalysisStatus.COMPLETED ||
+                    existing.engineMetaJson != null || existing.uploadedAt != null)
+            ) {
+                check(AnalysisVersion.read(existing.engineMetaJson) == version)
+            }
             val game = KifParser().parse(kifContent)
 
             // Why not 届いた順にそのまま渡す: 並列ワーカーの完了はまとまって届くため、
@@ -115,6 +122,7 @@ class AnalysisOrchestrator(
             }
             val allPv = analyzed.positions
             val engineMetaJson = analyzed.engineMeta?.let { Json.encodeToString(it) }
+            check(AnalysisVersion.read(engineMetaJson) == version)
 
             // 再解析なしで第2候補まで判定できるよう、MultiPV=2の結果を保持する。
             val evals = allPv.map { pvList -> pvList.toPositionEval() }

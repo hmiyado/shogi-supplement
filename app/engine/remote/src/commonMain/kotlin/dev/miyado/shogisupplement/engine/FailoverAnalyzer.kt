@@ -13,6 +13,8 @@ class FailoverAnalyzer(
     private val fallbackAnalyzer: GameAnalyzer,
     private val shouldFallback: (RemoteAnalysisException) -> Boolean = ::defaultShouldFailover,
 ) : GameAnalyzer {
+    override val analysisVersion: AnalysisVersion get() = delegate.analysisVersion
+
     override suspend fun analyzeGame(
         moves: List<String>,
         forceReanalysis: Boolean,
@@ -29,7 +31,7 @@ class FailoverAnalyzer(
                 onProgress = onProgress,
             )
         } catch (e: RemoteAnalysisException) {
-            if (!shouldFallback(e)) throw e
+            if (!shouldFallback(e) || fallbackAnalyzer.analysisVersion != analysisVersion) throw e
             try {
                 fallbackAnalyzer.analyzeGame(
                     moves,

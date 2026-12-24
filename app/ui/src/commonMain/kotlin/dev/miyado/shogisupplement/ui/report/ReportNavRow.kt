@@ -229,9 +229,10 @@ internal fun rememberReportNavInfo(
 
     // 本譜タブの形勢サフィックス（position_eval がある局のみ）。
     // score_cp は先手視点保存なのでユーザーが後手なら符号反転する。
-    val mainlineEvalLabel = remember(clampedPly, evalDisplay, positionEvals) {
+    val mainlineEvalLabel = remember(clampedPly, evalDisplay, positionEvals, game.userSide) {
         positionEvals.firstOrNull { it.ply == clampedPly }?.let { row ->
             PositionEvalDisplay.format(
+                version = row.analysisVersion,
                 scoreCp = row.scoreCp,
                 mateIn = row.mateIn,
                 mateVerified = row.mateVerified,
@@ -277,6 +278,7 @@ internal fun rememberReportNavInfo(
                     sign = -1,
                 )
                 else -> PositionEvalDisplay.format(
+                    version = selectedBlunder.analysisVersion,
                     scoreCp = senteCp,
                     mateIn = null,
                     userIsGote = userIsGote,
@@ -287,6 +289,7 @@ internal fun rememberReportNavInfo(
             val missedMateIn = selectedBlunder.missedMateIn?.toInt()
             if (missedMateIn != null) {
                 PositionEvalDisplay.format(
+                    version = selectedBlunder.analysisVersion,
                     scoreCp = null,
                     mateIn = if (moverIsGote) -missedMateIn else missedMateIn,
                     userIsGote = userIsGote,

@@ -14,6 +14,8 @@ data class AnalysisEngineMeta(
     @SerialName("usi_hash") val usiHash: Int,
     @SerialName("fv_scale") val fvScale: Int,
     @SerialName("condition_name") val conditionName: String = "",
+    @SerialName("engine_id") val engineId: String? = null,
+    @SerialName("analysis_version") val analysisVersion: Int? = null,
 )
 
 /** 1局の全局面解析と、その解析に使った来歴。 */
@@ -31,6 +33,8 @@ data class GameAnalysisResult(
  * 同じ棋譜からは同じ結果が返る。
  */
 interface GameAnalyzer {
+    val analysisVersion: AnalysisVersion get() = AnalysisVersion.LEGACY
+
 
     /** @param moves 棋譜のUSI手列。 @param onPositionResult 局面ごとの結果。 @param onProgress 進捗。 @return 局面順のMultiPV結果と解析来歴。 */
     suspend fun analyzeGame(

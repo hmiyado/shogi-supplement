@@ -11,6 +11,9 @@ INSERT OR REPLACE INTO analysis_remote_base(game_id, user_id, generation) VALUES
 getBase:
 SELECT user_id, generation FROM analysis_remote_base WHERE game_id = ? AND user_id = ?;
 
+hasRemoteBase:
+SELECT EXISTS(SELECT 1 FROM analysis_remote_base WHERE game_id = ?);
+
 deleteBases:
 DELETE FROM analysis_remote_base WHERE game_id = ?;
 

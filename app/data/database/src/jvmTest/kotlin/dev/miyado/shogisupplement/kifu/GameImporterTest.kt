@@ -19,7 +19,9 @@ class GameImporterTest {
         val edited = "1 ７六歩(77)\n*検討メモ\n2 投了"
         val success = assertIs<GameImporter.Outcome.Imported>(importer.importGame(
             original, "restore.kif", "sente", contentHash = "restore", studyKif = edited,
+            restoredEngineMetaJson = """{"engine_id":"kurogane","analysis_version":2}""",
         ))
+        assertEquals("""{"engine_id":"kurogane","analysis_version":2}""", repository.getGameById(success.gameId)?.engineMetaJson)
         assertEquals(original, repository.getGameById(success.gameId)?.kifText)
         assertEquals(edited, repository.getStudyKif(success.gameId))
         repository.updateUploadedAt(success.gameId, 100)

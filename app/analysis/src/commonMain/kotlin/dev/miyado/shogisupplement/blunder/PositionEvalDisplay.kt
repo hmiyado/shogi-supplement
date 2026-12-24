@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.blunder
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import kotlin.math.roundToInt
 
 /**
@@ -42,7 +43,22 @@ object PositionEvalDisplay {
         evalDisplay: String,
         ply: Int? = null,
         mateVerified: Boolean = true,
+        version: AnalysisVersion = AnalysisVersion.LEGACY,
     ): EvalLabel? {
+        if (evalDisplay == "wp" && version == AnalysisVersion.UNSUPPORTED) return null
+        if (evalDisplay == "wp" && version == AnalysisVersion.KUROGANE_V2) {
+            val senteProbability = when {
+                mateIn == 0 && mateVerified && ply != null -> if (ply % 2 == 0) 0.0 else 1.0
+                mateIn == 0 -> null
+                mateIn != null -> KuroganeWinProb.forMover(Score.Mate(mateIn, mateVerified))
+                scoreCp != null -> KuroganeWinProb.forMover(Score.Cp(scoreCp))
+                else -> null
+            }
+            if (senteProbability != null) {
+                val p = if (userIsGote) 1 - senteProbability else senteProbability
+                return EvalLabel(EvalText.WinProbability((p * 100).roundToInt()), p.compareTo(0.5))
+            }
+        }
         // 詰み局面: 手数つきで「N手詰」。ユーザー視点の勝ち負けで符号を決める
         if (mateIn != null) {
             // mate_in=0: その局面の手番側が詰まされている。ply の奇偶から手番を特定する

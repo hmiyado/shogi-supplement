@@ -9,10 +9,13 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
 
     override fun getFirstDrillCandidate(): BlunderRecord? {
         val first = database.shogiSupplementQueries.getFirstDrillCandidate().executeAsOneOrNull() ?: return null
-        return first.toBlunderRecordOrNull()
+        val selected = first.toBlunderRecordOrNull()
             ?: database.shogiSupplementQueries.getDrillCandidatesOrdered().executeAsList()
                 .firstNotNullOfOrNull { it.toBlunderRecordOrNull() }
+        return selected?.withVersion()
     }
+
+    private fun BlunderRecord.withVersion() = copy(analysisVersion = database.analysisVersion(gameId))
 
     override fun getNextDrillQuestion(mode: DrillMode): DrillQuestionSelection = database.transactionWithResult {
         val queries = database.shogiSupplementQueries
@@ -24,7 +27,7 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
                     .firstNotNullOfOrNull { row -> row.toBlunderRecordOrNull() }
             }
         DrillQuestionSelection(
-            candidate = candidate,
+            candidate = candidate?.withVersion(),
             attemptCount = candidate?.let { queries.countAttemptsForQuestion(it.id).executeAsOne().toInt() } ?: 0,
             totalCandidates = if (candidate == null) 0 else countSelectableDrillCandidates(mateOnly),
         )
@@ -49,17 +52,18 @@ class SqlDelightDrillRepository(private val database: ShogiSupplementDatabase) :
     }
 
     override fun getDrillCandidatesByGame(gameId: Long): List<BlunderRecord> {
+        val version = database.analysisVersion(gameId)
         return database.shogiSupplementQueries
             .getDrillCandidatesByGame(gameId)
             .executeAsList()
-            .mapNotNull { it.toBlunderRecordOrNull() }
+            .mapNotNull { it.toBlunderRecordOrNull()?.copy(analysisVersion = version) }
     }
 
     override fun getBlunderById(id: Long): BlunderRecord? {
         return database.shogiSupplementQueries
             .getBlunderById(id)
             .executeAsOneOrNull()
-            ?.toBlunderRecord()
+            ?.toBlunderRecord()?.withVersion()
     }
 
     override fun saveDrillAttempt(

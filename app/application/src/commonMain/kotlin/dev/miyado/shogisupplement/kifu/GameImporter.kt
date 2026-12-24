@@ -21,6 +21,7 @@ class GameImporter(private val repository: GameRepository) {
         contentHash: String? = null,
         sourcePlaceOverride: String? = null,
         studyKif: String? = null,
+        restoredEngineMetaJson: String? = null,
     ): Outcome = try {
         val effectiveHash = contentHash ?: sha256Hex(kifContent)
         repository.getByHash(effectiveHash)?.let {
@@ -48,6 +49,7 @@ class GameImporter(private val repository: GameRepository) {
             timeControlRaw = game.headers["持ち時間"],
             timeControlByoyomiRaw = game.headers["秒読み"],
             studyKif = studyKif,
+            restoredEngineMetaJson = restoredEngineMetaJson,
         )
         Outcome.Imported(gameId, alreadyExisted = false)
     } catch (e: Exception) {

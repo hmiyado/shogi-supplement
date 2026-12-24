@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.db
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import kotlinx.serialization.Serializable
 
 enum class GameAnalysisStatus(val wireValue: String) {
@@ -103,6 +104,7 @@ data class BlunderRecord(
      * 悪手前局面の pv2 の評価値（手番側視点 cp。cpBefore と同じ toCp 準拠）。
      */
     val secondCp: Long? = null,
+    val analysisVersion: AnalysisVersion = AnalysisVersion.LEGACY,
 )
 
 /**
@@ -130,6 +132,7 @@ data class PositionEvalRow(
     val secondUsi: String? = null,
     val mateVerified: Boolean = false,
     val secondMateVerified: Boolean = mateVerified,
+    val analysisVersion: AnalysisVersion = AnalysisVersion.LEGACY,
 )
 
 /** 保存されている戦型タグを分解する。 */
