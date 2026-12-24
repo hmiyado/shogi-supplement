@@ -105,41 +105,51 @@ final class KentoAssetCache {
         }
     }
 
-    /// [version] の全ファイルを一時ディレクトリへ取得し、全ファイルの完全性を確認できたら
+    /// [version] の全ファイルを一時ディレクトリへ揃え、全ファイルの完全性を確認できたら
     /// 最終ディレクトリへ原子的に移動する（中断ダウンロードが「完全」な最終ディレクトリとして
-    /// 残らないようにするため）。
+    /// 残らないようにするため）。既存の最終ディレクトリに期待ハッシュと一致するファイルが
+    /// あれば再ダウンロードせず再利用する（JSのみ更新時に64MBのnn.binを取り直さないため）。
     private func downloadVersion(_ version: String, manifest: KentoAssetManifest.Parsed?) async throws -> URL {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("kento-assets-download-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
+        let existingDir = Self.finalDir(version: version)
         var completeFlags: [Bool] = []
 
         for name in Self.kentoFiles {
-            let ok = try await Self.downloadFile(
+            let relativePath = "kento/\(name)"
+            let ok = try await Self.fetchOrReuseFile(
                 from: Self.kentoBaseURL.appendingPathComponent(name),
-                to: tempDir.appendingPathComponent("kento", isDirectory: true).appendingPathComponent(name),
-                expectedHash: manifest?.expected(path: "kento/\(name)")
+                relativePath: relativePath,
+                existingDir: existingDir,
+                tempDir: tempDir,
+                expectedHash: manifest?.expected(path: relativePath)
             )
             completeFlags.append(ok)
         }
 
         // kento-assets/VERSION（マーカー。webapp-bridge.js の resolveAssetDirUrl が
         // ベースURL直下のこのファイルを読んでバージョン付きサブディレクトリを解決する）。
-        let versionMarkerOk = try await Self.downloadFile(
+        let versionPath = "kento-assets/VERSION"
+        let versionMarkerOk = try await Self.fetchOrReuseFile(
             from: Self.kentoAssetsBaseURL.appendingPathComponent("VERSION"),
-            to: tempDir.appendingPathComponent("kento-assets", isDirectory: true).appendingPathComponent("VERSION"),
-            expectedHash: manifest?.expected(path: "kento-assets/VERSION")
+            relativePath: versionPath,
+            existingDir: existingDir,
+            tempDir: tempDir,
+            expectedHash: manifest?.expected(path: versionPath)
         )
         completeFlags.append(versionMarkerOk)
 
         for name in Self.engineFiles {
-            let ok = try await Self.downloadFile(
+            let relativePath = "kento-assets/\(version)/\(name)"
+            let ok = try await Self.fetchOrReuseFile(
                 from: Self.kentoAssetsBaseURL.appendingPathComponent(version).appendingPathComponent(name),
-                to: tempDir.appendingPathComponent("kento-assets", isDirectory: true)
-                    .appendingPathComponent(version, isDirectory: true).appendingPathComponent(name),
-                expectedHash: manifest?.expected(path: "kento-assets/\(version)/\(name)")
+                relativePath: relativePath,
+                existingDir: existingDir,
+                tempDir: tempDir,
+                expectedHash: manifest?.expected(path: relativePath)
             )
             completeFlags.append(ok)
         }
@@ -167,37 +177,67 @@ final class KentoAssetCache {
         return finalDir
     }
 
-    /// 1ファイルを取得し [destination] へ書き込む。戻り値は
-    /// [KentoAssetCachePolicy.isFileComplete] によるサイズ照合の結果。
-    ///
-    /// HTTPステータスを明示的に確認する: `URLSession.data(from:)` は404等の非2xxでも
-    /// エラーを投げず「本文（例えばPagesの404 HTMLページ）」をそのまま返してしまう。
-    /// ステータスを見ずにサイズ照合だけに頼ると、404ページ自身のContent-Lengthと
-    /// 実バイト数は一致してしまうため「完全なファイル」と誤判定する。
+    /// 既存ファイルが期待ハッシュと一致すればコピーで再利用し、それ以外はストリーミング取得する。
+    private static func fetchOrReuseFile(
+        from url: URL,
+        relativePath: String,
+        existingDir: URL,
+        tempDir: URL,
+        expectedHash: String?
+    ) async throws -> Bool {
+        let destination = tempDir.appendingPathComponent(relativePath)
+        let existingFile = existingDir.appendingPathComponent(relativePath)
+        if let expectedHash,
+           FileManager.default.fileExists(atPath: existingFile.path),
+           let actual = Self.sha256Hex(fileAt: existingFile),
+           KentoAssetManifest.shared.matches(expected: expectedHash, actual: actual) {
+            do {
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                try FileManager.default.copyItem(at: existingFile, to: destination)
+                return true
+            } catch {
+                // コピー失敗時は通常のダウンロードへフォールバックする。
+                try? FileManager.default.removeItem(at: destination)
+            }
+        }
+        return try await Self.downloadFile(from: url, to: destination, expectedHash: expectedHash)
+    }
+
+    /// 1ファイルをディスクへ直接ストリーミング取得し、サイズとハッシュを検証してから [destination] へ移す。
+    /// Why not URLSession.data(from:): 評価関数nn.bin（約64MB）を丸ごとメモリへ載せると低メモリ端末で逼迫するため。
+    /// HTTPステータスも明示確認する（404ページ自身のContent-Lengthと実バイト数が一致する誤判定を防ぐ）。
     private static func downloadFile(from url: URL, to destination: URL, expectedHash: String?) async throws -> Bool {
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (tempFileURL, response) = try await URLSession.shared.download(from: url)
+        defer { try? FileManager.default.removeItem(at: tempFileURL) }
+
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw KentoAssetCacheError.httpError(url: url)
         }
         let declaredLength = http.expectedContentLength
         let declared: Int64? = declaredLength >= 0 ? declaredLength : nil
+        let attrs = try FileManager.default.attributesOfItem(atPath: tempFileURL.path)
+        let actualBytes = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+
+        let sizeOk = KentoAssetCachePolicy.shared.isFileComplete(
+            declaredContentLength: declared.map { KotlinLong(longLong: $0) },
+            actualBytes: actualBytes
+        )
+        guard sizeOk else { return false }
+
+        if let expectedHash {
+            guard let actualHash = Self.sha256Hex(fileAt: tempFileURL),
+                  KentoAssetManifest.shared.matches(expected: expectedHash, actual: actualHash) else {
+                return false
+            }
+        }
 
         try FileManager.default.createDirectory(
             at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        try data.write(to: destination, options: .atomic)
-
-        let sizeOk = KentoAssetCachePolicy.shared.isFileComplete(
-            declaredContentLength: declared.map { KotlinLong(longLong: $0) },
-            actualBytes: Int64(data.count)
-        )
-        guard sizeOk else { return false }
-        guard let expectedHash else { return true }
-        return KentoAssetManifest.shared.matches(expected: expectedHash, actual: Self.sha256Hex(data))
-    }
-
-    private static func sha256Hex(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        try FileManager.default.moveItem(at: tempFileURL, to: destination)
+        return true
     }
 
     /// 大きなファイル（評価関数nn.binは数十MB）を一度に読み込まずに済ませる。
@@ -205,8 +245,16 @@ final class KentoAssetCache {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
-        while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty {
-            hasher.update(data: chunk)
+        while true {
+            // Why autoreleasepool: NSFileHandle由来のDataが64MB分滞留するのを防ぐため。
+            let hasMore: Bool = autoreleasepool {
+                guard let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty else {
+                    return false
+                }
+                hasher.update(data: chunk)
+                return true
+            }
+            if !hasMore { break }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
