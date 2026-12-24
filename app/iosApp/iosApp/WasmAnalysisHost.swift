@@ -1,3 +1,4 @@
+import Sentry
 import SharedUi
 import UIKit
 import WebKit
@@ -27,6 +28,10 @@ final class WasmAnalysisHost: NSObject {
     private var isPageReady = false
     private var pendingRun: (movesJson: String, assetBaseUrl: String)?
 
+    var isWebViewActive: Bool {
+        currentWebView != nil
+    }
+
     private override init() {
         super.init()
         WasmAnalysisBridge.shared.startHandler = { [weak self] runId, movesJson, assetBaseUrl in
@@ -47,6 +52,11 @@ final class WasmAnalysisHost: NSObject {
         // 前回の実行がまだ残っていれば（通常は起きない。起きるのは前回がキャンセル漏れの時のみ）
         // 道連れで破棄してから新規に始める。1回の解析実行につきWKWebViewは1本。
         teardownWebView()
+
+        let physicalMemoryBytes = Int64(clamping: ProcessInfo.processInfo.physicalMemory)
+        if WasmMemoryPolicy.shared.shouldReleaseStudyHostOnQuit(physicalMemoryBytes: physicalMemoryBytes) {
+            WasmStudyHost.shared.releaseIfIdle()
+        }
 
         activeRunId = runId
         isPageReady = false
@@ -79,9 +89,15 @@ final class WasmAnalysisHost: NSObject {
         isPageReady = true
         guard let pending = pendingRun, let webView = currentWebView, let runId = activeRunId else { return }
         pendingRun = nil
+        let physicalMemoryBytes = Int64(clamping: ProcessInfo.processInfo.physicalMemory)
+        let workerCount = Int(WasmMemoryPolicy.shared.batchWorkerCount(physicalMemoryBytes: physicalMemoryBytes))
         webView.callAsyncJavaScript(
-            "window.__startAnalysis(movesJson, assetBaseUrl);",
-            arguments: ["movesJson": pending.movesJson, "assetBaseUrl": pending.assetBaseUrl],
+            "window.__startAnalysis(movesJson, assetBaseUrl, workerCount);",
+            arguments: [
+                "movesJson": pending.movesJson,
+                "assetBaseUrl": pending.assetBaseUrl,
+                "workerCount": workerCount,
+            ],
             in: nil,
             in: .page,
         ) { [weak self] result in
@@ -189,6 +205,9 @@ extension WasmAnalysisHost: WKNavigationDelegate {
     /// 二度と再開せず解析が無限に固まる。
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard webView === currentWebView, let runId = activeRunId else { return }
+        let crumb = Breadcrumb(level: .warning, category: "webkit")
+        crumb.message = "WasmAnalysisHost webViewWebContentProcessDidTerminate"
+        SentrySDK.addBreadcrumb(crumb)
         finishWithError(runId: runId, message: "WKWebViewのコンテンツプロセスが終了しました")
     }
 }

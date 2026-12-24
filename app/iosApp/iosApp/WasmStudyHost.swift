@@ -1,3 +1,4 @@
+import Sentry
 import SharedUi
 import UIKit
 import WebKit
@@ -6,7 +7,7 @@ import WebKit
 ///
 /// バッチ解析用の `WasmAnalysisHost`（1回の解析実行につきWKWebViewを1本生成し使い捨てる）とは
 /// 別クラスにする: 対話的解析は反復のたびにWKWebView生成・ページ読み込みのコストを払わないことが
-/// 目的そのもの（初回利用時に生成し、アプリ存命中は保持する）。境界・`SharedUi`
+/// 目的そのもの（通常端末では保持し、低メモリ端末では画面離脱やメモリ警告時に解放する）。境界・`SharedUi`
 /// （`WasmStudyBridge`）経由で橋渡しする。
 ///
 /// エンジンWASMバイナリ・ホストページはローカルキャッシュ（`KentoAssetCache`）から
@@ -24,6 +25,10 @@ final class WasmStudyHost: NSObject {
     private var _isPageReady = false
     private var _isWorkerReady = false
     private var busyRequestId: String?
+
+    var isWebViewActive: Bool {
+        webView != nil
+    }
 
     /// ページの読み込み完了状態（[KentoAssetCache.state] と同じくどのスレッドからでも
     /// 読める。書き込みは常にメインスレッドから）。
@@ -92,6 +97,26 @@ final class WasmStudyHost: NSObject {
                 self.warmUp()
             }
             return KotlinBoolean(bool: self.isWorkerReady)
+        }
+        WasmStudyBridge.shared.releaseHandler = { [weak self] in
+            let physicalMemoryBytes = Int64(clamping: ProcessInfo.processInfo.physicalMemory)
+            guard WasmMemoryPolicy.shared.shouldReleaseStudyHostOnQuit(physicalMemoryBytes: physicalMemoryBytes) else {
+                return
+            }
+            self?.releaseIfIdle()
+        }
+    }
+
+    /// 待機中のWebViewを破棄してメモリを解放する（解析実行中は中断しない）。
+    func releaseIfIdle() {
+        let release = { [weak self] in
+            guard let self, self.busyRequestId == nil, self.webView != nil else { return }
+            self.teardownWebView()
+        }
+        if Thread.isMainThread {
+            release()
+        } else {
+            DispatchQueue.main.async(execute: release)
         }
     }
 
@@ -274,9 +299,11 @@ extension WasmStudyHost: WKNavigationDelegate {
     }
 
     /// メモリ圧でWebContentプロセスが落ちたら常駐ホストを破棄し、次回利用時に再生成する。
-    /// 常駐ホストを破棄し、次回利用時に再生成する（[ensureWebView] が入り口）。
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard webView === self.webView else { return }
+        let crumb = Breadcrumb(level: .warning, category: "webkit")
+        crumb.message = "WasmStudyHost webViewWebContentProcessDidTerminate"
+        SentrySDK.addBreadcrumb(crumb)
         teardownWebView()
     }
 }

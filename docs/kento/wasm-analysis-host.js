@@ -27,7 +27,8 @@ window.onerror = function (message) {
 var activeHandle = null;
 
 // baseSfenArgは常に"startpos"固定（GameAnalyzer.analyzeGameは常に平手初期局面基準）。
-window.__startAnalysis = function (movesJson, assetBaseUrl) {
+// workerCountは省略可（省略時はwebapp-bridge.js既定の2並列）。
+window.__startAnalysis = function (movesJson, assetBaseUrl, workerCount) {
   window.kentoBridge.resolveAssetDirUrl(
     assetBaseUrl,
     function (assetDirUrl) {
@@ -46,6 +47,7 @@ window.__startAnalysis = function (movesJson, assetBaseUrl) {
           activeHandle = null;
           post("error", { message: message });
         },
+        workerCount,
       );
     },
     function (message) {

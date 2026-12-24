@@ -1195,6 +1195,7 @@ private fun IosDrillScreen(
             center.removeObserver(resignObserver)
             center.removeObserver(activeObserver)
             vm.setTimerPaused(true)
+            dev.miyado.shogisupplement.engine.WasmStudyBridge.releaseHandler?.invoke()
         }
     }
 
