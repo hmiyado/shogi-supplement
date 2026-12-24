@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -164,12 +165,16 @@ fun AddToRepertoireSheet(
         if (endPly < minEndPly) endPly = maxPly
     }
     val timelineKeys = remember(effectiveMoves) { buildGameSfenTimeline(effectiveMoves).map { exactPositionKey(it) } }
-    val addPlans = remember(candidates, reachableKeysByEntry, newStartIds, selectedTab, startPly, endPly, effectiveMoves, timelineKeys) {
-        if (selectedTab != 0) emptyMap()
-        else candidates.associate { candidate ->
-            val start = candidate.firstReachedPly ?: startPly
-            val reachable = reachableKeysByEntry[candidate.entry.id].orEmpty()
-            candidate.entry.id to candidate.document.planGameAddition(timelineKeys, effectiveMoves, reachable, start, endPly)
+    // Why not remember(candidates, ...): シートの中身は親より先に再構成されることがあり、
+    // 新しいcandidatesやselectedTabに古い計算結果が組み合わさる。
+    val addPlans by remember(movesUsi, initialEndPly) {
+        derivedStateOf {
+            if (selectedTab != 0) emptyMap()
+            else candidates.associate { candidate ->
+                val start = candidate.firstReachedPly ?: startPly
+                val reachable = reachableKeysByEntry[candidate.entry.id].orEmpty()
+                candidate.entry.id to candidate.document.planGameAddition(timelineKeys, effectiveMoves, reachable, start, endPly)
+            }
         }
     }
     val selectedPlan = selectedEntryId?.let { addPlans[it] }
