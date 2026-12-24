@@ -33,6 +33,9 @@ struct iosAppApp: App {
         // WasmStudyHost の init で WasmStudyBridge へ実処理のクロージャを登録する
         // （対話的解析。WasmAnalysisHostと同じ理由で起動時に一度参照する）。
         _ = WasmStudyHost.shared
+        #if ENGINELESS && canImport(KuroganeShogiC)
+        KuroganeAnalysisBridge.shared.open = { KuroganeAnalysisHost.open() }
+        #endif
         Self.seedPasteboardForUITestIfNeeded()
         SharedKifInbox.consumeIfPresent()
     }

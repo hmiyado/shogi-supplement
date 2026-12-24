@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.blunder
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -22,7 +23,7 @@ enum class BlunderType {
     /** 頓死: 詰みの無い局面から相手の詰み筋に入った（勝負が残る局面のみ） */
     SUDDEN_DEATH,
 
-    /** スイング: 500cp以上損 ∧ 指す前勝率5-95% ∧ 指した後マイナス */
+    /** スイング: 方式ごとの損失・形勢条件 ∧ 指した後マイナス */
     EVAL_SWING,
 }
 
@@ -58,7 +59,13 @@ object BlunderJudge {
     }
 
     /** 悪手を判定する。 @param before 指す前の手番側スコア。 @param after 指した後の相手側スコア。 @param moveUsi 実際のUSI手。 @param bestUsi 最善手のUSI。 */
-    fun judge(before: Score, after: Score, moveUsi: String? = null, bestUsi: String? = null): BlunderVerdict {
+    fun judge(
+        before: Score,
+        after: Score,
+        moveUsi: String? = null,
+        bestUsi: String? = null,
+        version: AnalysisVersion = AnalysisVersion.LEGACY,
+    ): BlunderVerdict {
         val cpBefore = toCp(before)
         val cpAfter = toCp(after)
         val lossCp = cpBefore + cpAfter
@@ -83,9 +90,11 @@ object BlunderJudge {
         ) {
             return BlunderVerdict(true, BlunderType.SUDDEN_DEATH, lossCp, wpBefore, wpAfter)
         }
-        val isSwing = lossCp >= LOSS_THRESHOLD_CP &&
-            wpBefore in 0.05..0.95 &&
-            cpAfter > 0 // 指した後、自分視点でマイナス
+        val isSwing = cpAfter > 0 && when (version) {
+            AnalysisVersion.KUROGANE_V2 -> lossCp >= 375 && cpBefore in -950..950
+            AnalysisVersion.LEGACY -> lossCp >= LOSS_THRESHOLD_CP && wpBefore in 0.05..0.95
+            AnalysisVersion.UNSUPPORTED -> error("Unsupported analysis version")
+        } // 指した後、自分視点でマイナス
         return if (isSwing) {
             BlunderVerdict(true, BlunderType.EVAL_SWING, lossCp, wpBefore, wpAfter)
         } else {

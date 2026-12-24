@@ -14,6 +14,49 @@ import kotlin.test.fail
 
 class AnalysisOrchestratorTest {
 
+    @Test
+    fun kuroganeSavesVersionedReportAndPreservesRating() = runBlocking {
+        val (_, repository, database) = newPvAwareOrchestrator()
+        val coef = CoefficientTable.fromJson(resource(CoefficientTable.COEFFICIENTS_FILE_NAME))
+        val commands = mutableListOf<String>()
+        var closed = false
+        val analyzer = KuroganeGameAnalyzer {
+            KuroganeGameAnalyzer.Session({ command ->
+                commands += command
+                if (commands.size == 1) """
+                    info depth 5 multipv 1 score cp 10 nodes 12 pv 2g2f 3c3d
+                    info depth 5 multipv 2 score cp 0 nodes 12 pv 7g7f
+                    info depth 6 multipv 1 score cp 0 nodes 100 pv 2g2f 8c8d
+                    info depth 7 multipv 1 score cp 120 lowerbound nodes 200 pv 7g7f
+                    bestmove 2g2f
+                """.trimIndent() else "info depth 4 score cp 375 nodes 123 pv 3c3d 7g7f\nbestmove 3c3d"
+            }, { closed = true })
+        }
+        val kif = singleMoveKif(listOf("手合割：平手", "先手：太郎", "後手：花子"))
+        var progressive = dev.miyado.shogisupplement.pipeline.ProgressiveReportState(
+            listOf("7g7f"), version = analyzer.analysisVersion,
+        )
+        val result = AnalysisOrchestrator(repository, coef, analyzer).analyzeAndSave(
+            kif, "local.kif", onPositionResult = { ply, rows -> progressive = progressive.withPosition(ply, rows) },
+        )
+        val id = (result as? AnalysisOrchestrator.Outcome.Completed)?.gameId ?: fail(result.toString())
+        assertEquals(listOf("position startpos", "position startpos moves 7g7f"), commands)
+        assertEquals(true, closed)
+        assertEquals(AnalysisVersion.KUROGANE_V2, repository.getGameById(id)?.storedAnalysisVersion())
+        assertEquals(listOf("2g2f", "8c8d"), progressive.revealedEvals.first().pv)
+        assertEquals(listOf("3c3d"), progressive.revealedEvals.last().pv)
+        assertEquals(setOf(1), progressive.revealedBlunderPlies)
+        assertEquals(1, repository.getReports(id).size)
+        val positions = database.shogiSupplementQueries.getPositionEvalsByGameId(id).executeAsList()
+        assertEquals(0L, positions.first().second_score_cp)
+        assertEquals(-375L, positions.last().score_cp)
+        val legacy = dev.miyado.shogisupplement.pipeline.ReportPipeline.analyze(
+            progressive.moves, progressive.revealedEvals, coef = coef,
+        )
+        assertEquals(0, legacy.reports.size)
+        assertEquals(legacy.estimatedRating.toLong(), repository.getGameById(id)?.rating)
+    }
+
     private class FakeEngine : Engine {
         override fun analyze(moves: List<String>, nodes: Int): List<PvInfo> = listOf(
             PvInfo(multipv = 1, score = Score.Cp(0), pv = emptyList(), nodes = 0L),

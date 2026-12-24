@@ -1,0 +1,11 @@
+include:
+  - project.yml
+targets:
+  iosApp:
+    dependencies:
+      - framework: build/kurogane/engine/ios/build_ios/KuroganeShogi.xcframework
+        embed: false
+    sources:
+      - path: build/kurogane/micro
+        type: folder
+        buildPhase: resources

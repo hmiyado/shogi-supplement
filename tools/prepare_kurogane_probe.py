@@ -22,11 +22,6 @@ def read_micro(directory):
 
 
 def prepare(repo, revision, micro, baseline, output):
-    def git(*args):
-        return subprocess.check_output(['git', '-C', str(repo), *args])
-
-    rev = git('rev-parse', '--verify', '--end-of-options', revision + '^{commit}').decode().strip()
-    assets = read_micro(micro)
     first = json.loads(baseline.read_text())
     if first.get('engine_kind', 'yaneuraou') != 'yaneuraou':
         raise ValueError('Expected a YaneuraOu baseline')
@@ -34,6 +29,20 @@ def prepare(repo, revision, micro, baseline, output):
         first[key] = str(Path(first[key]).resolve(strict=True))
     if not Path(first['binary']).is_file() or not (Path(first['evaluation']) / 'nn.bin').is_file():
         raise ValueError('Incomplete baseline')
+    rev = stage_ios_engine(repo, revision, micro, output)
+    profiles = [first] + [
+        dict(name=f'kurogane-micro-{scale}', engine_kind='kurogane_micro', engine_revision=rev,
+             evaluation=str((output / 'micro').resolve()), binary=str((output / 'kurogane_usi').resolve()),
+             fv_scale=scale) for scale in (24, 20)]
+    (output / 'profiles.json').write_text(json.dumps(profiles, indent=2) + '\n')
+
+
+def stage_ios_engine(repo, revision, micro, output):
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(repo), *args])
+
+    rev = git('rev-parse', '--verify', '--end-of-options', revision + '^{commit}').decode().strip()
+    assets = read_micro(micro)
     files = ['engine/ios/build_ios_xcframework.sh',
              'engine/cpp/c_api.cpp', 'engine/cpp/usi_main.cpp']
     entries = git('ls-tree', '-r', '--name-only', rev, 'engine/cpp').decode().splitlines()
@@ -53,11 +62,7 @@ def prepare(repo, revision, micro, baseline, output):
     (output / 'micro').mkdir()
     for name, data in assets.items():
         (output / 'micro' / name).write_bytes(data)
-    profiles = [first] + [
-        dict(name=f'kurogane-micro-{scale}', engine_kind='kurogane_micro', engine_revision=rev,
-             evaluation=str((output / 'micro').resolve()), binary=str((output / 'kurogane_usi').resolve()),
-             fv_scale=scale) for scale in (24, 20)]
-    (output / 'profiles.json').write_text(json.dumps(profiles, indent=2) + '\n')
+    return rev
 
 
 if __name__ == '__main__':

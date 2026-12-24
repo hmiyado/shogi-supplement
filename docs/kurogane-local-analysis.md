@@ -1,4 +1,24 @@
-# KuroganeをiOSの端末解析に使うための設計案
+# KuroganeのiOS端末解析
+
+## 通常の棋譜解析（2026-12-24）
+
+Kurogane同梱版では、新規棋譜の取込・解析再開・未解析一覧からの実行で端末内のKuroganeを使う。通常解析のための匿名サインインは行わない。復元待ちも含め方式が決まっている棋譜は、再解析時にもその方式を維持する。異なる方式への自動フォールバックや既存データの一括変換は行わない。旧版との同期互換性が確保できるまで、方式2の棋譜は端末内にのみ保存する。検討・ドリルの追加探索は従来の経路を維持する。
+
+[互換性検証](verification/kurogane-game-compatibility.md)の固定案を採用。c5d8d76、つようら王11 micro、FV_SCALE 24、VerifyMate有効、定跡なし、40万ノード、1スレッド、128 MB、MultiPV 2。各局面で探索を初期化し初手からの履歴を渡す。途中表示と保存時の通常の悪手判定は375cp以上の損失、着手前±950cp以内、着手後に不利が条件。詰みと最善手の扱い、推定棋力の特徴量と係数は従来通り。
+
+### ビルド
+
+XcodeとXcodeGen、既存のiOSビルド依存物を用意する。初回はリポジトリのルートで次を実行する。独立したKuroganeリポジトリから固定リビジョンを取り出し、nn.binとprogress.binのSHA-256を照合する。出力先の `app/iosApp/build/kurogane` は新規作成する。
+
+```sh
+python3 tools/prepare_kurogane_ios.py --repo kurogane --micro "$MICRO_DIR"
+cd app/iosApp
+xcodegen generate --spec project-kurogane.yml
+```
+
+`iosApp-Engineless` スキームの `Debug-Engineless` で起動する。通常版へ戻すときは `xcodegen generate --spec project.yml` で再生成する。同梱版は開発検証用。配布用のプロジェクト生成とアーカイブには従来の `project.yml` を使う。
+
+## 初期調査
 
 2026-12-23。アプリ a31f96d5 を基にした作業ツリーと独立リポジトリ Kurogane 1e6b832 の静的調査。採用・課金・配布は未決定。以下の行番号は調査時点。
 

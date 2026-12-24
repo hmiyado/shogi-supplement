@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.pipeline
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.blunder.BlunderJudge
 import dev.miyado.shogisupplement.engine.PvInfo
 
@@ -11,6 +12,7 @@ data class ProgressiveReportState(
     val moves: List<String>,
     val total: Int = moves.size + 1,
     val confirmedThrough: Int = 0,
+    val version: AnalysisVersion = AnalysisVersion.LEGACY,
     private val confirmed: Map<Int, PositionEval> = emptyMap(),
 ) {
     /** 到着済み局面数。連続確定区間のwatermarkとは別に数える。 */
@@ -41,7 +43,7 @@ data class ProgressiveReportState(
                 val curScore = cur.score ?: continue
                 val nxtScore = nxt.score ?: continue
                 val moveUsi = moves.getOrNull(ply - 1) ?: continue
-                val verdict = BlunderJudge.judge(curScore, nxtScore, moveUsi, cur.pv.firstOrNull())
+                val verdict = BlunderJudge.judge(curScore, nxtScore, moveUsi, cur.pv.firstOrNull(), version)
                 if (verdict.isBlunder) add(ply)
             }
         }

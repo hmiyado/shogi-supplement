@@ -1,5 +1,8 @@
 package dev.miyado.shogisupplement.ui
 
+import dev.miyado.shogisupplement.engine.KuroganeGameAnalyzer
+import dev.miyado.shogisupplement.engine.storedAnalysisVersion
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.engine.displayMessage
 
 import dev.miyado.shogisupplement.ui.text.LocalizedStrings
@@ -296,7 +299,8 @@ class IosMainController(
         scope = scope,
         // 未ログインのまま解析へ進むと匿名アカウントが新規に作られる。
         analysisWouldCreateAccount = {
-            authRepository != null && analysisBaseUrl != null && authRepository.currentUser.value == null
+            KuroganeAnalysisBridge.open == null && authRepository != null &&
+                analysisBaseUrl != null && authRepository.currentUser.value == null
         },
         dateTimeLabel = { currentDateTimeLabel() },
         onImport = { request -> importConfirmedKif(request) },
@@ -628,14 +632,15 @@ class IosMainController(
         )
 
         currentAnalysisJob = scope.launch {
+            var version = AnalysisVersion.LEGACY
             val outcome = analysisSessionCoordinator.run(
                 session = AnalysisSession(id, pending.fileName, moves, pending.userSide, pending.requestId),
-                analyze = { onPositionResult -> runAnalysis(pending, onPositionResult) },
+                analyze = { onPositionResult -> runAnalysis(pending, onPositionResult) { version = it } },
                 onPositionResult = { ply, pvs ->
                     val current = _importState.value
                     if (current is ImportState.Analyzing && NavigationMachine.acceptsAnalysisEvent(
                             AppDestination.ANALYZING, current.requestId, pending.requestId)) {
-                        _importState.value = current.copy(progressive = current.progressive.withPosition(ply, pvs))
+                        _importState.value = current.copy(progressive = current.progressive.copy(version = version).withPosition(ply, pvs))
                     }
                 },
             )
@@ -653,7 +658,7 @@ class IosMainController(
                 is AnalysisOrchestrator.Outcome.Completed -> {
                     // 自動アップロード設定ON＋ログイン中のときだけ実行される
                     // （androidApp の AnalysisService と同じ配線・失敗はサイレント）。
-                    uploadOrchestrator?.maybeAutoUpload(outcome.gameId)
+                    if (version == AnalysisVersion.LEGACY) uploadOrchestrator?.maybeAutoUpload(outcome.gameId)
                     if (!isActive) return@launch
                     reloadHome()
                     if (!isActive) return@launch
@@ -689,15 +694,24 @@ class IosMainController(
     private suspend fun runAnalysis(
         pending: PendingAnalysis,
         onPositionResult: (Int, List<PvInfo>) -> Unit = { _, _ -> },
+        onVersion: (AnalysisVersion) -> Unit,
     ): AnalysisOrchestrator.Outcome {
-        analyzerConfigurationError()?.let { return it }
+        val hash = pending.contentHash ?: sha256Hex(pending.kifText)
+        val stored = gameRepository.getByHash(hash)?.let(gameRepository::getGameById)?.storedAnalysisVersion()
+        val open = KuroganeAnalysisBridge.open
+        val local = open != null && (stored == null || stored == AnalysisVersion.KUROGANE_V2)
+        if (!local && stored != null && stored != AnalysisVersion.LEGACY) {
+            return AnalysisOrchestrator.Outcome.Failed(LocalizedStrings.UNKNOWN_ERROR())
+        }
+        if (!local) analyzerConfigurationError()?.let { return it }
+        if (local) onVersion(AnalysisVersion.KUROGANE_V2)
 
         val auth = authRepository
         val baseUrl = analysisBaseUrl
         // サーバー解析はJWTでユーザーを識別するため、未ログインならここで匿名サインインする。
         // signInAnonymously の自動呼び出しはここ（明示的なサーバー解析経路）に限定し、
         // 既存アカウントがある場合は currentUser が非null のため再発行されない。
-        if (serverAnalysisAvailable() && auth != null && baseUrl != null && auth.currentUser.value == null) {
+        if (!local && serverAnalysisAvailable() && auth != null && baseUrl != null && auth.currentUser.value == null) {
             val signInResult = auth.signInAnonymously()
             if (signInResult.isFailure) {
                 return AnalysisOrchestrator.Outcome.Failed(LocalizedStrings.AUTH_ERROR_ANON_SIGN_IN_GENERIC())
@@ -707,9 +721,12 @@ class IosMainController(
         val orchestrator = AnalysisOrchestrator(
             repository = gameRepository,
             coefTable = coefTable,
-            analyzer = buildAnalyzer(),
+            analyzer = if (local) KuroganeGameAnalyzer {
+                val session = checkNotNull(open?.invoke())
+                KuroganeGameAnalyzer.Session(session::search, session::close)
+            } else buildAnalyzer(),
         )
-        return orchestrator.analyzeAndSave(
+        val result = orchestrator.analyzeAndSave(
             kifContent = pending.kifText,
             fileName = pending.fileName,
             userSide = pending.userSide,
@@ -724,6 +741,9 @@ class IosMainController(
             onProgress = { _, _ -> lastProgressAtEpochSeconds = currentEpochSeconds() },
             onPositionResult = onPositionResult,
         )
+        return if (local && result is AnalysisOrchestrator.Outcome.Failed) {
+            result.copy(message = LocalizedStrings.UNKNOWN_ERROR())
+        } else result
     }
 
     /**
@@ -757,14 +777,15 @@ class IosMainController(
             for (game in gameRepository.getPendingGames()) {
                 val pending = game.toPendingAnalysis() ?: continue
                 val id = game.contentHash
+                var version = AnalysisVersion.LEGACY
                 lastProgressAtEpochSeconds = currentEpochSeconds()
                 val outcome = analysisSessionCoordinator.run(
                     session = AnalysisSession(id, game.fileName, game.movesUsi, game.userSide, pending.requestId),
-                    analyze = { onPositionResult -> runAnalysis(pending, onPositionResult) },
+                    analyze = { onPositionResult -> runAnalysis(pending, onPositionResult) { version = it } },
                 )
                 when (outcome) {
                     is AnalysisOrchestrator.Outcome.Completed -> {
-                        uploadOrchestrator?.maybeAutoUpload(outcome.gameId)
+                        if (version == AnalysisVersion.LEGACY) uploadOrchestrator?.maybeAutoUpload(outcome.gameId)
                     }
                     is AnalysisOrchestrator.Outcome.Failed -> {
                         _importState.value = ImportState.Error(outcome.displayMessage())

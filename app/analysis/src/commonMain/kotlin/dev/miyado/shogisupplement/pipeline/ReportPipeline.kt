@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.pipeline
 
+import dev.miyado.shogisupplement.engine.AnalysisVersion
 import dev.miyado.shogisupplement.blunder.BlunderJudge
 import dev.miyado.shogisupplement.board.ShogiBoard
 import dev.miyado.shogisupplement.board.ShogiMove
@@ -42,6 +43,7 @@ object ReportPipeline {
         evals: List<PositionEval>,
         sides: Set<String> = setOf("sente", "gote"),
         coef: CoefficientTable,
+        version: AnalysisVersion = AnalysisVersion.LEGACY,
     ): AnalysisResult {
         require(evals.size == moves.size + 1) {
             "evals.size (${evals.size}) must equal moves.size + 1 (${moves.size + 1})"
@@ -68,7 +70,7 @@ object ReportPipeline {
 
             thisGameMoves++
 
-            val blunderVerdict = BlunderJudge.judge(curScore, nxtScore, moveUsi = usiStr, bestUsi = cur.pv.firstOrNull())
+            val blunderVerdict = BlunderJudge.judge(curScore, nxtScore, moveUsi = usiStr, bestUsi = cur.pv.firstOrNull(), version = version)
             if (!blunderVerdict.isBlunder) {
                 board.push(ShogiMove.fromUsi(usiStr))
                 continue

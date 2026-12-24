@@ -88,11 +88,7 @@ class AnalysisOrchestrator(
 
             val version = analyzer.analysisVersion
             check(version != AnalysisVersion.UNSUPPORTED)
-            if (existing != null && (existing.analysisStatus == dev.miyado.shogisupplement.db.GameAnalysisStatus.COMPLETED ||
-                    existing.engineMetaJson != null || existing.uploadedAt != null)
-            ) {
-                check(AnalysisVersion.read(existing.engineMetaJson) == version)
-            }
+            existing?.storedAnalysisVersion()?.let { check(it == version) }
             val game = KifParser().parse(kifContent)
 
             // Why not 届いた順にそのまま渡す: 並列ワーカーの完了はまとまって届くため、
@@ -133,6 +129,7 @@ class AnalysisOrchestrator(
                 evals = evals,
                 sides = sides,
                 coef = coefTable,
+                version = version,
             )
 
             val source = KifuDecomposer.classifySource(kifContent, game.headers["場所"], game.headers["棋戦"])
@@ -234,3 +231,9 @@ class AnalysisOrchestrator(
         }
     }
 }
+
+/** 復元待ちの棋譜も保存時の方式に固定する。新規の未解析棋譜だけが端末の既定方式を使える。 */
+fun dev.miyado.shogisupplement.db.GameRecord.storedAnalysisVersion(): AnalysisVersion? =
+    if (analysisStatus == dev.miyado.shogisupplement.db.GameAnalysisStatus.COMPLETED ||
+        engineMetaJson != null || uploadedAt != null
+    ) AnalysisVersion.read(engineMetaJson) else null

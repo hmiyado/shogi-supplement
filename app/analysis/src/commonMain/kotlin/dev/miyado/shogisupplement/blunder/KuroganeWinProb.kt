@@ -3,7 +3,7 @@ package dev.miyado.shogisupplement.blunder
 import kotlin.math.abs
 import kotlin.math.exp
 
-/** 検討専用。未検証の詰みは手数を信用できないため従来の勝敗ラベルに任せる。 */
+/** Kurogane の表示用。未検証の詰みは手数を信用できないため従来の勝敗ラベルに任せる。 */
 object KuroganeWinProb {
     fun forMover(score: Score): Double? = when (score) {
         is Score.Cp -> 1.0 / (1.0 + exp(-score.value.toDouble() / 675.0))
