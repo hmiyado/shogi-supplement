@@ -1,5 +1,8 @@
 package dev.miyado.shogisupplement.ui.report
 
+import dev.miyado.shogisupplement.blunder.KuroganeWinProb
+import dev.miyado.shogisupplement.blunder.PositionEvalDisplay.EvalText
+import dev.miyado.shogisupplement.engine.StudyEngine
 import dev.miyado.shogisupplement.blunder.Score
 import dev.miyado.shogisupplement.board.ShogiBoard
 import dev.miyado.shogisupplement.engine.BlockingStudyEngine
@@ -21,6 +24,36 @@ import kotlin.test.assertTrue
 /** 検討木の永続化・分岐操作を保証する。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudyControllerTest {
+    @Test
+    fun studyProbabilitiesFollowTheActiveEngineAndUserSide() {
+        fun evaluate(useKurogane: Boolean, flip: Boolean): StudyEvalState.Value {
+            val engine = MultiPvEngine(listOf(Score.Mate(5) to "3c3d", Score.Cp(500) to "8c8d"))
+            val base = BlockingStudyEngine(engine, testDispatcher)
+            val controller = StudyController(
+                scope = testScope,
+                studyEngineFactory = {
+                    if (!useKurogane) base else object : StudyEngine by base {
+                        override fun displayWinProbability(score: Score) = KuroganeWinProb.forMover(score)
+                    }
+                },
+                evalDisplayProvider = { "wp" },
+            )
+            controller.startStudy(startSfen, flip, false, 0, null, 0, noOrigin)
+            controller.onCandidateSelected("7g7f")
+            return assertIs<StudyEvalState.Value>(controller.studyState.value?.evalState)
+        }
+        val sente = evaluate(true, false)
+        assertEquals(EvalText.WinProbability(1), sente.label.value)
+        assertEquals(sente.label, sente.candidates.first().label)
+        assertEquals(EvalText.WinProbability(32), sente.candidates.last().label.value)
+        val gote = evaluate(true, true)
+        assertEquals(EvalText.WinProbability(99), gote.label.value)
+        assertEquals(EvalText.WinProbability(68), gote.candidates.last().label.value)
+        val legacy = evaluate(false, false)
+        assertEquals(EvalText.Mate(-5), legacy.label.value)
+        assertEquals(EvalText.WinProbability(40), legacy.candidates.last().label.value)
+    }
+
     @Test
     fun inlineRowsFollowSelectedBranchAndKeepSiblingEvaluationsSeparate() {
         val (controller, _) = newController()

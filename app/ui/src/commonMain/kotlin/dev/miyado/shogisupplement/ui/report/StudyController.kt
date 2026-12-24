@@ -16,6 +16,7 @@ import dev.miyado.shogisupplement.engine.PvInfo
 import dev.miyado.shogisupplement.engine.StudyEngine
 import dev.miyado.shogisupplement.notation.JapaneseNotation
 import kotlinx.coroutines.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -516,7 +517,8 @@ class StudyController(
     private fun terminalEvalLabel(baseSfen: String, moves: List<String>, userIsGote: Boolean): StudyEvalState {
         val board = boardAt(baseSfen, moves) ?: return StudyEvalState.Error
         if (board.legalMoves().isNotEmpty()) return StudyEvalState.Error
-        val label = PositionEvalDisplay.format(
+        val moverIsSente = board.turn == Side.BLACK
+        val label = probabilityLabel(Score.Mate(0), moverIsSente, userIsGote) ?: PositionEvalDisplay.format(
             scoreCp = null,
             mateIn = 0,
             userIsGote = userIsGote,
@@ -567,12 +569,27 @@ class StudyController(
         return StudyEvalState.Value(label, userCp = userCp, candidates = candidates)
     }
 
+    private fun probabilityLabel(
+        score: Score,
+        moverIsSente: Boolean,
+        userIsGote: Boolean,
+    ): PositionEvalDisplay.EvalLabel? {
+        if (evalDisplayProvider() != "wp") return null
+        val probability = studyEngine?.displayWinProbability(score) ?: return null
+        val userProbability = if (moverIsSente == userIsGote) 1.0 - probability else probability
+        return PositionEvalDisplay.EvalLabel(
+            PositionEvalDisplay.EvalText.WinProbability((userProbability * 100).roundToInt()),
+            userProbability.compareTo(0.5),
+        )
+    }
+
     /** 手番側視点の [score] を、表示設定に従った先手/自分視点のラベルへ直す。 */
     private fun evalLabelOf(
         score: Score,
         moverIsSente: Boolean,
         userIsGote: Boolean,
     ): PositionEvalDisplay.EvalLabel? {
+        probabilityLabel(score, moverIsSente, userIsGote)?.let { return it }
         val syntheticPly = if (moverIsSente) 0 else 1
         return when (score) {
             is Score.Cp -> {

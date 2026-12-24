@@ -1,11 +1,15 @@
 package dev.miyado.shogisupplement.engine
 
+import dev.miyado.shogisupplement.blunder.Score
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 // Why not Engineをsuspend化: 解析まるごと・ドリル・読み筋延長が同期契約に依存している。
 // 検討だけが必要とする操作を別の契約として切り出す。
 interface StudyEngine {
+    /** 手番側の表示勝率。nullなら既存の評価表示を維持する。 */
+    fun displayWinProbability(score: Score): Double? = null
+
     suspend fun analyzeSfen(
         sfen: String,
         additionalMoves: List<String> = emptyList(),

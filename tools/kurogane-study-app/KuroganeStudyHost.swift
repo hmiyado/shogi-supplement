@@ -37,7 +37,7 @@ enum KuroganeStudyHost {
         }
         guard send("usi"), sink.lines.last == "usiok" else { return "" }
         for option in ["EvalType value tsuyoura_micro", "EvalDir value \(path)", "FV_SCALE value 24",
-                       "Threads value 1", "OwnBook value false", "MultiPV value 3"] {
+                       "Threads value 1", "OwnBook value false", "MultiPV value 3", "VerifyMate value true"] {
             guard send("setoption name \(option)") else { return "" }
         }
         guard send("isready"), sink.lines.last == "readyok",
