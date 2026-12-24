@@ -92,22 +92,19 @@
     checkAssetsAvailableAsync(assetBaseUrl).then(onResult);
   }
 
-  // 1局分の解析をW1/W2の2Workerで並列実行する。movesJsonは USI手列のJSON配列文字列。
+  // 1局分の解析をW1/W2の並列（既定2・低メモリ端末では1）で実行する。movesJsonは USI手列のJSON配列文字列。
   // onPosition(resultJson) は局面完了ごとに呼ばれる（resultJsonはanalysis-worker.jsの
   // "position"メッセージのresultフィールドをそのままJSON文字列化したもの）。
-  // 戻り値はキャンセル用ハンドル（cancel()を呼ぶと即座に両Workerをterminateする）。
-  function runAnalysis(baseSfenArg, movesJson, assetDirUrl, onPosition, onDone, onError) {
+  // 戻り値はキャンセル用ハンドル（cancel()を呼ぶと即座に全Workerをterminateする）。
+  // Why not 必須引数にする: 省略時に既定の2並列へ倒し、6引数の呼び出し契約を壊さないため。
+  function runAnalysis(baseSfenArg, movesJson, assetDirUrl, onPosition, onDone, onError, workerCount) {
     const moves = JSON.parse(movesJson);
     const totalMoves = moves.length;
     const jobs = [];
     for (let ply = 0; ply <= totalMoves; ply++) {
       jobs.push({ ply, moves: moves.slice(0, ply) });
     }
-    // Why not 前半・後半で分ける: 画面はply=0から連続して確定した区間だけを出すため、
-    // 後半を担当したWorkerの結果は前半が終わるまで1手も表示されない。
-    const group1 = jobs.filter((job) => job.ply % 2 === 0);
-    const group2 = jobs.filter((job) => job.ply % 2 === 1);
-
+    const effectiveWorkers = workerCount === 1 ? 1 : 2;
     const workerScriptUrl = resolveWorkerScriptUrl();
     let activeWorkers = [];
     let cancelled = false;
@@ -137,7 +134,17 @@
       });
     }
 
-    Promise.all([runWorker("W1", group1), runWorker("W2", group2)])
+    // Why not 前半・後半で分ける: 画面はply=0から連続して確定した区間だけを出すため、
+    // 後半を担当したWorkerの結果は前半が終わるまで1手も表示されない。
+    const workerPromises =
+      effectiveWorkers === 1
+        ? [runWorker("W1", jobs)]
+        : [
+            runWorker("W1", jobs.filter((job) => job.ply % 2 === 0)),
+            runWorker("W2", jobs.filter((job) => job.ply % 2 === 1)),
+          ];
+
+    Promise.all(workerPromises)
       .then(() => {
         if (!cancelled) onDone();
       })

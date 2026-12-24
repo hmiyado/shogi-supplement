@@ -212,7 +212,13 @@ class IosMainController(
 
     suspend fun createRepertoireEngine(): dev.miyado.shogisupplement.engine.StudyEngine =
         withContext(defaultIoDispatcher) {
-            dev.miyado.shogisupplement.engine.BlockingStudyEngine(studyEngineFactory()(), defaultIoDispatcher)
+            val delegate = dev.miyado.shogisupplement.engine.BlockingStudyEngine(studyEngineFactory()(), defaultIoDispatcher)
+            object : dev.miyado.shogisupplement.engine.StudyEngine by delegate {
+                override fun quit() {
+                    delegate.quit()
+                    WasmStudyBridge.releaseHandler?.invoke()
+                }
+            }
         }
 
     fun studyAnalysisAvailability(): StudyAnalysisAvailability {
@@ -907,7 +913,10 @@ class IosMainController(
     fun onStudyPromoteDecision(promote: Boolean) = reportViewModel.onStudyPromoteDecision(promote)
     fun studyStepBack() = reportViewModel.studyStepBack()
     fun studyResetToStart() = reportViewModel.studyResetToStart()
-    fun endStudy() = reportViewModel.endStudy()
+    fun endStudy() {
+        reportViewModel.endStudy()
+        WasmStudyBridge.releaseHandler?.invoke()
+    }
     fun saveStudy(onResult: (Boolean) -> Unit) = reportViewModel.saveStudy(onResult)
     fun savedKifForExport(gameId: Long): String? = reportViewModel.savedKifForExport(gameId)
     fun hasUnsavedStudy(): Boolean = reportViewModel.hasUnsavedStudy()
@@ -925,6 +934,7 @@ class IosMainController(
     /** リーク厳禁: 呼び出し元（MainViewController）が破棄されるタイミングで呼ぶこと。 */
     fun dispose() {
         reportViewModel.dispose()
+        WasmStudyBridge.releaseHandler?.invoke()
     }
 
     companion object {

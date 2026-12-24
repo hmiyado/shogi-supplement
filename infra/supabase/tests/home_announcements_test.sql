@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(15);
 
 insert into public.home_announcements
 (message, action_label, action_url, platform, min_build, before_build, priority, enabled, starts_at, ends_at)
@@ -23,6 +23,28 @@ select is(jsonb_array_length(public.active_home_announcements('android', 24)), 1
 select is(public.active_home_announcements('android', 23), '[]'::jsonb, 'android build 23 below min_build gets empty');
 select ok(not has_table_privilege('anon', 'public.home_announcements', 'SELECT'), 'anon cannot select table');
 select ok(not has_function_privilege('authenticated', 'public.active_home_announcements(text,integer)', 'EXECUTE'), 'authenticated cannot execute RPC');
+
+select public.record_home_announcement_fetch('ios');
+select public.record_home_announcement_fetch('ios');
+select public.record_home_announcement_fetch('android');
+select is(
+  (select fetch_count from public.home_announcement_daily_fetches where day = (now() at time zone 'Asia/Tokyo')::date and platform = 'ios'),
+  2::bigint,
+  'ios fetch count increments to 2'
+);
+select is(
+  (select fetch_count from public.home_announcement_daily_fetches where day = (now() at time zone 'Asia/Tokyo')::date and platform = 'android'),
+  1::bigint,
+  'android fetch count is recorded separately'
+);
+select throws_ok(
+  $$select public.record_home_announcement_fetch('web')$$,
+  '23514',
+  null,
+  'invalid platform is rejected'
+);
+select ok(not has_table_privilege('anon', 'public.home_announcement_daily_fetches', 'SELECT'), 'anon cannot select daily fetches');
+select ok(not has_function_privilege('authenticated', 'public.record_home_announcement_fetch(text)', 'EXECUTE'), 'authenticated cannot execute record fetch RPC');
 
 select * from finish();
 rollback;

@@ -26,6 +26,9 @@ object WasmStudyBridge {
 
     var workerReadyProvider: (() -> Boolean)? = null
 
+    /** ホスト解放の判断を委ねるクロージャ。 */
+    var releaseHandler: (() -> Unit)? = null
+
     private var activeRequestId: String? = null
     private var onResultCallback: ((String) -> Unit)? = null
     private var onErrorCallback: ((String) -> Unit)? = null
