@@ -34,6 +34,9 @@ class RecoveryDiagnosticTest {
             frame.startsWith("dev.miyado.shogisupplement.") ||
                 frame.startsWith("kotlinx.") ||
                 frame.startsWith("kotlin.") ||
+                frame.startsWith("androidx.compose.") ||
+                frame.startsWith("org.jetbrains.skiko.") ||
+                frame.startsWith("org.jetbrains.skia.") ||
                 frame.startsWith("app.cash.sqldelight.") ||
                 frame.startsWith("io.ktor.") ||
                 frame.startsWith("io.github.jan.supabase.")

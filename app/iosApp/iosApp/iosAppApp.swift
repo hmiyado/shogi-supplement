@@ -38,6 +38,7 @@ struct iosAppApp: App {
         // KentoAssetCache KDoc参照）。エンジン入り版でも起動コストは無視できるため常に呼ぶ
         // （実際に使われるのはengineless版のみ。WasmStudyEngine.kt参照）。
         KentoAssetCache.shared.start()
+        Self.observeMemoryWarnings()
         Self.seedPasteboardForUITestIfNeeded()
         SharedKifInbox.consumeIfPresent()
     }
@@ -74,6 +75,66 @@ struct iosAppApp: App {
                     scope.setExtra(value: frames, key: "frames")
                 }
             }
+        }
+        CrashDiagnosticBridge.shared.unhandledExceptionHandler = { exceptionType, frames in
+            let physicalMemoryBytes = Int64(clamping: ProcessInfo.processInfo.physicalMemory)
+            let lowMemory = WasmMemoryPolicy.shared.isLowMemoryDevice(physicalMemoryBytes: physicalMemoryBytes)
+            SentrySDK.capture(message: "[kotlin.unhandled] \(exceptionType)") { scope in
+                scope.setLevel(.fatal)
+                scope.setTag(value: "kotlin_unhandled", key: "source")
+                scope.setTag(value: exceptionType, key: "exception_type")
+                scope.setTag(value: lowMemory ? "true" : "false", key: "low_memory_device")
+                scope.setExtra(value: physicalMemoryBytes / (1024 * 1024), key: "physical_memory_mb")
+                if !frames.isEmpty {
+                    scope.setExtra(value: frames, key: "frames")
+                }
+            }
+            // 直後にKotlin/Nativeがプロセスを終了するため、送信キューをフラッシュして欠落を防ぐ。
+            SentrySDK.flush(timeout: 2.0)
+        }
+        CrashDiagnosticBridge.shared.installUnhandledExceptionHook()
+    }
+
+    private static var memoryWarningObserver: NSObjectProtocol?
+    private static var didCaptureMemoryWarning = false
+
+    private static func observeMemoryWarnings() {
+        guard memoryWarningObserver == nil else { return }
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            let physicalMemoryBytes = Int64(clamping: ProcessInfo.processInfo.physicalMemory)
+            let physicalMemoryMb = physicalMemoryBytes / (1024 * 1024)
+            let lowMemory = WasmMemoryPolicy.shared.isLowMemoryDevice(physicalMemoryBytes: physicalMemoryBytes)
+            let studyActive = WasmStudyHost.shared.isWebViewActive
+            let batchActive = WasmAnalysisHost.shared.isWebViewActive
+
+            let crumb = Breadcrumb(level: .warning, category: "memory")
+            crumb.message = "didReceiveMemoryWarning"
+            crumb.data = [
+                "physical_memory_mb": physicalMemoryMb,
+                "study_webview_active": studyActive,
+                "batch_webview_active": batchActive,
+            ]
+            SentrySDK.addBreadcrumb(crumb)
+
+            // Why not 毎回captureする: 低メモリ端末では1セッション中に多数発火しイベント枠を圧迫するため。
+            if !Self.didCaptureMemoryWarning {
+                Self.didCaptureMemoryWarning = true
+                SentrySDK.capture(message: "iOS didReceiveMemoryWarning") { scope in
+                    scope.setLevel(.warning)
+                    scope.setTag(value: "memory_warning", key: "source")
+                    scope.setTag(value: lowMemory ? "true" : "false", key: "low_memory_device")
+                    scope.setExtra(value: physicalMemoryMb, key: "physical_memory_mb")
+                    scope.setExtra(value: ProcessInfo.processInfo.processorCount, key: "processor_count")
+                    scope.setExtra(value: studyActive, key: "study_webview_active")
+                    scope.setExtra(value: batchActive, key: "batch_webview_active")
+                }
+            }
+
+            WasmStudyHost.shared.releaseIfIdle()
         }
     }
 
