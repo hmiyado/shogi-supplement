@@ -28,8 +28,42 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def configure_micro(engine, capabilities, directory, scale):
+    if not any('tsuyoura_micro' in line.split() for line in capabilities):
+        raise ValueError('Missing tsuyoura_micro support')
+    if scale not in (20, 24) or any(c in str(directory) for c in '\r\n'):
+        raise ValueError('Invalid micro configuration')
+    options = {'EvalType': 'tsuyoura_micro', 'EvalDir': directory, 'FV_SCALE': scale,
+               'Threads': 1, 'USI_Hash': 128, 'MultiPV': 2, 'OwnBook': 'false'}
+    for name, value in options.items():
+        engine.send(f'setoption name {name} value {value}')
+    engine.send('isready')
+    lines = engine.until('readyok')
+    expected = ['info string active evaluator Tsuyoura-ou 11 micro',
+                f'info string loaded Tsuyoura-ou 11 micro from {directory}',
+                f'info string FV_SCALE {scale}']
+    if not all(line in lines for line in expected):
+        raise RuntimeError('Unconfirmed micro initialization')
+
+
+def profile_engine(profile):
+    scale = int(profile['fv_scale'])
+    kind = profile.get('engine_kind', 'yaneuraou')
+    if kind not in ('yaneuraou', 'kurogane_micro'):
+        raise ValueError('Unknown engine_kind')
+    engine = Engine(Path(profile['binary']), profile['evaluation'],
+                    micro_scale=scale if kind == 'kurogane_micro' else None)
+    if kind == 'yaneuraou':
+        try:
+            engine.send(f'setoption name FV_SCALE value {scale}')
+        except BaseException:
+            engine.close()
+            raise
+    return engine
+
+
 class Engine:
-    def __init__(self, binary, evaluation):
+    def __init__(self, binary, evaluation, *, micro_scale=None):
         with PROCESS_LOCK:
             if STOP.is_set():
                 raise InterruptedError('Comparison stopped')
@@ -45,7 +79,10 @@ class Engine:
         threading.Thread(target=read, daemon=True).start()
         try:
             self.send('usi')
-            self.until('usiok')
+            capabilities = self.until('usiok')
+            if micro_scale is not None:
+                configure_micro(self, capabilities, evaluation, micro_scale)
+                return
             options = {'Threads': 1, 'USI_Hash': 128, 'MultiPV': 2,
                        'USI_OwnBook': 'false', 'FV_SCALE': 20, 'EvalDir': evaluation,
                        'NetworkDelay': 0, 'NetworkDelay2': 0, 'MinimumThinkingTime': 0}

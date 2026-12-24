@@ -71,3 +71,51 @@ go nodes 400000
 5. 本比較前に各指標の許容差を決める。独立評価で許容差を超える、または標本不足で判断できない場合は検討限定を維持。撤回時はファクトリを既存経路に戻し、既存棋譜を一括再解析しない。
 
 記録単位は端末・OS・ビルド・評価ファイル・探索条件・局面ID・反復番号。ログに棋譜本文や利用者名を残さない。実験開始前に利用可能なデータと実機、配布物の原文、通常解析への採用基準を確定する。
+
+## 6. 2026-12-24 の検証結果
+
+**通常解析への切替は保留。** 独立したSwiftプログラムから3候補の取得に成功した。一方、macOSでの比較では最終候補にも非合法な続きが残る局面を再現した。製品の解析経路・保存形式・詰み判定は変更していない。
+
+### 同梱準備
+
+- つようら王11microの配布アーカイブには nn.bin、progress.bin、eval_options.txt、tag.json、banner.png の5件が入っていた。前2件のSHA-256は先行資料と一致し、設定は FV_SCALE 24。検証用コピーに入れる評価データは前2件だけ。tag.json の作者はやねうら王プロジェクト。アーカイブ内に許諾本文は見当たらず、[公式発表](https://yaneuraou.yaneu.com/2026/10/14/tsuyou-11-mini-micro-released-under-mit-license/) と配布時の著作権・許諾表示の照合が残る。
+- Kurogane 1e6b832 のコミットから必要なソースを展開。Xcode 27.1 の XCFramework 作成時に LTO オブジェクトで Unknown header が出たためコピーでのみ -flto を除外した。iOS 17.0 に揃え、同一ヘッダー置き場から c_api.h を読むよう module.modulemap を生成した。実機arm64とシミュレータarm64でSwiftのリンクまで成功。実機では未実行。
+- iPhone 16e シミュレータ、iOS 26.5。Swiftの検証プログラムを simctl spawn で実行。初期局面から 7g7f 3c3d、40万ノード、3候補、1スレッド、128MB、倍率24。探索1回は0.942秒で、同一深さの候補の初手は 2g2f、6g6f、6i7h。progress.bin 欠落時は初期化エラーで停止。実際のアプリ起動、端末性能、探索中断や再入可能性は未検証。検証プログラムは固定局面専用で、製品にリンクしない。
+
+### 既存108局面の比較
+
+[集計と使用物の識別情報](verification/kurogane-local-20261224.json)。先行比較と同じドリル候補108局面を同じ順序で使用。macOS arm64、40万ノード、2候補、1スレッド、128MB、局面ごとに初期化。3条件を順番に実行し、先に実行する条件を局面ごとに交代した。一部でビルドとシミュレータ起動が重なったため時間は参考値。初期化は計時外。
+
+| 条件 | 中央値 | p95 | 比較元と最善手が異なる局面 | 評価値の絶対差中央値（対象数） | 非合法な続きのある出力行 |
+|---|---:|---:|---:|---:|---:|
+| やねうら王 c1b80eaa ＋ Háo 20 | 477ms | 633ms | 比較元 | — | 0 / 396 |
+| Kurogane micro 24 | 324ms | 404ms | 35 / 108 | 302cp（59） | 8 / 2,916 |
+| Kurogane micro 20 | 321ms | 380ms | 28 / 108 | 211.5cp（60） | 7 / 3,040 |
+
+比較元は手元の実験用バイナリ。配信中のiOS版との一致は未確認。保存済みのやねうら王9.40＋Háoとの最善手差は上から18、31、28局面。評価値は両側で第1候補とbestmoveが一致し、上下限なしのcpを得た局面だけを比較した。Kurogane同士でも28局面で最善手が変わり、比較可能な88局面の絶対差中央値は105cp。倍率20での一致数だけで採用を判断しない。
+
+全324探索でbestmoveは合法。3条件それぞれ1回のUSI停止・再開も成功した。全6,352行の読み筋のうち15行で詰み後に手が続いた。最初の違反でその行の検証を打ち切った。局面番号45（0始まり）の倍率20では第2候補の最終出力にも残り、別ビルドの単独実行でも再現した。深さ12の読み筋は以下。9手目で詰み、10手目の 4h3h が非合法。検証ツールは集計後も失敗を返す。
+
+```text
+6f7h+ P*6h B*7g 4h4i 7g6h+ 5i4h 6h5g 5h5g 7f4i 4h3h
+```
+
+### 追試
+
+Xcode本体のDeveloperディレクトリを DEVELOPER_DIR に指定する。BASE は既存のやねうら王用プロファイル1件を表すJSONオブジェクト（name、binary、evaluation、fv_scale）、MICRO は評価データのディレクトリ、POSITIONS は moves_before と sfen_before を持つ局面の配列。STAGE と RESULTS は未作成の別ディレクトリ。信頼できるリポジトリとバイナリを使う。UDID は起動済みのarm64シミュレータ。検証には python-shogi が必要。
+
+```sh
+python3 tools/prepare_kurogane_probe.py --repo kurogane --revision 1e6b832 \
+  --baseline "$BASE" --micro "$MICRO" --output "$STAGE"
+bash tools/build_kurogane_probe.sh "$STAGE"
+xcrun simctl spawn "$UDID" "$STAGE/iphonesimulator-probe" "$STAGE/micro"
+python3 tools/benchmark_engine_profiles.py --profiles "$STAGE/profiles.json" \
+  --positions "$POSITIONS" --output "$RESULTS" --count 108
+python3 tools/verify_engine_profiles.py "$RESULTS" --stop-check --collect-invalid
+```
+
+### オフラインと課金の切り分け
+
+IosMainController.kt 315 のアカウント作成予告と同719の匿名認証を、利用可能なサーバー設定だけで決めると端末限定でも認証経路に入り得る。開始時に決めた実行経路を双方と再開処理で共有する。定跡のファクトリ、ドリル二次判定、iosAppApp.swift 100・129 の起動時Kento取得、MainViewController.kt 415・676 の同期は別々に確認する。ログイン済み・未ログイン・アカウント辞退の各状態で、初回起動、機内モード、通信復帰、再試行を通し、解析の送信と同期による送信を区別して記録する。
+
+無料の端末検討と、有料のサーバー複数AI比較を仮定する。1比較の変動費は全エンジンのCPU秒とメモリGB秒に各単価を掛け、転送・保存・失敗再実行を足す。例えば月間の会員あたり原価枠を仮に100円と置くと、比較1回が1円なら100回、5円なら20回、10円なら10回が上限。価格や実際の原価を示す値ではない。サーバー実測と契約者の月間利用回数分布を得るまで無制限提供の判断を保留する。

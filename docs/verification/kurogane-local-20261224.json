@@ -1,0 +1,240 @@
+{
+  "profiles": [
+    {
+      "name": "current-hao",
+      "fv_scale": 20,
+      "engine_revision": "c1b80eaa09fe13d5f12b1599d1ae4d53c224de30",
+      "nn.bin_sha256": "1141d275bceec911156801f27303dc9ff5beb24f4f59144cc069306c59e80782",
+      "nn.bin_bytes": 64217066,
+      "binary_sha256": "c3e7924e484d01d405af94476422e13694c1570df8c78316c227b19ee00ec173",
+      "evaluation_sha256": "1141d275bceec911156801f27303dc9ff5beb24f4f59144cc069306c59e80782"
+    },
+    {
+      "name": "kurogane-micro-24",
+      "engine_kind": "kurogane_micro",
+      "engine_revision": "1e6b832cead4defc86e7c3091d53363734c549b2",
+      "fv_scale": 24,
+      "binary_sha256": "806fc50265d901b14effb676d431cd1cfe40016fb749b743a6ddd1fc990b3bfe",
+      "evaluation_sha256": "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
+      "progress_sha256": "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1"
+    },
+    {
+      "name": "kurogane-micro-20",
+      "engine_kind": "kurogane_micro",
+      "engine_revision": "1e6b832cead4defc86e7c3091d53363734c549b2",
+      "fv_scale": 20,
+      "binary_sha256": "806fc50265d901b14effb676d431cd1cfe40016fb749b743a6ddd1fc990b3bfe",
+      "evaluation_sha256": "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
+      "progress_sha256": "a2d18f0564639c945b5d6469e9b437cd64a526ad4fbcef02ab1d8f547d08e5f1"
+    }
+  ],
+  "positions_sha256": "cebb5d4ff46412a740988b3fb903e5e9df94c772a56d6d1be4144c32e6182360",
+  "runner_sha256": "179d310d855a6b81b591d28ff0e9f9b90760e7250d1f6162d3f779685135d955",
+  "nodes": 400000,
+  "multipv": 2,
+  "threads": 1,
+  "hash_mb": 128,
+  "count": 108,
+  "selection": "canonical JSON SHA256 ascending",
+  "order": "rotate profiles by position index; one search at a time",
+  "reset": "isready/readyok/usinewgame before every search",
+  "summary": {
+    "current-hao": {
+      "count": 108,
+      "median_seconds": 0.477017541998066,
+      "p95_seconds": 0.6325536477379498
+    },
+    "kurogane-micro-24": {
+      "count": 108,
+      "median_seconds": 0.3244527920614928,
+      "p95_seconds": 0.40370192512636993
+    },
+    "kurogane-micro-20": {
+      "count": 108,
+      "median_seconds": 0.32099889614619315,
+      "p95_seconds": 0.3796146773151122
+    }
+  },
+  "verification": {
+    "invalid_lines": [
+      {
+        "index": 21,
+        "profile": "kurogane-micro-24",
+        "move": "S*3i",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 21,
+        "profile": "kurogane-micro-20",
+        "move": "S*3i",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 34,
+        "profile": "kurogane-micro-24",
+        "move": "3i2i",
+        "terminal": true,
+        "rank": "2",
+        "final": false
+      },
+      {
+        "index": 34,
+        "profile": "kurogane-micro-20",
+        "move": "3i2i",
+        "terminal": true,
+        "rank": "2",
+        "final": false
+      },
+      {
+        "index": 45,
+        "profile": "kurogane-micro-24",
+        "move": "4h3h",
+        "terminal": true,
+        "rank": "2",
+        "final": false
+      },
+      {
+        "index": 45,
+        "profile": "kurogane-micro-20",
+        "move": "4h3h",
+        "terminal": true,
+        "rank": "2",
+        "final": true
+      },
+      {
+        "index": 46,
+        "profile": "kurogane-micro-24",
+        "move": "3b3c",
+        "terminal": true,
+        "rank": "2",
+        "final": false
+      },
+      {
+        "index": 58,
+        "profile": "kurogane-micro-20",
+        "move": "5b6a",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 64,
+        "profile": "kurogane-micro-20",
+        "move": "B*6a",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 65,
+        "profile": "kurogane-micro-24",
+        "move": "4d5e",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 65,
+        "profile": "kurogane-micro-20",
+        "move": "4d5e",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 75,
+        "profile": "kurogane-micro-24",
+        "move": "9e8f",
+        "terminal": true,
+        "rank": "2",
+        "final": false
+      },
+      {
+        "index": 75,
+        "profile": "kurogane-micro-20",
+        "move": "9e8f",
+        "terminal": true,
+        "rank": "2",
+        "final": false
+      },
+      {
+        "index": 86,
+        "profile": "kurogane-micro-24",
+        "move": "4g6i+",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      },
+      {
+        "index": 95,
+        "profile": "kurogane-micro-24",
+        "move": "2e1e",
+        "terminal": true,
+        "rank": "1",
+        "final": false
+      }
+    ],
+    "paired": [
+      {
+        "left": "current-hao",
+        "right": "kurogane-micro-24",
+        "positions": 108,
+        "bestmove_changes": 35,
+        "cp_pairs": 59,
+        "median_absolute_cp_gap": 302
+      },
+      {
+        "left": "current-hao",
+        "right": "kurogane-micro-20",
+        "positions": 108,
+        "bestmove_changes": 28,
+        "cp_pairs": 60,
+        "median_absolute_cp_gap": 211.5
+      },
+      {
+        "left": "kurogane-micro-24",
+        "right": "kurogane-micro-20",
+        "positions": 108,
+        "bestmove_changes": 28,
+        "cp_pairs": 88,
+        "median_absolute_cp_gap": 105.0
+      }
+    ],
+    "positions": 108,
+    "searches": 324,
+    "legal_pv_moves_checked": 47877,
+    "bestmove_changes_against_first_profile": {
+      "kurogane-micro-24": 35,
+      "kurogane-micro-20": 28
+    },
+    "scope": "Native engine legality and descriptive search differences; not proof of strength or cross-platform parity",
+    "stop_resume": [
+      {
+        "profile": "current-hao",
+        "stop_seconds": 6.620818749070168e-05,
+        "bestmove_after_stop": "5i6h",
+        "resumed_bestmove": "2g2f",
+        "legal": true
+      },
+      {
+        "profile": "kurogane-micro-24",
+        "stop_seconds": 2.8165988624095917e-05,
+        "bestmove_after_stop": "7g7f",
+        "resumed_bestmove": "6i7h",
+        "legal": true
+      },
+      {
+        "profile": "kurogane-micro-20",
+        "stop_seconds": 3.762519918382168e-05,
+        "bestmove_after_stop": "7g7f",
+        "resumed_bestmove": "2g2f",
+        "legal": true
+      }
+    ]
+  },
+  "passed": false
+}

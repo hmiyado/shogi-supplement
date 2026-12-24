@@ -8,7 +8,7 @@ import signal
 import statistics
 import time
 
-from compare_drill_nodes import Engine, request_stop, sha
+from compare_drill_nodes import profile_engine, request_stop, sha
 
 
 def main():
@@ -35,6 +35,8 @@ def main():
         profile['evaluation'] = str(Path(profile['evaluation']).resolve())
         profile['binary_sha256'] = sha(profile['binary'])
         profile['evaluation_sha256'] = sha(Path(profile['evaluation']) / 'nn.bin')
+        if profile.get('engine_kind') == 'kurogane_micro':
+            profile['progress_sha256'] = sha(Path(profile['evaluation']) / 'progress.bin')
     args.output.mkdir(parents=True)
     manifest = {'profiles': profiles, 'positions_sha256': sha(args.positions),
                 'runner_sha256': sha(__file__), 'nodes': 400000, 'multipv': 2, 'threads': 1,
@@ -48,9 +50,8 @@ def main():
     rows = []
     try:
         for profile in profiles:
-            engine = Engine(Path(profile['binary']), profile['evaluation'])
+            engine = profile_engine(profile)
             engines.append(engine)
-            engine.send(f"setoption name FV_SCALE value {int(profile['fv_scale'])}")
         for index, position in enumerate(selected):
             for offset in range(len(profiles)):
                 which = (index + offset) % len(profiles)

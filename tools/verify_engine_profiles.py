@@ -2,18 +2,19 @@
 """Validate a complete serial benchmark and its PV legality (requires python-shogi)."""
 import argparse
 import json
+import statistics
+from itertools import combinations
 from pathlib import Path
 import time
 import shogi
-from compare_drill_nodes import Engine
+from compare_drill_nodes import profile_engine
 
 
 def verify_stop(profiles):
     results = []
     for profile in profiles:
-        engine = Engine(Path(profile['binary']), profile['evaluation'])
+        engine = profile_engine(profile)
         try:
-            engine.send(f"setoption name FV_SCALE value {int(profile['fv_scale'])}")
             engine.send('isready')
             engine.until('readyok')
             engine.send('usinewgame')
@@ -54,7 +55,27 @@ def verify_stop(profiles):
     return results
 
 
-def verify(directory):
+def compare_pair(pairs):
+    changes = 0
+    gaps = []
+    for left, right in pairs:
+        changes += left['bestmove'] != right['bestmove']
+        scores = []
+        for result in (left, right):
+            first = result['pvs'].get('1')
+            if not first or first['bounded'] or first['pv'][:1] != [result['bestmove']]:
+                break
+            if 'cp' not in first['score']:
+                break
+            scores.append(first['score']['cp'])
+        if len(scores) == 2:
+            gaps.append(abs(scores[0] - scores[1]))
+    return {'positions': len(pairs), 'bestmove_changes': changes, 'cp_pairs': len(gaps),
+            'median_absolute_cp_gap': statistics.median(gaps) if gaps else None}
+
+
+def verify(directory, *, collect_invalid=False):
+    invalid = []
     manifest = json.loads((directory/'manifest.json').read_text())
     profiles = manifest['profiles']
     positions = manifest['positions']
@@ -89,14 +110,26 @@ def verify(directory):
                         assert branch.is_checkmate() and usi == pv[-1]
                         break
                     move = shogi.Move.from_usi(usi)
-                    assert branch.is_legal(move), (index, profile['name'], usi, info)
+                    if not branch.is_legal(move):
+                        if not collect_invalid:
+                            raise AssertionError((index, profile['name'], usi, info))
+                        rank = words[words.index('multipv') + 1] if 'multipv' in words else '1'
+                        final = result['pvs'].get(rank, {}).get('pv') == pv
+                        invalid.append(dict(index=index, profile=profile['name'], move=usi,
+                                            terminal=branch.is_checkmate(), rank=rank, final=final))
+                        break
                     branch.push(move)
                     checked_moves += 1
             rows[index, which] = result
     differences = {}
     for which, profile in enumerate(profiles[1:], 1):
         differences[profile['name']] = sum(rows[i,0]['bestmove'] != rows[i,which]['bestmove'] for i in range(len(positions)))
-    return {'positions':len(positions), 'searches':len(rows), 'legal_pv_moves_checked':checked_moves,
+    paired = [
+        dict(left=profiles[a]['name'], right=profiles[b]['name'],
+             **compare_pair([(rows[i, a], rows[i, b]) for i in range(len(positions))]))
+        for a, b in combinations(range(len(profiles)), 2)
+    ]
+    return {'invalid_lines': invalid, 'paired': paired, 'positions':len(positions), 'searches':len(rows), 'legal_pv_moves_checked':checked_moves,
             'bestmove_changes_against_first_profile':differences,
             'scope':'Native engine legality and descriptive search differences; not proof of strength or cross-platform parity'}
 
@@ -106,12 +139,16 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path)
     parser.add_argument('--stop-check', action='store_true',
                         help='Also run native stop/resume checks using manifest binaries')
+    parser.add_argument('--collect-invalid', action='store_true',
+                        help='Collect illegal PV continuations and still exit nonzero')
     args = parser.parse_args()
     if not __debug__:
         parser.error('Do not run verification with Python -O; assertions must be enabled')
-    result = verify(args.directory)
+    result = verify(args.directory, collect_invalid=args.collect_invalid)
     if args.stop_check:
         manifest = json.loads((args.directory/'manifest.json').read_text())
         result['stop_resume'] = verify_stop(manifest['profiles'])
     (args.directory/'verification.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(result, indent=2))
+    if result['invalid_lines']:
+        raise SystemExit('Illegal PV continuations detected')
