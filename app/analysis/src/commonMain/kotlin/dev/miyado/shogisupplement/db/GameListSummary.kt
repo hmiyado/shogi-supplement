@@ -1,5 +1,7 @@
 package dev.miyado.shogisupplement.db
 
+import kotlin.math.roundToInt
+
 /**
  * 絞り込んだ棋譜の集合の成績。
  *
@@ -18,10 +20,10 @@ data class GameListSummary(
     val ratings: List<Int>,
 ) {
     val winRatePct: Int?
-        get() = if (decidedGames >= MIN_DECIDED_GAMES) wins * 100 / decidedGames else null
+        get() = if (decidedGames >= MIN_DECIDED_GAMES) (wins * 100.0 / decidedGames).roundToInt() else null
 
     val blunderRatePct: Int?
-        get() = if (userMoves >= MIN_USER_MOVES) blunders * 100 / userMoves else null
+        get() = if (userMoves >= MIN_USER_MOVES) (blunders * 100.0 / userMoves).roundToInt() else null
 
     companion object {
         /** 4局以下だと1局の勝敗で25ポイント以上動くため、割合として読ませない。 */

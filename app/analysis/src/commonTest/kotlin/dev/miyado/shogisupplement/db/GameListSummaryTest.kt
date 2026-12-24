@@ -41,6 +41,14 @@ class GameListSummaryTest {
     }
 
     @Test
+    fun `勝率と悪手率は四捨五入する`() {
+        val s = GameListSummary(games = 9, decidedGames = 9, wins = 5, blunders = 5, userMoves = 90, ratings = emptyList())
+
+        assertEquals(56, s.winRatePct)
+        assertEquals(6, s.blunderRatePct)
+    }
+
+    @Test
     fun `勝敗が判る局が5局に満たなければ勝率を出さない`() {
         val games = List(4) { game(it.toLong(), winner = "sente") }
         val s = games.summarize(emptyMap())
@@ -60,7 +68,7 @@ class GameListSummaryTest {
 
         assertEquals(101, s.userMoves)
         assertEquals(10, s.blunders)
-        assertEquals(9, s.blunderRatePct)
+        assertEquals(10, s.blunderRatePct)
     }
 
     @Test
