@@ -1,0 +1,90 @@
+--- a/app/iosApp/project.yml
++++ b/app/iosApp/project.yml
+@@ -25,2 +25,4 @@
+     dependencies:
++      - framework: KuroganeShogi.xcframework
++        embed: false
+       # クラッシュレポート（Android側のsentry-androidと同じプロジェクトへ送信）。
+@@ -57,2 +59,5 @@
+     sources:
++      - path: micro
++        type: folder
++        buildPhase: resources
+       - path: iosApp
+@@ -133,5 +138,5 @@
+         Debug:
+-          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug
++          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.kuroganeprobe
+           CODE_SIGN_ENTITLEMENTS: iosApp/iosApp-Debug.entitlements
+-          SHOGI_URL_SCHEME: shogisup-debug
++          SHOGI_URL_SCHEME: shogisup-kuroganeprobe
+           "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/../ui/build/bin/iosSimulatorArm64/debugFramework"
+@@ -150,5 +155,5 @@
+         Debug-Engineless:
+-          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug
++          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.kuroganeprobe
+           CODE_SIGN_ENTITLEMENTS: iosApp/iosApp-Debug.entitlements
+-          SHOGI_URL_SCHEME: shogisup-debug
++          SHOGI_URL_SCHEME: shogisup-kuroganeprobe
+           "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/../ui/build/bin/iosSimulatorArm64/debugFramework"
+@@ -392,3 +397,3 @@
+         Debug:
+-          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug.ShareExtension
++          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.kuroganeprobe.ShareExtension
+           CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension-Debug.entitlements
+@@ -396,3 +401,3 @@
+         Debug-Engineless:
+-          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.debug.ShareExtension
++          PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.kuroganeprobe.ShareExtension
+           CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension-Debug.entitlements
+--- a/app/iosApp/iosApp/iosApp-Debug.entitlements
++++ b/app/iosApp/iosApp/iosApp-Debug.entitlements
+@@ -9 +9 @@
+-		<string>group.dev.miyado.shogisupplement.ios.debug</string>
++		<string>group.dev.miyado.shogisupplement.ios.kuroganeprobe</string>
+--- a/app/iosApp/ShareExtension/ShareExtension-Debug.entitlements
++++ b/app/iosApp/ShareExtension/ShareExtension-Debug.entitlements
+@@ -7 +7 @@
+-		<string>group.dev.miyado.shogisupplement.ios.debug</string>
++		<string>group.dev.miyado.shogisupplement.ios.kuroganeprobe</string>
+--- a/app/iosApp/Shared/SharedKifTransfer.swift
++++ b/app/iosApp/Shared/SharedKifTransfer.swift
+@@ -13,3 +13,3 @@
+         #if DEBUG
+-        return "group.dev.miyado.shogisupplement.ios.debug"
++        return "group.dev.miyado.shogisupplement.ios.kuroganeprobe"
+         #else
+@@ -21,3 +21,3 @@
+         #if DEBUG
+-        return "shogisup-debug"
++        return "shogisup-kuroganeprobe"
+         #else
+--- a/app/iosApp/iosApp/iosAppApp.swift
++++ b/app/iosApp/iosApp/iosAppApp.swift
+@@ -35,2 +35,3 @@
+         _ = WasmStudyHost.shared
++        KuroganeStudyHost.install()
+         Self.seedPasteboardForUITestIfNeeded()
+--- a/app/ui/src/iosMain/kotlin/dev/miyado/shogisupplement/ui/IosMainController.kt
++++ b/app/ui/src/iosMain/kotlin/dev/miyado/shogisupplement/ui/IosMainController.kt
+@@ -206,3 +206,4 @@
+         evalDisplayProvider = { appSettings.evalDisplay.value },
+-        localEngineLikelyAvailable = studyLocalEngineLikelyAvailable(),
++        localEngineLikelyAvailable = { true },
++        interactiveStudy = KuroganeStudy::create,
+     )
+@@ -215,2 +216,3 @@
+     fun studyAnalysisAvailability(): StudyAnalysisAvailability {
++        if (KuroganeStudy.search != null) return StudyAnalysisAvailability(local = true, cloud = false)
+         val userId = authRepository?.currentUser?.value?.id
+--- a/app/ui/src/commonMain/kotlin/dev/miyado/shogisupplement/ui/report/ReportViewModel.kt
++++ b/app/ui/src/commonMain/kotlin/dev/miyado/shogisupplement/ui/report/ReportViewModel.kt
+@@ -45,2 +45,3 @@
+     private val localEngineLikelyAvailable: () -> Boolean = { true },
++    interactiveStudy: (() -> dev.miyado.shogisupplement.engine.StudyEngine)? = null,
+ ) {
+@@ -60,3 +61,3 @@
+         scope,
+-        { withContext(ioDispatcher) { BlockingStudyEngine(engineFactory(), ioDispatcher) } },
++        { interactiveStudy?.invoke() ?: withContext(ioDispatcher) { BlockingStudyEngine(engineFactory(), ioDispatcher) } },
+         evalDisplayProvider,

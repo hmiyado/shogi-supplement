@@ -119,3 +119,44 @@ python3 tools/verify_engine_profiles.py "$RESULTS" --stop-check --collect-invali
 IosMainController.kt 315 のアカウント作成予告と同719の匿名認証を、利用可能なサーバー設定だけで決めると端末限定でも認証経路に入り得る。開始時に決めた実行経路を双方と再開処理で共有する。定跡のファクトリ、ドリル二次判定、iosAppApp.swift 100・129 の起動時Kento取得、MainViewController.kt 415・676 の同期は別々に確認する。ログイン済み・未ログイン・アカウント辞退の各状態で、初回起動、機内モード、通信復帰、再試行を通し、解析の送信と同期による送信を区別して記録する。
 
 無料の端末検討と、有料のサーバー複数AI比較を仮定する。1比較の変動費は全エンジンのCPU秒とメモリGB秒に各単価を掛け、転送・保存・失敗再実行を足す。例えば月間の会員あたり原価枠を仮に100円と置くと、比較1回が1円なら100回、5円なら20回、10円なら10回が上限。価格や実際の原価を示す値ではない。サーバー実測と契約者の月間利用回数分布を得るまで無制限提供の判断を保留する。
+
+## 7. 2026-12-24 検討画面からの接続試験
+
+将棋サプリ 8c2e9f4c の専用コピーと Kurogane 24922df を使用した。通常版の配布物には含めない。iPhone 16e シミュレータ（iOS 26.5）でアプリを起動し、テスト棋譜のレポートから盤面を操作した。アプリIDは dev.miyado.shogisupplement.ios.kuroganeprobe。初回試験では通常デバッグ版と共有棋譜の受け渡し先が同じだったため、検証用の App Group と URL スキームを本体・拡張の両方に設定し直した。
+
+| 操作 | 先手からの評価値 | 表示された候補の初手 |
+|---|---:|---|
+| 初期局面で▲７六歩 | +33 | △３二金、△３四歩、△８四歩 |
+| 候補の△３四歩を選択 | +26 | ▲２六歩、▲６六歩、▲７八金 |
+
+どちらもアプリのログにKuroganeの探索完了を記録。検討後のテストDBで game.analysis_revision は0、engine_meta_json はnull、position_eval は投入した初期局面の1行（0cp、7g7f）のまま。通常解析・定跡・ドリル・読み筋延長は差し替えていない。これらの画面の回帰試験と実機測定は未実施。
+
+### 追試手順
+
+1. §6 の手順で revision に 24922df を指定して STAGE を準備し、build_kurogane_probe.sh を実行する。Xcode 27.1、XcodeGen、JDK 21、既存の app/iosApp/vendor の依存物が必要。
+2. リポジトリ直下で以下を実行する。OUT は新しいディレクトリ、UDID は起動済みのarm64シミュレータ。生成物はシミュレータ限定で、開発用のログイン設定やトークンはコピーしない。
+
+```sh
+bash tools/kurogane-study-app/build.sh "$STAGE" "$OUT"
+xcrun simctl install "$UDID" "$OUT/DerivedData/Build/Products/Debug-Engineless-iphonesimulator/iosApp.app"
+xcrun simctl launch "$UDID" dev.miyado.shogisupplement.ios.kuroganeprobe
+```
+
+3. 初回の案内を終え、テスト棋譜を選ぶ。今回の検証では初回起動後に専用アプリを停止し、そのコンテナの Library/Application Support/databases/shogi_supplement.db に以下のフィクスチャを1回だけ投入した。日時は秒単位。通常のアプリや利用者のデータには適用しない。
+
+```sql
+BEGIN;
+INSERT INTO game(file_name,content_hash,move_count,sente_name,gote_name,analyzed_at,rating,coef_version,moves_usi,user_side)
+VALUES ('kurogane-test.kif','kurogane-probe-001',4,'先手テスト','後手テスト',strftime('%s','now'),1500,'probe','["7g7f","3c3d","2g2f","8c8d"]','sente');
+INSERT INTO position_eval(game_id,ply,score_cp,best_usi)
+SELECT id,0,0,'7g7f' FROM game WHERE content_hash='kurogane-probe-001';
+COMMIT;
+```
+
+4. 再起動してテスト棋譜を開き、７七、７六の順にタップする。検討画面の候補を選び、評価値と候補の更新を確認する。上表は観測例で、合否は数値の完全一致で決めない。
+
+### 採用前の制約
+
+- 検討専用の StudyEngine を注入する。1スレッド、40万ノード、3候補、128MB、micro の FV_SCALE 24。各探索でハンドルを作り直し、同期呼び出しをバックグラウンドで直列化する。quit は探索を中断しないため、画面離脱後も実行中の探索が終わるまでCPUを使う。常駐化と安全な中断は未実装。
+- 検討画面に渡す情報を同一深さの重複しない合法な初手と評価値に限定した。最善手との一致を確認できない場合や評価ファイルの読み込み失敗時はエラーにする。この経路からクラウドに自動切替しない。起動時のKento取得を含むアプリ全体の通信遮断は未検証。
+- 24922df の1・3・5・7手詰めの単体例は成功。一方、§6の108局面・2候補では違反が再び15行あった。3候補での局面58では倍率24と20の両方で第1候補に詰み後の14手目が付いた。手順全体を保存・表示する用途には進めず、詰み手数も未検証として扱う。探索エンジン本体には変更を加えていない。
