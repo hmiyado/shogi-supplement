@@ -38,7 +38,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.buildAnnotatedString
@@ -67,7 +70,9 @@ import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 import dev.miyado.shogisupplement.upload.DeleteGameOutcome
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 盤と棋譜操作を備えたレポート画面。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -170,6 +175,7 @@ fun ReportScreen(
     }
     var plyIndex by remember { mutableIntStateOf(initialPlyIndex) }
     var selectedIdx by remember { mutableStateOf(initialSelectedIndex) }
+    var openingStudy by remember { mutableStateOf(false) }
     var bodyMode by remember {
         mutableStateOf(
             if (initialBodyModeList || initialSelectedIndex != null) ReportBodyMode.LIST else ReportBodyMode.SUMMARY,
@@ -541,23 +547,37 @@ fun ReportScreen(
                 }
 
                 // 検討中かどうかは studyState が持つため、タブの実効状態はそこから導く。
-                val activeTab = if (studyState != null) ReportBodyMode.STUDY else bodyMode
+                val activeTab = if (studyState != null || openingStudy) ReportBodyMode.STUDY else bodyMode
+                val currentStudyState by rememberUpdatedState(studyState)
+                val startStudyHere by rememberUpdatedState {
+                    onStartStudy?.invoke(
+                        currentSfen, flip, viewerMode == ViewerMode.BEST_PV,
+                        clampedPly, selectedIdx,
+                        navInfo.studyOriginAbsolutePly, navInfo.studyOrigin, null, null,
+                    )
+                    onStudyAutoAnalyze()
+                }
+                LaunchedEffect(openingStudy) {
+                    if (!openingStudy) return@LaunchedEffect
+                    // 切り替わったタブが画面に出てから準備を始める。1フレーム目はまだ描画の途中にある。
+                    repeat(2) { withFrameNanos { } }
+                    if (currentStudyState == null) startStudyHere()
+                    // 始められなかったときに準備中のまま残さない。
+                    withTimeoutOrNull(1_000) { snapshotFlow { currentStudyState }.first { it != null } }
+                    openingStudy = false
+                }
                 val selectTab: (ReportBodyMode) -> Unit = { mode ->
-                    if (mode != ReportBodyMode.STUDY && studyState != null) exitStudy()
+                    if (mode != ReportBodyMode.STUDY) {
+                        openingStudy = false
+                        if (studyState != null) exitStudy()
+                    }
                     when (mode) {
                         ReportBodyMode.SUMMARY -> {
                             bodyMode = ReportBodyMode.SUMMARY
                             viewerMode = ViewerMode.MAINLINE
                         }
                         ReportBodyMode.LIST -> if (reports.isNotEmpty()) bodyMode = ReportBodyMode.LIST
-                        ReportBodyMode.STUDY -> if (studyState == null) {
-                            onStartStudy?.invoke(
-                                currentSfen, flip, viewerMode == ViewerMode.BEST_PV,
-                                clampedPly, selectedIdx,
-                                navInfo.studyOriginAbsolutePly, navInfo.studyOrigin, null, null,
-                            )
-                            onStudyAutoAnalyze()
-                        }
+                        ReportBodyMode.STUDY -> if (studyState == null && onStartStudy != null) openingStudy = true
                     }
                 }
 
@@ -581,6 +601,9 @@ fun ReportScreen(
 
                 val bodyPane = rememberMovablePane {
                     Box(modifier = Modifier.adaptiveContentWidth()) {
+                        val studyPanelModifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 4.dp + bottomContentPadding)
                         if (studyState != null) {
                             StudyPanel(
                                 studyState = studyState,
@@ -593,15 +616,10 @@ fun ReportScreen(
                                 onSave = onSaveStudy,
                                 onDeleteBranch = onDeleteStudyBranch,
                                 analysisAvailability = studyAnalysisAvailability,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(
-                                        start = 8.dp,
-                                        top = 4.dp,
-                                        end = 8.dp,
-                                        bottom = 4.dp + bottomContentPadding,
-                                    ),
+                                modifier = studyPanelModifier,
                             )
+                        } else if (openingStudy) {
+                            StudyPanelOpening(studyPanelModifier)
                         } else {
                             when (bodyMode) {
                                 ReportBodyMode.SUMMARY -> {

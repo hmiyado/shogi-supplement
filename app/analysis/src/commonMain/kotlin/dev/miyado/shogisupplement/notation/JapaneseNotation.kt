@@ -74,13 +74,7 @@ object JapaneseNotation {
         sb.append(pieceChar(pieceType))
 
         if (isDrop) {
-            val dropSide = board.turn
-            val needsDrop = board.legalMoves().any { m ->
-                m.dropType == null && m.to == move.to &&
-                    board.pieceAt(m.from!!)?.type == pieceType &&
-                    board.pieceAt(m.from!!)?.side == dropSide
-            }
-            if (needsDrop) sb.append("打")
+            if (board.legalOrigins(pieceType, move.to).isNotEmpty()) sb.append("打")
         } else {
             if (move.promote) {
                 sb.append("成")
@@ -108,15 +102,9 @@ object JapaneseNotation {
         val fromSq = move.from ?: return null
         val moverSide = board.pieceAt(fromSq)?.side ?: return null
 
-        // 同種駒で同じ到達地を持つ合法手（from 以外）を列挙。
-        // moverSide でフィルタすることで board.turn が狂っていても対辺駒の誤検出を防ぐ。
-        val rivals = board.legalMoves().filter { m ->
-            m.dropType == null &&
-                m.from != fromSq &&
-                m.to == move.to &&
-                board.pieceAt(m.from!!)?.type == pieceType &&
-                board.pieceAt(m.from!!)?.side == moverSide
-        }.map { it.from!! }.distinct()
+        // Why not legalMoves から探す: 全手の王手確認が走り、棋譜1局分の表記で画面が止まる。
+        if (moverSide != board.turn) return null
+        val rivals = board.legalOrigins(pieceType, move.to) - fromSq
 
         if (rivals.isEmpty()) return null
 

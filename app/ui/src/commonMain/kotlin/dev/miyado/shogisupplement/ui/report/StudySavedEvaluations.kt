@@ -17,11 +17,12 @@ fun StudyTree.withSavedMainlineEvaluations(
 ): StudyTree {
     if (originMoves.size > mainline.size || mainline.take(originMoves.size) != originMoves) return this
     val rows = evaluations.associateBy { it.ply }
+    val sfens by lazy { sfensAlongLine(null, mainline) }
     fun value(ply: Int): StudyEvalState.Value? {
         val row = rows[ply] ?: return null
         fun label(cp: Int?, mate: Int?, verified: Boolean) = PositionEvalDisplay.format(cp, mate, userIsGote, evalDisplay, ply, verified, row.analysisVersion)
         val primary = label(row.scoreCp, row.mateIn, row.mateVerified) ?: return null
-        val board = runCatching { ShogiBoard.fromSfen(computeSfenAtStep(null, mainline, ply)) }.getOrNull()
+        val board = sfens.getOrNull(ply)?.let { runCatching { ShogiBoard.fromSfen(it) }.getOrNull() }
         val candidates = listOf(row.bestUsi to primary, row.secondUsi to label(row.secondScoreCp, row.secondMateIn, row.secondMateVerified))
             .mapNotNull { (move, evaluation) ->
                 if (move == null || evaluation == null || board == null) return@mapNotNull null

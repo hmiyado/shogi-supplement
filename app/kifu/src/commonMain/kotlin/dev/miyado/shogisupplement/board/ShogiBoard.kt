@@ -470,6 +470,16 @@ class ShogiBoard {
     fun legalMovesFrom(from: ShogiSquare): List<ShogiMove> =
         legalMoves().filter { it.from == from }
 
+    /** 手番側の盤上の [type] のうち、[to] へ合法に動ける駒の位置。 */
+    fun legalOrigins(type: PieceType, to: ShogiSquare): List<ShogiSquare> {
+        if (boardMap[to]?.side == turn) return emptyList()
+        return boardMap.toList()
+            .filter { (sq, piece) -> piece.side == turn && piece.type == type && to in attackedSquares(sq, piece) }
+            .map { (sq, _) -> sq }
+            // 成・不成は自玉の安全に影響しないため、片方だけ確かめる。
+            .filter { isLegal(ShogiMove(it, to, promote = false)) }
+    }
+
     /** dropType を打てる合法マスの一覧（UI でのハイライト用）。 */
     fun legalDropSquares(dropType: PieceType): List<ShogiSquare> =
         legalMoves().filter { it.dropType == dropType }.map { it.to }

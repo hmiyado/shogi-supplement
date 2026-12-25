@@ -28,11 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,11 +53,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -77,6 +77,7 @@ import dev.miyado.shogisupplement.ui.theme.LightInk
 import dev.miyado.shogisupplement.ui.theme.TextStyleDataMove
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 data class StudyAnalysisAvailability(val local: Boolean, val cloud: Boolean)
 
@@ -232,29 +233,13 @@ internal fun StudyPanel(
                 when (val es = studyState.evalState) {
                     StudyEvalState.None -> Unit
                     StudyEvalState.Preparing -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(Res.string.study_eval_preparing),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = shogiColors.ink2,
-                            )
-                        }
+                        StudyProgress(stringResource(Res.string.study_eval_preparing))
                     }
                     StudyEvalState.Error -> {
                         AnalyzeButton(onClick = onAnalyze)
                     }
                     StudyEvalState.Loading -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(Res.string.study_eval_analyzing),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = shogiColors.ink2,
-                            )
-                        }
+                        StudyProgress(stringResource(Res.string.study_eval_analyzing))
                     }
                     is StudyEvalState.Value -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -326,38 +311,103 @@ internal fun StudyPanel(
 
             Spacer(Modifier.height(8.dp))
 
-            Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            ) {
-                studyState.displayLine.forEachIndexed { depth, moveUsi ->
-                    val options = studyState.moveOptions.getOrNull(depth).orEmpty().ifEmpty {
-                        listOf(StudyBranchOption(moveUsi, studyState.chipEvalStates.getOrNull(depth)
-                            ?: StudyEvalState.None, isCurrent = true))
-                    }
-                    key(studyState.baseSfen, studyState.displayLine.take(depth), options.map { it.nodeId }) {
-                        val board = remember(studyState.baseSfen, studyState.displayLine.take(depth)) {
-                            runCatching { ShogiBoard.fromSfen(sfenAfterMoves(studyState.baseSfen, studyState.displayLine, depth)) }.getOrNull()
-                        }
-                        StudyMoveRow(
-                            ply = studyState.originAbsolutePly + depth + 1,
-                            options = options,
-                            notation = { option -> board?.let {
-                                runCatching { JapaneseNotation.format(option.moveUsi, it) }.getOrNull()
-                            } ?: option.moveUsi },
-                            isCurrent = depth == studyState.moves.size - 1,
-                            isFuture = depth >= studyState.moves.size,
-                            scrollToRow = depth == studyState.moves.size - 1 || (studyState.moves.isEmpty() && depth == 0),
-                            onSelected = { option ->
-                                if (option.isCurrent) onChipTapped(depth + 1)
-                                else onBranchOptionSelected(depth, option.nodeId)
-                            },
-                        )
-                    }
-                }
-            }
+            StudyMoveList(
+                studyState = studyState,
+                onChipTapped = onChipTapped,
+                onBranchOptionSelected = onBranchOptionSelected,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
         }
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** 検討を始める準備の間、[StudyPanel] と同じ枠と見出しの位置で出す。 */
+@Composable
+internal fun StudyPanelOpening(modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
+                StudyProgress(stringResource(Res.string.study_eval_preparing))
+            }
+            Spacer(Modifier.height(44.dp))
+            HorizontalDivider(color = MaterialTheme.shogiColors.line)
+        }
+    }
+}
+
+@Composable
+private fun StudyProgress(label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.shogiColors.ink2)
+    }
+}
+
+// Why not 全行を並べる: 1局分の行を一度に組み立てると、開いた瞬間に画面が止まる。
+@Composable
+private fun StudyMoveList(
+    studyState: StudyState,
+    onChipTapped: (Int) -> Unit,
+    onBranchOptionSelected: (depth: Int, nodeId: Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lineSfens = remember(studyState.baseSfen, studyState.displayLine) {
+        sfensAlongLine(studyState.baseSfen, studyState.displayLine)
+    }
+    val listState = rememberLazyListState()
+    val currentRow = (studyState.moves.size - 1).coerceAtLeast(0)
+    LaunchedEffect(studyState.baseSfen, currentRow, studyState.displayLine.isEmpty()) {
+        if (studyState.displayLine.isNotEmpty()) listState.bringRowIntoView(currentRow)
+    }
+    LazyColumn(modifier, state = listState) {
+        items(studyState.displayLine.size) { depth ->
+            val moveUsi = studyState.displayLine[depth]
+            val options = studyState.moveOptions.getOrNull(depth).orEmpty().ifEmpty {
+                listOf(StudyBranchOption(moveUsi, studyState.chipEvalStates.getOrNull(depth)
+                    ?: StudyEvalState.None, isCurrent = true))
+            }
+            key(studyState.baseSfen, studyState.displayLine.take(depth), options.map { it.nodeId }) {
+                val notations = remember(options.map { it.moveUsi }) {
+                    val board = lineSfens.getOrNull(depth)?.let { runCatching { ShogiBoard.fromSfen(it) }.getOrNull() }
+                    options.associate { option ->
+                        option.moveUsi to (board?.let {
+                            runCatching { JapaneseNotation.format(option.moveUsi, it) }.getOrNull()
+                        } ?: option.moveUsi)
+                    }
+                }
+                StudyMoveRow(
+                    ply = studyState.originAbsolutePly + depth + 1,
+                    options = options,
+                    notation = { option -> notations[option.moveUsi] ?: option.moveUsi },
+                    isCurrent = depth == studyState.moves.size - 1,
+                    isFuture = depth >= studyState.moves.size,
+                    onSelected = { option ->
+                        if (option.isCurrent) onChipTapped(depth + 1)
+                        else onBranchOptionSelected(depth, option.nodeId)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** 行が見切れているときだけ、全体が見える最小限の位置まで動かす。 */
+private suspend fun LazyListState.bringRowIntoView(index: Int) {
+    val layout = snapshotFlow { layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() && index < it.totalItemsCount }
+    val row = layout.visibleItemsInfo.firstOrNull { it.index == index }
+    val below = layout.viewportEndOffset - (row?.size ?: layout.visibleItemsInfo.first().size)
+    when {
+        row != null && row.offset in layout.viewportStartOffset..below -> Unit
+        index <= firstVisibleItemIndex -> animateScrollToItem(index)
+        else -> animateScrollToItem(index, -below.coerceAtLeast(0))
     }
 }
 
@@ -456,7 +506,6 @@ private fun StudyMoveRow(
     notation: (StudyBranchOption) -> String,
     isCurrent: Boolean,
     isFuture: Boolean,
-    scrollToRow: Boolean,
     onSelected: (StudyBranchOption) -> Unit,
 ) {
     val colors = MaterialTheme.shogiColors
@@ -471,11 +520,6 @@ private fun StudyMoveRow(
     }
     val optionWidth = moveWidth + evalWidth + 12.dp + 32.dp
     val scroll = rememberScrollState()
-    val bringIntoView = remember { BringIntoViewRequester() }
-    var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(scrollToRow, placed) {
-        if (scrollToRow && placed) bringIntoView.bringIntoView()
-    }
     val selectedIndex = options.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
     LaunchedEffect(selectedIndex, optionWidth, scroll.viewportSize) {
         if (options.size > 1) {
@@ -487,7 +531,7 @@ private fun StudyMoveRow(
             }
         }
     }
-    Row(Modifier.fillMaxWidth().height(56.dp).bringIntoViewRequester(bringIntoView).onGloballyPositioned { placed = true }.testTag("study_move_row_$ply")) {
+    Row(Modifier.fillMaxWidth().height(56.dp).testTag("study_move_row_$ply")) {
         Box(Modifier.width(42.dp).height(56.dp).background(colors.surface2), contentAlignment = Alignment.Center) {
             Text(ply.toString(), style = TextStyleDataMove.copy(fontFamily = IbmPlexMonoFamily), color = colors.ink3)
         }
@@ -526,11 +570,14 @@ private fun StudyMoveRow(
     HorizontalDivider(color = colors.line)
 }
 
-/** baseSfen から moves を steps 手だけ進めた局面の SFEN を返す（1手でも失敗したらそこで打ち切る）。 */
-private fun sfenAfterMoves(baseSfen: String, moves: List<String>, steps: Int): String {
-    val board = runCatching { ShogiBoard.fromSfen(baseSfen) }.getOrElse { ShogiBoard() }
-    for (i in 0 until steps) {
-        runCatching { board.push(ShogiMove.fromUsi(moves[i])) }.onFailure { return board.toSfen() }
+/** [moves] を順に指した各局面。先頭は開始局面で、指せない手があればその手前までを返す。 */
+internal fun sfensAlongLine(baseSfen: String?, moves: List<String>): List<String> {
+    val board = baseSfen?.let { runCatching { ShogiBoard.fromSfen(it) }.getOrNull() } ?: ShogiBoard()
+    return buildList {
+        add(board.toSfen())
+        for (move in moves) {
+            if (runCatching { board.push(ShogiMove.fromUsi(move)) }.isFailure) break
+            add(board.toSfen())
+        }
     }
-    return board.toSfen()
 }

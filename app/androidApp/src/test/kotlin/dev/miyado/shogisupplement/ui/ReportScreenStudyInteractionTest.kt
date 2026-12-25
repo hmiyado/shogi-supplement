@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -140,6 +141,24 @@ class ReportScreenStudyInteractionTest {
         composeRule.onNodeWithTag("study_move_option_25_2").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(0 to 2L, selected) }
         composeRule.onNodeWithText("1. ▲７六歩").assertDoesNotExist()
+    }
+
+    @Test
+    fun studyTabIsShownBeforeTheStudyIsPrepared() {
+        var study by mutableStateOf<StudyState?>(null)
+        setReportScreenContent(getState = { study }, setState = { study = it })
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithText("検討").performClick()
+        composeRule.mainClock.advanceTimeUntil {
+            study != null || composeRule.onAllNodesWithText("準備中", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(null, study)
+        composeRule.onNodeWithText("準備中", substring = true).assertIsDisplayed()
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.runOnIdle { assertEquals(ShogiBoard().toSfen(), study?.baseSfen) }
+        composeRule.onNodeWithText("準備中", substring = true).assertDoesNotExist()
     }
 
     @Test
