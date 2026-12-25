@@ -70,7 +70,8 @@
     <string name="share_screen">画面を共有</string>
     <string name="game_share_title">棋譜を共有</string>
     <string name="game_share_description">この棋譜全体をURLで共有します。URLを知っている人はログインなしで閲覧できます。表示中の局面から開きます。</string>
-    <string name="game_share_privacy_note">対局者名は「自分」「相手」で表示され、名前・日時・コメント・解析結果は共有されません。</string>
+    <string name="game_share_privacy_note">URLで開く棋譜では、対局者名は「自分」「相手」になり、名前・日時・コメントは含まれません。</string>
+    <string name="game_share_privacy_note_with_screen">URLで開く棋譜では、対局者名は「自分」「相手」になり、名前・日時・コメントは含まれません。表示中の画面の画像も一緒に送られます。</string>
     <string name="game_share_active_note">URLは作成時の棋譜です。以降の編集は反映されません。サーバー上の元棋譜またはアカウントを削除すると、共有データも削除されます。</string>
     <string name="game_share_url_label">共有URL</string>
     <string name="game_share_create_button">URLを作成して共有</string>

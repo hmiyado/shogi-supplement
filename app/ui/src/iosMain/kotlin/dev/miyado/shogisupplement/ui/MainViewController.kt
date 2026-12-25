@@ -701,7 +701,7 @@ private fun DemoApp(
                 controller = controller,
                 onBack = { navigate(if (r.returnToRepertoire) DemoRoute.Repertoire else DemoRoute.Home, NavigationEvent.Back) },
                 onShare = { shareCurrentScreen(shareTitle) },
-                onShareGameUrl = { shareText(it) },
+                onShareGameUrl = { url -> shareCurrentScreen(shareTitle, url) },
             )
         }
         is DemoRoute.Drill -> {
@@ -1513,7 +1513,7 @@ private fun openUrl(url: String) {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun shareCurrentScreen(title: String) {
+private fun shareCurrentScreen(title: String, url: String? = null) {
     val scene = UIApplication.sharedApplication.connectedScenes
         .asSequence()
         .filterIsInstance<UIWindowScene>()
@@ -1531,26 +1531,9 @@ private fun shareCurrentScreen(title: String) {
     val presenter = window.rootViewController ?: return
     presenter.presentViewController(
         UIActivityViewController(
-            activityItems = listOf(ScreenshotActivityItemSource(image, title)),
+            activityItems = listOfNotNull(ScreenshotActivityItemSource(image, title), url?.let { NSURL.URLWithString(it) }),
             applicationActivities = null,
         ),
-        animated = true,
-        completion = null,
-    )
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun shareText(text: String) {
-    val scene = UIApplication.sharedApplication.connectedScenes
-        .asSequence()
-        .filterIsInstance<UIWindowScene>()
-        .firstOrNull() ?: return
-    val window = scene.windows.asSequence()
-        .filterIsInstance<UIWindow>()
-        .firstOrNull { it.isKeyWindow() } ?: return
-    val presenter = window.rootViewController ?: return
-    presenter.presentViewController(
-        UIActivityViewController(activityItems = listOf(text), applicationActivities = null),
         animated = true,
         completion = null,
     )

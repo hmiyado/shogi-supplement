@@ -8,7 +8,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.drawToBitmap
 import java.io.File
 
-fun shareScreen(context: Context, view: View) {
+fun shareScreen(context: Context, view: View, url: String? = null) {
     val bitmap = view.drawToBitmap(Bitmap.Config.ARGB_8888)
     val directory = File(context.cacheDir, "shared-screenshots").apply { mkdirs() }
     val image = File(directory, "shogi-supplement.png")
@@ -19,19 +19,8 @@ fun shareScreen(context: Context, view: View) {
             Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
+                if (url != null) putExtra(Intent.EXTRA_TEXT, url)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            },
-            null,
-        ),
-    )
-}
-
-fun shareText(context: Context, text: String) {
-    context.startActivity(
-        Intent.createChooser(
-            Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, text)
             },
             null,
         ),

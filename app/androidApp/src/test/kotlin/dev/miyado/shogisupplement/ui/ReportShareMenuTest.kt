@@ -53,6 +53,7 @@ class ReportShareMenuTest {
     fun shareMenuCreatesAndSharesGameUrlAlongsideScreenCapture() {
         var sharedGameUrl: String? = null
         var sharedScreen = false
+        var dialogsAtShare = -1
         val service = FakeGameShareService()
         composeRule.setContent {
             ShogiTheme {
@@ -64,7 +65,10 @@ class ReportShareMenuTest {
                         onBack = {},
                         onShare = { sharedScreen = true },
                         gameShareService = service,
-                        onShareGameUrl = { sharedGameUrl = it },
+                        onShareGameUrl = {
+                            sharedGameUrl = it
+                            dialogsAtShare = composeRule.onAllNodesWithText("棋譜を共有").fetchSemanticsNodes(false).size
+                        },
                     )
                 }
             }
@@ -87,6 +91,7 @@ class ReportShareMenuTest {
         val url = sharedGameUrl
         assertTrue(url != null && url.startsWith("https://shogi-supplement.miyado.dev/kento.html?game=v1&id="))
         assertEquals(false, sharedScreen)
+        assertEquals("画面を撮る時点でダイアログは閉じているはず", 0, dialogsAtShare)
     }
 
     @Test

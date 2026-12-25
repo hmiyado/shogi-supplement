@@ -25,6 +25,7 @@ import dev.miyado.shogisupplement.ui.generated.resources.game_share_create_faile
 import dev.miyado.shogisupplement.ui.generated.resources.game_share_creating
 import dev.miyado.shogisupplement.ui.generated.resources.game_share_description
 import dev.miyado.shogisupplement.ui.generated.resources.game_share_privacy_note
+import dev.miyado.shogisupplement.ui.generated.resources.game_share_privacy_note_with_screen
 import dev.miyado.shogisupplement.ui.generated.resources.game_share_retry
 import dev.miyado.shogisupplement.ui.generated.resources.game_share_share
 import dev.miyado.shogisupplement.ui.generated.resources.game_share_title
@@ -36,6 +37,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun GameShareDialog(
     state: GameShareUiState,
+    includesScreen: Boolean,
     onCreate: () -> Unit,
     onShare: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -54,7 +56,10 @@ fun GameShareDialog(
                     color = MaterialTheme.shogiColors.ink2,
                 )
                 Text(
-                    stringResource(Res.string.game_share_privacy_note),
+                    stringResource(
+                        if (includesScreen) Res.string.game_share_privacy_note_with_screen
+                        else Res.string.game_share_privacy_note,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.shogiColors.ink2,
                 )

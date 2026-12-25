@@ -203,6 +203,7 @@ fun ReportScreen(
     }
     val gameShareState = gameShareViewModel?.state?.collectAsState()?.value
     var showGameShareDialog by remember(gameShareViewModel) { mutableStateOf(false) }
+    var sharingUrl by remember(gameShareViewModel) { mutableStateOf<String?>(null) }
 
     // 完了バナーはこの画面内で一度だけ消費する。
     var showCompletionBanner by remember { mutableStateOf(justCompleted) }
@@ -313,11 +314,27 @@ fun ReportScreen(
     val gameShareDraft = GameShareDraftFactory.from(game, clampedPly, studyState, flip)
     val canShareGame = gameShareViewModel != null && gameShareDraft != null
 
+    // Why not ダイアログのボタンで直接共有: 表示中の画面を撮るため、ダイアログ自体が画像に写り込む。
+    LaunchedEffect(sharingUrl) {
+        val url = sharingUrl ?: return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        onShareGameUrl?.invoke(url)
+        sharingUrl = null
+    }
+
     if (showGameShareDialog && gameShareState != null && gameShareViewModel != null) {
         GameShareDialog(
             state = gameShareState,
+            includesScreen = onShare != null,
             onCreate = { gameShareDraft?.let(gameShareViewModel::create) },
-            onShare = { url -> onShareGameUrl?.invoke(url) },
+            onShare = { url ->
+                if (onShare == null) {
+                    onShareGameUrl?.invoke(url)
+                } else {
+                    showGameShareDialog = false
+                    sharingUrl = url
+                }
+            },
             onDismiss = { showGameShareDialog = false },
         )
     }

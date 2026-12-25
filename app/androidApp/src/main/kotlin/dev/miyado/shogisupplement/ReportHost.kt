@@ -83,7 +83,7 @@ fun ReportHost(vm: MainViewModel, state: MainUiState.ShowReport) {
         },
         onShare = { shareScreen(context, view) },
         gameShareService = app.gameShareService,
-        onShareGameUrl = { url -> shareText(context, url) },
+        onShareGameUrl = { url -> shareScreen(context, view, url) },
         repertoireRepository = vm.repertoireRepository,
         repertoireOwner = repertoireOwner?.id,
         repertoireSync = vm.repertoireSync,
