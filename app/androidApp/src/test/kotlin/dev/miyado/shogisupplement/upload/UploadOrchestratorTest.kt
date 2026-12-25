@@ -37,6 +37,28 @@ class UploadOrchestratorTest {
     }
 
     @Test
+    fun `ログイン情報を読み終える前に同期しても確認済みの案内を出し直さない`() = runTest {
+        val auth = FakeAuthRepository(initialUser = AuthUser("owner"))
+        val built = buildOrchestrator(auth = auth)
+        built.upload.stage = "write"
+        built.orchestrator.syncStatistics()
+        val notice = built.orchestrator.statisticsPrompt.value
+        assertEquals(UploadOrchestrator.Prompt.Notice("owner"), notice)
+        built.orchestrator.answerPrompt(notice!!, true)
+
+        auth.signOut()
+        built.orchestrator.syncStatistics()
+        auth.restore(AuthUser("owner"))
+        built.orchestrator.syncStatistics()
+        assertNull(built.orchestrator.statisticsPrompt.value)
+
+        auth.restore(AuthUser("another"))
+        built.orchestrator.syncStatistics()
+        assertEquals(UploadOrchestrator.Prompt.Notice("another"), built.orchestrator.statisticsPrompt.value)
+        assertTrue(!built.game.statisticsConfirmed("owner"))
+    }
+
+    @Test
     fun independentImportMustNotOverwriteAnotherDevice() = runTest {
         val (orch, upload, db, _, _) = buildOrchestrator()
         val id = saveGame(db)

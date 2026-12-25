@@ -13,6 +13,15 @@ class FakeUploadRepository(
     private var drillProblemsResult: UploadResult = UploadResult.Success,
     private var drillAttemptResult: UploadResult = UploadResult.Success,
 ) : UploadRepository {
+
+    /** nullなら統計の同期段階を取得できなかったものとして扱う。 */
+    var stage: String? = null
+
+    override suspend fun statisticsStage(owner: String): String? = stage
+
+    override suspend fun statisticsPage(owner: String, after: Long) =
+        dev.miyado.shogisupplement.db.StatsPage(after, emptyList())
+
     var remoteState: UploadRepository.AnalysisRemoteState? = UploadRepository.AnalysisRemoteState(null, false)
     var analysisOutcome: UploadRepository.AnalysisUploadOutcome? = null
     var remoteStateCalls = 0

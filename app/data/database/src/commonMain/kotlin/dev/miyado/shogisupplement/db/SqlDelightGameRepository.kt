@@ -746,6 +746,7 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
             database.repertoireQueries.clearEntries()
             database.analysisSyncGenerationQueries.deleteAllGenerations()
             stats.clearBases()
+            clearOtherStatistics(null)
             database.analysisSyncTargetQueries.deleteAllTargets()
             database.analysisDeleteTargetQueries.deleteAllTargets()
             database.analysisRemoteBaseQueries.deleteAllBases()

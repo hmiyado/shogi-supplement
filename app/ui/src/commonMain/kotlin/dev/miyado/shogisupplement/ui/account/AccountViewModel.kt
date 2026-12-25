@@ -125,7 +125,9 @@ class AccountViewModel(
     /** ログアウトする（提供をやめるがデータは残す場合には使わない。通常は deleteAccount を使う）。 */
     fun signOut() {
         viewModelScope.launch {
-            authRepository.signOut()
+            if (authRepository.signOut().isSuccess) {
+                withContext(ioDispatcher) { runCatching { gameRepository.clearOtherStatistics(null) } }
+            }
             _uiState.value = AccountUiState.NotLoggedIn()
         }
     }
@@ -144,6 +146,7 @@ class AccountViewModel(
                     // サーバー側の棋譜が消えたため、端末側のアップロード記録をリセット
                     withContext(ioDispatcher) {
                         runCatching { gameRepository.resetAllUploadedAt() }
+                        runCatching { gameRepository.clearOtherStatistics(null) }
                     }
                     _uiState.value = AccountUiState.NotLoggedIn()
                 },

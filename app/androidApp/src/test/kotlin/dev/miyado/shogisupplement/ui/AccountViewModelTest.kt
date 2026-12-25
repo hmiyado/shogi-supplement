@@ -243,10 +243,13 @@ class AccountViewModelTest {
         val fakeAuth = FakeAuthRepository(initialUser = AuthUser("fake-anon-uid"))
         val repos = createDb()
         val gameId = saveUploadedGame(repos.game)
+        repos.game.setStatisticsMode("fake-anon-uid", "write")
+        repos.game.confirmStatisticsMode("fake-anon-uid")
         val vm = buildVm(auth = fakeAuth, repos = repos)
 
         vm.deleteAccount()
 
+        assertFalse(repos.game.statisticsConfirmed("fake-anon-uid"))
         // 未提供状態になる
         val state = vm.uiState.value
         assertTrue("Expected NotLoggedIn but got $state", state is AccountUiState.NotLoggedIn)

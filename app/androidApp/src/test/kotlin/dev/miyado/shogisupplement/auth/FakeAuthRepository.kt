@@ -40,6 +40,11 @@ class FakeAuthRepository(
     private val _currentUser = MutableStateFlow(initialUser)
     override val currentUser: StateFlow<AuthUser?> = _currentUser
 
+    /** 保存済みセッションの読み込み完了を再現する。 */
+    fun restore(user: AuthUser) {
+        _currentUser.value = user
+    }
+
     override suspend fun signInAnonymously(): Result<Unit> {
         signInAnonymouslyCalls++
         if (signInAnonymouslyResult.isSuccess) {

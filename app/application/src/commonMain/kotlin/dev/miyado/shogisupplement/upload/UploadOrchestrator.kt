@@ -59,9 +59,11 @@ class UploadOrchestrator(
         val owner = statisticsOwner
         try {
             if (prompt.value?.owner != owner) prompt.value = null
+            // Why not 未ログインなら消す: 保存済みセッションの読み込み中や更新失敗でもnullになり、
+            // 本人が確認した記録まで失う。
+            if (owner == null) return@withLock true
             deferred.removeAll { it.owner != owner }
             dbRepository.clearOtherStatistics(owner)
-            if (owner == null) return@withLock true
             val stage = uploadRepository.statisticsStage(owner) ?: return@withLock false
             check(statisticsOwner == owner)
             dbRepository.setStatisticsMode(owner, stage)
