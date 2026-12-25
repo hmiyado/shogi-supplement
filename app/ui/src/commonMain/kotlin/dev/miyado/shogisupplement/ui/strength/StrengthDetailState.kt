@@ -1,7 +1,7 @@
 package dev.miyado.shogisupplement.ui.strength
 
 /**
- * 推定棋力詳細画面（ホーム画面の推定棋力カードタップで遷移）の表示データ。
+ * 棋力統計画面（ホーム画面の推定棋力カードタップで遷移）の表示データ。
  *
  * プラットフォーム非依存のプレーンな Kotlin 型（[dev.miyado.shogisupplement.ui.home.StrengthCardData]と同じ方針）。
  */
@@ -20,6 +20,10 @@ data class StrengthDetailData(
     val services: List<StrengthDetailService>,
     val mateStatistics: dev.miyado.shogisupplement.strength.MateStatistics = dev.miyado.shogisupplement.strength.MateStatistics(),
     val movingAverage: List<StrengthTrendPoint> = emptyList(),
+    /** 集計した統計の持ち主。未ログインはnull。 */
+    val owner: String? = null,
+    /** 未解析の対局も含む。 */
+    val openingGames: List<dev.miyado.shogisupplement.db.OpeningGame> = emptyList(),
 )
 
 /** 対局サービスでの最高段級位の表示データ。 */

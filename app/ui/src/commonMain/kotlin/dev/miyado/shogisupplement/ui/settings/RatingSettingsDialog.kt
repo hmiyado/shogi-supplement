@@ -49,7 +49,7 @@ private val KIOU_RULES: List<Pair<String, String>> @Composable get() = UiStrings
 /**
  * 段級位ピッカーの初期表示インデックス（どちらも最低級=目盛りの先頭）。
  * 1級寄りだと、未申告のまま誤操作で確定したときに「対局サービスでの最高段級位」
- * （推定棋力詳細画面）の算出を実態より高く見せかねないため、最低級を既定にする。
+ * （棋力統計画面）の算出を実態より高く見せかねないため、最低級を既定にする。
  */
 private val WARS_RANK_DEFAULT_INDEX = 0
 private val KIOU_RANK_DEFAULT_INDEX = 0

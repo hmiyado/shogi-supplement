@@ -17,6 +17,7 @@ data class RootNavigation(val selected: RootTab = RootTab.HOME, val completedGam
     fun back(current: AppDestination): AppDestination = when {
         RootTab.from(current) != null -> AppDestination.HOME
         NavigationMachine.resolve(current, NavigationEvent.Back) == AppDestination.SETTINGS -> AppDestination.SETTINGS
+        current == AppDestination.OPENING_RECORD -> AppDestination.STRENGTH_DETAIL
         else -> NavigationMachine.resolve(current, NavigationEvent.ReturnToTab(selected)) ?: selected.destination
     }
     fun showsTabs(current: AppDestination, editing: Boolean = false): Boolean = RootTab.from(current) != null && !editing

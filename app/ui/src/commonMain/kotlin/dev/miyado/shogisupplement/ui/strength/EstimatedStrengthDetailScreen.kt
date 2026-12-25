@@ -67,7 +67,7 @@ import dev.miyado.shogisupplement.strength.formatStrengthDecimal
 import kotlin.math.roundToInt
 
 /**
- * 推定棋力詳細画面。現在の推定棋力（対局サービスでの最高段級位を併記）／推定棋力の推移／対局サービスの3カード構成。
+ * 棋力統計画面。現在の推定棋力（対局サービスでの最高段級位を併記）／推定棋力の推移／対局サービスの3カード構成。
  * 対局サービスの編集ダイアログ自体は持たず、[onEditAccounts] で呼び出し元にホイストする。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +77,7 @@ fun EstimatedStrengthDetailScreen(
     onBack: () -> Unit,
     onEditAccounts: () -> Unit,
     onShare: () -> Unit = {},
+    onOpenOpeningRecord: () -> Unit = {},
 ) {
     Scaffold(
         contentWindowInsets = scaffoldContentInsets(),
@@ -108,6 +109,7 @@ fun EstimatedStrengthDetailScreen(
             if (data.trend.isNotEmpty()) {
                 item { TrendCard(data) }
             }
+            item { OpeningRecordEntryCard(data.openingGames, onOpenOpeningRecord) }
             item { MateStatisticsCard(data.mateStatistics) }
             item { AccountsCard(data.services, onEditAccounts) }
         }

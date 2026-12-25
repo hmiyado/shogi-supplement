@@ -71,8 +71,10 @@ sealed class MainUiState {
     object Licenses : MainUiState()
     /** 設定画面（棋力・アカウント・規約・ライセンスの集約ハブ）。 */
     object Settings : MainUiState()
-    /** 推定棋力詳細画面（ホーム画面の推定棋力カードタップで遷移）。 */
+    /** 棋力統計画面（ホーム画面の推定棋力カードタップで遷移）。 */
     data class StrengthDetail(val data: StrengthDetailData) : MainUiState()
+
+    data class OpeningRecord(val data: StrengthDetailData) : MainUiState()
 
     /** 学習の記録の詳細画面。 */
     data class DrillRecordDetail(val data: DrillRecordDetailData) : MainUiState()
@@ -89,6 +91,13 @@ sealed class MainUiState {
     ) : MainUiState()
 }
 
+/** 棋力統計のデータを持つ画面だけを差し替え、他の画面はそのまま返す。 */
+internal fun MainUiState.withStrengthDetail(data: StrengthDetailData): MainUiState = when (this) {
+    is MainUiState.StrengthDetail -> copy(data = data)
+    is MainUiState.OpeningRecord -> copy(data = data)
+    else -> this
+}
+
 /** 表示用データを持つAndroid状態を、共通の遷移先へ対応付ける。 */
 internal val MainUiState.destination: AppDestination
     get() = when (this) {
@@ -101,6 +110,7 @@ internal val MainUiState.destination: AppDestination
         MainUiState.Licenses -> AppDestination.LICENSES
         MainUiState.Settings -> AppDestination.SETTINGS
         is MainUiState.StrengthDetail -> AppDestination.STRENGTH_DETAIL
+        is MainUiState.OpeningRecord -> AppDestination.OPENING_RECORD
         is MainUiState.DrillRecordDetail -> AppDestination.DRILL_RECORD_DETAIL
         MainUiState.Debug -> AppDestination.DEBUG
         is MainUiState.GameList -> AppDestination.GAME_LIST

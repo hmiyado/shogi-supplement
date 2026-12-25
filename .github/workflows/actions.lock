@@ -8,22 +8,22 @@ workflows:
     '.github/workflows/db-schema.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/module-boundaries.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/navigation-diagram.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/pages.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d'
         - 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
-        - 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/renovate-lockfile.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
@@ -33,7 +33,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/supabase-test.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/terraform-lint.yml':
@@ -43,7 +43,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/worker-image-deploy.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
@@ -52,7 +52,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c'
+        - 'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
     '.github/workflows/zizmor.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
 dependencies:
@@ -76,9 +76,9 @@ dependencies:
         commit: 'sha1-d1374f8ac74474200d16ef8ecee22c7ae7a51880'
         owner_id: 44036562
         repo_id: 196057608
-    'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f':
-        ref: 'v7.0.0'
-        commit: 'sha1-bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
+    'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a':
+        ref: 'v7.0.1'
+        commit: 'sha1-043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
         owner_id: 44036562
         repo_id: 192625955
     'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':
@@ -86,13 +86,13 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9':
-        ref: 'v5.0.0'
-        commit: 'sha1-fc324d3547104276b827a68afc52ff2a11cc49c9'
+    'actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf':
+        ref: 'v5.0.1'
+        commit: 'sha1-184611a949513b20f61dfa428290541c8711cfdf'
         owner_id: 44036562
         repo_id: 496012378
         uses:
-            - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
+            - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
     'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093':
         ref: 'v3.0.0'
         commit: 'sha1-7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
@@ -106,6 +106,11 @@ dependencies:
     'gradle/actions@8da46b539cd8fe6ab27ca75128919a18d757604c':
         ref: 'v6.4.1'
         commit: 'sha1-8da46b539cd8fe6ab27ca75128919a18d757604c'
+        owner_id: 124156
+        repo_id: 743626948
+    'gradle/actions@e8fca55a592a1b6a1217db26eec54c8faaf5aceb':
+        ref: 'v6.5.0'
+        commit: 'sha1-e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
         owner_id: 124156
         repo_id: 743626948
     'hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e':

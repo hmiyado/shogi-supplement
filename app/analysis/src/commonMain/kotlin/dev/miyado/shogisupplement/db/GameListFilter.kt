@@ -65,10 +65,13 @@ private fun matchesOpeningStyle(game: GameRecord, openingStyle: String?): Boolea
 private fun matchesTimeControl(game: GameRecord, timeControl: String?): Boolean =
     timeControl == null || game.timeControlFilterValue() == timeControl
 
-private fun GameRecord.timeControlFilterValue(): String? {
-    val display = timeControlDisplayText(sourcePlace, timeControlRaw, timeControlByoyomiRaw) ?: return null
-    val known = isKnownTimeControlRule(sourcePlace, timeControlRaw, timeControlByoyomiRaw)
-    return if (known) display else TIME_CONTROL_OTHER
+private fun GameRecord.timeControlFilterValue(): String? =
+    timeControlFilterValue(sourcePlace, timeControlRaw, timeControlByoyomiRaw)
+
+/** 持ち時間の絞り込み値。判定表に無いものは[TIME_CONTROL_OTHER]、ヘッダが無ければnull。 */
+fun timeControlFilterValue(sourcePlace: String?, mainRaw: String?, byoyomiRaw: String?): String? {
+    val display = timeControlDisplayText(sourcePlace, mainRaw, byoyomiRaw) ?: return null
+    return if (isKnownTimeControlRule(sourcePlace, mainRaw, byoyomiRaw)) display else TIME_CONTROL_OTHER
 }
 
 private fun matchesResult(game: GameRecord, result: GameResultFilter?): Boolean {
@@ -99,8 +102,11 @@ fun List<GameRecord>.hasUserSideData(): Boolean = any { it.userSide != null }
 fun List<GameRecord>.hasResultData(): Boolean = any { it.userSide != null && it.gameWinner != null }
 
 /** 保存済みの棋譜に現れる戦型。代表として出す順（[OpeningClassifier.PRIMARY_STYLE_PRIORITY]）に並べる。 */
-fun List<GameRecord>.distinctOpeningStyles(): List<String> {
-    val found = flatMap { it.openingTagList() }.distinct()
+fun List<GameRecord>.distinctOpeningStyles(): List<String> =
+    flatMap { it.openingTagList() }.inOpeningOrder()
+
+internal fun List<String>.inOpeningOrder(): List<String> {
+    val found = toSet()
     val ordered = OpeningClassifier.PRIMARY_STYLE_PRIORITY.filter { it in found }
     return ordered + (found - ordered.toSet()).sorted()
 }
@@ -109,8 +115,11 @@ fun List<GameRecord>.distinctOpeningStyles(): List<String> {
  * 保存済みの棋譜に現れる持ち時間。ヘッダを持たない棋譜は含まず、判定表に無いものは
  * [TIME_CONTROL_OTHER] 1件へまとめて末尾に置く。ルールの並びは表示文字列の昇順。
  */
-fun List<GameRecord>.distinctTimeControls(): List<String> {
-    val values = mapNotNull { it.timeControlFilterValue() }.distinct()
+fun List<GameRecord>.distinctTimeControls(): List<String> =
+    mapNotNull { it.timeControlFilterValue() }.inTimeControlOrder()
+
+internal fun List<String>.inTimeControlOrder(): List<String> {
+    val values = toSet()
     val rules = values.filterNot { it == TIME_CONTROL_OTHER }.sorted()
     return if (TIME_CONTROL_OTHER in values) rules + TIME_CONTROL_OTHER else rules
 }

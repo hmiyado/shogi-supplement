@@ -13,6 +13,6 @@ appId: ${APP_ID}
     timeout: 120000
 - tapOn: "推定棋力（偏差値）"
 - extendedWaitUntil:
-    visible: "推定棋力"
+    visible: "棋力統計"
     timeout: 15000
 - tapOn: "戻る"

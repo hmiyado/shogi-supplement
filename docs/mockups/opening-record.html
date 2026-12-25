@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>棋力統計・戦型別の成績 — モック</title>
+<style>
+@font-face{font-family:'IBM Plex Sans JP';src:url('../assets/fonts/ibm_plex_sans_jp_regular.ttf')}@font-face{font-family:'Shippori Mincho';src:url('../assets/fonts/shippori_mincho_bold.ttf')}@font-face{font-family:'IBM Plex Mono';src:url('../assets/fonts/ibm_plex_mono_regular.ttf')}
+*{box-sizing:border-box}
+.ctl{font:13px sans-serif;color:#171717;margin-bottom:14px}
+.ctl select{font:inherit;padding:4px 6px;border-radius:6px;border:1px solid #ccc;background:#fff;color:#171717}
+.wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.cap{font:12px sans-serif;color:#666;margin:0 0 6px}
+.ph{--sf:#FFFDF7;--ink:#211E1A;--ink2:#5C564C;--ink3:#8C857B;--line:#DDD5C4;--pri:#3A4B7C;--loss:#C73E3A;
+ width:340px;max-width:100%;background:#F7F3EA;color:var(--ink);font:15px/1.6 'IBM Plex Sans JP',sans-serif;border-radius:12px;padding:16px;border:1px solid var(--line)}
+.ph p{margin:0}.ph h3{font:700 22px 'Shippori Mincho',serif;margin:0 0 12px;display:flex;gap:12px;align-items:center}
+.ph h3 span{font:20px sans-serif;color:var(--ink2)}
+.ph h4{font:700 17px 'Shippori Mincho',serif;margin:0}
+.card{display:block;width:100%;text-align:left;color:inherit;font:inherit;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px}
+button.card{cursor:pointer}
+.s{font-size:12px;color:var(--ink2)}.n{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px;font:500 14px 'IBM Plex Sans JP';color:var(--ink2);cursor:pointer}
+.tabs button.on{color:var(--pri);border-color:var(--pri)}
+.rule{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.rule select{font:12px 'IBM Plex Sans JP';color:var(--pri);background:transparent;border:1px solid var(--line);border-radius:6px;padding:5px 8px;max-width:230px}
+#fb,.chips button{font:500 13px 'IBM Plex Sans JP';color:var(--ink2);background:var(--sf);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border-radius:999px;padding:5px 12px}#fb.on,.chips .on{color:var(--pri);background:#E4E8F2;border-color:var(--pri)}.chips button:disabled{opacity:.45;cursor:default}
+#fb b{background:var(--pri);color:#fff;border-radius:999px;padding:0 6px;font-size:11px}
+.act{display:flex;gap:8px;margin-top:20px}.act button{flex:1;font:500 14px 'IBM Plex Sans JP';padding:9px;border:0;border-radius:8px;background:none;color:var(--pri);cursor:pointer}.act #ok{background:var(--pri);color:#fff}
+.res{display:flex;align-items:baseline;justify-content:space-between;margin-top:4px}
+.rate{display:block;font-size:22px;line-height:1.5}.rec{font-size:13px}
+.bar{display:flex;gap:2px;height:10px;margin-top:4px;border-radius:2px;overflow:hidden;background:var(--line)}.bar i{display:block}
+.sub{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
+.sub div{display:grid;grid-template-columns:1fr 92px 44px;font-size:13px;line-height:2}
+.sub .n{text-align:right}
+.empty{padding:36px 0;text-align:center;color:var(--ink2);font-size:14px}
+</style>
+<div class="ctl"><label>状態 <select id="st"><option value="d">対局あり</option><option value="e">対局なし</option></select></label></div>
+<div class="wrap">
+<div><p class="cap">1. 今の「推定棋力」画面を「棋力統計」に改名</p><div class="ph">
+<h3><span>←</span>棋力統計</h3>
+<div class="card" style="margin-top:0"><p class="s">現在の推定棋力</p><p class="n" style="font-size:32px;color:var(--pri);line-height:1.3">55.2</p></div>
+<div class="card"><h4>推定棋力の推移</h4><p class="s">今のまま</p></div>
+<button class="card" type="button"><span class="hd"><h4>戦型別の成績</h4><span style="color:var(--ink3)">›</span></span><span id="entry"></span></button>
+<div class="card"><h4>詰み</h4><p class="s">今のまま</p></div>
+<div class="card"><h4>対局サービス</h4><p class="s">今のまま</p></div>
+</div></div>
+<div><p class="cap">2. 戦型別の成績（タブ・絞り込み・カードを操作できます）</p><div class="ph">
+<h3><span>←</span>戦型別の成績</h3>
+<div class="tabs"><button type="button" data-t="my">自分</button><button type="button" data-t="vs">相手</button></div>
+<div class="rule"><button type="button" id="fb"></button><span class="n" style="font-size:13px" id="cnt"></span></div>
+<div id="list"></div></div></div><div><p class="cap">3. 「絞り込み」で開くシート（棋譜一覧と同じ部品）</p><div class="ph sheet" id="sheet"></div></div>
+</div>
+<script>
+// [自分の代表, 相手の代表, 持ち時間, 勝, 敗, 引き分け, 出典, 先後, 自分の戦型すべて, 相手の戦型すべて]
+const W="将棋ウォーズ",K="棋桜",T10="10分切れ負け",T3="3分切れ負け",SH="ショート（3分切れ負け）",FI="フィッシャー（5分+5秒追加）";
+const G=[["四間飛車","未分類",T10,5,3,0,W,"先手",["四間飛車"],["棒銀"]],["四間飛車","未分類",T3,3,1,0,W,"後手",["四間飛車","角交換振り飛車"],["早繰り銀"]],["四間飛車","右四間飛車",T10,1,3,0,W,"後手",["四間飛車"],["右四間飛車","腰掛け銀"]],["四間飛車","三間飛車",SH,2,2,1,K,"先手",["四間飛車","相振り飛車"],["三間飛車","相振り飛車"]],
+["角換わり","角換わり",T10,3,2,0,W,"先手",["角換わり","棒銀"],["角換わり"]],["角換わり","角換わり",FI,2,4,0,K,"後手",["角換わり","腰掛け銀"],["角換わり","腰掛け銀"]],["角換わり","角換わり",FI,1,1,0,K,"先手",["角換わり","早繰り銀"],["角換わり","腰掛け銀"]],
+["矢倉","雁木",T10,3,1,0,W,"先手",["矢倉","棒銀"],["雁木"]],["矢倉","矢倉","その他",0,2,0,"lishogi","後手",["矢倉"],["矢倉"]],["未分類","四間飛車",T3,1,1,0,W,"先手",[],["四間飛車"]]];
+const AX=[["出典",6],["持ち時間",2],["先後",7]],MX=[["自分の戦型",8],["相手の戦型",9]];const E=()=>({"自分の戦型":[],"相手の戦型":[]});let F=E(),Dr=E();
+const hit=(r,f)=>AX.every(([n,i])=>!f[n]||r[i]===f[n])&&MX.every(([n,i])=>f[n].every(v=>r[i].includes(v))),cntg=a=>a.reduce((x,r)=>x+r[3]+r[4]+r[5],0);
+const chip=(n,v,on,dis)=>`<button type="button" data-a="${n}" data-v="${v}" aria-pressed="${on}" class="${on?"on":""}" ${dis?"disabled":""}>${v}</button>`;
+function sheet(){$("sheet").innerHTML='<h4 style="font-size:20px">絞り込み条件</h4>'+MX.map(([n,i])=>`<p class="s" style="margin:12px 0 4px">${n}（複数選択・すべて含む）</p><div class="chips">${[...new Set(G.flatMap(r=>r[i]))].map(v=>{const on=Dr[n].includes(v);return chip(n,v,on,!on&&!G.some(r=>hit(r,{...Dr,[n]:[...Dr[n],v]})))}).join("")}</div>`).join("")+AX.map(([n,i])=>`<p class="s" style="margin:12px 0 4px">${n}</p><div class="chips">${[...new Set(G.map(r=>r[i]))].map(v=>chip(n,v,Dr[n]===v,Dr[n]!==v&&!G.some(r=>hit(r,{...Dr,[n]:v})))).join("")}</div>`).join("")+'<div class="act"><button type="button" id="clr">絞り込みを解除</button><button type="button" id="ok">検索</button></div>';
+document.querySelectorAll(".chips button").forEach(b=>b.onclick=()=>{const n=b.dataset.a,v=b.dataset.v,o=Dr[n];Dr={...Dr,[n]:Array.isArray(o)?(o.includes(v)?o.filter(x=>x!==v):[...o,v]):o===v?null:v};sheet()});
+$("clr").onclick=()=>{Dr=E();F=E();sheet();render()};$("ok").onclick=()=>{F={...Dr};render()}}
+let tab="my",open=null;
+const $=id=>document.getElementById(id);
+function agg(rows,k){const m={};rows.forEach(r=>{const o=m[r[k]]??={name:r[k],w:0,l:0,d:0};o.w+=r[3];o.l+=r[4];o.d+=r[5]});return Object.values(m).map(o=>({...o,g:o.w+o.l+o.d})).sort((a,b)=>b.g-a.g)}
+const pct=o=>o.w+o.l?Math.round(o.w/(o.w+o.l)*100)+"%":"—";
+function bar(o){const t=o.w+o.l;return `<span class="bar" role="img" aria-label="勝率${pct(o)}">${o.w?`<i style="flex:${o.w};background:var(--pri)"></i>`:""}${o.l?`<i style="flex:${o.l};background:var(--loss)"></i>`:""}</span>`}
+function render(){const all=$("st").value==="e"?[]:G,rows=all.filter(r=>hit(r,F)),k=tab==="my"?0:1,sum=rows.reduce((a,r)=>a+r[3]+r[4]+r[5],0);
+document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
+const top=agg(all,0)[0];$("entry").innerHTML=top?`<span class="hd" style="margin-top:4px"><span>${top.name}</span><span class="n" style="font-size:13px">${top.w}勝${top.l}敗 ${pct(top)}</span></span>`:`<span class="s">対局がありません</span>`;
+const ac=Object.values(F).filter(v=>Array.isArray(v)?v.length:v).length;$("fb").className=ac?"on":"";$("fb").innerHTML=`☰ 絞り込み${ac?` <b class="n">${ac}</b>`:""}`;$("cnt").textContent=ac?`${sum} / ${cntg(all)}件`:`${cntg(all)}件`;$("list").innerHTML=rows.length?agg(rows,k).map(o=>{const x=open===o.name;return `<button type="button" class="card" data-n="${o.name}" aria-expanded="${x}"><span class="hd"><b style="font-weight:500">${tab==="vs"?'<span class="s">vs </span>':""}${o.name}</b><span class="s">${tab==="my"?"使用率":"遭遇率"} <span class="n">${(o.g/sum*100).toFixed(1)}%</span></span></span><span class="n rate">${pct(o)}</span>${bar(o)}<span class="res n rec"><span style="color:var(--pri)">${o.w}勝</span>${o.d?`<span style="color:var(--ink2)">${o.d}分</span>`:""}<span style="color:var(--loss)">${o.l}敗</span></span>${x?`<span class="sub" style="display:block"><span class="s">${tab==="my"?"相手":"自分"}の戦型</span>${agg(rows.filter(r=>r[k]===o.name),1-k).map(q=>`<div><span>${q.name}</span><span class="n">${q.w}勝${q.l}敗</span><span class="n">${pct(q)}</span></div>`).join("")}</span>`:""}</button>`}).join(""):'<div class="empty">対局がありません</div>';
+document.querySelectorAll("#list button").forEach(b=>b.onclick=()=>{open=open===b.dataset.n?null:b.dataset.n;render()})}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;open=null;render()});$("fb").onclick=()=>$("sheet").scrollIntoView({behavior:"smooth",block:"nearest"});$("st").onchange=render;sheet();render();
+</script></html>

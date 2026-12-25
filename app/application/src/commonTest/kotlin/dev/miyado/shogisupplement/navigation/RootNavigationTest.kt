@@ -30,6 +30,13 @@ class RootNavigationTest {
             assertEquals(AppDestination.HOME, navigation.back(tab.destination))
         }
     }
+    @Test fun openingRecordReturnsToStatisticsFromEveryTab() {
+        assertEquals(AppDestination.OPENING_RECORD,
+            NavigationMachine.resolve(AppDestination.STRENGTH_DETAIL, NavigationEvent.Open(AppDestination.OPENING_RECORD)))
+        RootTab.entries.forEach { tab ->
+            assertEquals(AppDestination.STRENGTH_DETAIL, RootNavigation().select(tab).back(AppDestination.OPENING_RECORD))
+        }
+    }
     @Test fun detailAndEditorHideTabs() {
         val navigation = RootNavigation()
         assertTrue(navigation.showsTabs(AppDestination.GAME_LIST))
