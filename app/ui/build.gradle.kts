@@ -13,7 +13,9 @@ kotlin {
 
     android {
         namespace = "dev.miyado.shogisupplement.ui"
-        compileSdk = 37
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 29
         withHostTest {}
         androidResources {
