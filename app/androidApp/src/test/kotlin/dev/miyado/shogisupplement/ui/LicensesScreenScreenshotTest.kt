@@ -46,4 +46,19 @@ class LicensesScreenScreenshotTest {
             }
         }
     }
+
+    @Test
+    @Config(qualifiers = "w400dp-h1200dp-xxhdpi")
+    fun licenses_header_kurogane() {
+        captureRoboImage(
+            filePath = "src/test/snapshots/licenses_header_kurogane.png",
+            roborazziOptions = screenshotRoborazziOptions,
+        ) {
+            ShogiTheme {
+                Surface {
+                    LicenseInfoHeader(kuroganeBundled = true)
+                }
+            }
+        }
+    }
 }

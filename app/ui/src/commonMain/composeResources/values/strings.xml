@@ -283,6 +283,10 @@
     <string name="license_screen_title">ライセンス</string>
     <string name="license_app_header">本アプリのライセンス</string>
     <string name="license_engine_header">同梱している将棋エンジン・評価関数</string>
+    <string name="license_engine_header_kurogane">使用している将棋エンジン・評価関数</string>
+    <string name="license_engine_body_kurogane">・Kurogane\n・つようら王11 micro 評価関数（やねうら王プロジェクト） — MIT License</string>
+    <string name="license_micro_notice_header">つようら王11 micro 評価関数の許諾文</string>
+    <string name="license_micro_notice_body">MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</string>
     <string name="license_font_header">フォントライセンス</string>
     <string name="license_oss_list_header">使用しているOSSライブラリ</string>
     <string name="license_source_header">ソースリポジトリ</string>

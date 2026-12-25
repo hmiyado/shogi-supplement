@@ -40,6 +40,7 @@ fun LicenseInfoScreen(
     libraries: Libs?,
     onBack: () -> Unit,
     onOpenSourceRepo: () -> Unit,
+    kuroganeBundled: Boolean = false,
 ) {
     Scaffold(
         contentWindowInsets = scaffoldContentInsets(),
@@ -63,7 +64,7 @@ fun LicenseInfoScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .adaptiveContentWidth(),
-            header = { item { LicenseInfoHeader() } },
+            header = { item { LicenseInfoHeader(kuroganeBundled = kuroganeBundled) } },
             footer = { item { LicenseSourceFooter(onOpenSourceRepo = onOpenSourceRepo) } },
         )
     }
@@ -71,11 +72,11 @@ fun LicenseInfoScreen(
 
 /**
  * ライセンス画面冒頭の固定ヘッダ。
- * 本アプリ・同梱エンジン（やねうら王・Háo）・フォントライセンスをこの順で明記し、
- * 続く依存OSS一覧の見出しで締める。
+ * 本アプリ・将棋エンジンと評価関数・フォントライセンスの順で、最後に依存OSS一覧の見出しを置く。
+ * [kuroganeBundled] はKuroganeとつようら王11 microを同梱するビルドでtrue。MIT Licenseの条件に従い許諾文も載せる。
  */
 @Composable
-fun LicenseInfoHeader(modifier: Modifier = Modifier) {
+fun LicenseInfoHeader(modifier: Modifier = Modifier, kuroganeBundled: Boolean = false) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -95,14 +96,34 @@ fun LicenseInfoHeader(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(16.dp))
 
         Text(
-            text = stringResource(Res.string.license_engine_header),
+            text = stringResource(
+                if (kuroganeBundled) Res.string.license_engine_header_kurogane else Res.string.license_engine_header,
+            ),
             style = MaterialTheme.typography.titleSmall,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = UiStrings.LICENSE_ENGINE_BODY,
+            text = if (kuroganeBundled) {
+                stringResource(Res.string.license_engine_body_kurogane) + "\n" + UiStrings.LICENSE_ENGINE_BODY
+            } else {
+                UiStrings.LICENSE_ENGINE_BODY
+            },
             style = MaterialTheme.typography.bodyMedium,
         )
+        if (kuroganeBundled) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(Res.string.license_micro_notice_header),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(Res.string.license_micro_notice_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         HorizontalDivider()
         Spacer(Modifier.height(16.dp))
@@ -166,6 +187,16 @@ private fun PreviewLicenseInfoScreen() {
     ShogiTheme {
         Surface {
             LicenseInfoScreen(libraries = null, onBack = {}, onOpenSourceRepo = {})
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PreviewLicenseInfoScreenKurogane() {
+    ShogiTheme {
+        Surface {
+            LicenseInfoScreen(libraries = null, onBack = {}, onOpenSourceRepo = {}, kuroganeBundled = true)
         }
     }
 }

@@ -755,6 +755,7 @@ private fun DemoApp(
                 libraries = libraries,
                 onBack = { navigate(DemoRoute.Settings, NavigationEvent.Back) },
                 onOpenSourceRepo = { openUrl(IOS_SOURCE_REPO_URL) },
+                kuroganeBundled = KuroganeAnalysisBridge.open != null,
             )
         }
         DemoRoute.Account -> {
