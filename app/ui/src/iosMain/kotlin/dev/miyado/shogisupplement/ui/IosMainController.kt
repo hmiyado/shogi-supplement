@@ -334,8 +334,8 @@ class IosMainController(
         scope = scope,
         // 未ログインのまま解析へ進むと匿名アカウントが新規に作られる。
         analysisWouldCreateAccount = {
-            (KuroganeAnalysisBridge.open == null || settingsRepository.getAutoUpload()) && authRepository != null &&
-                analysisBaseUrl != null && authRepository.currentUser.value == null
+            val needsAccount = if (KuroganeAnalysisBridge.open != null) settingsRepository.getAutoUpload() else analysisBaseUrl != null
+            needsAccount && authRepository != null && authRepository.currentUser.value == null
         },
         dateTimeLabel = { currentDateTimeLabel() },
         onImport = { request -> importConfirmedKif(request) },
