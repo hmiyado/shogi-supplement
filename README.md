@@ -5,7 +5,7 @@
 解析データに基づく棋力帯×悪手カテゴリ係数表で、「その棋力帯の人が実際にどれくらい犯すミスか」を
 根拠に出題を選ぶ。
 
-- 解析はすべて端末内（やねうら王 + Háo評価関数を同梱、`go nodes 400000`）
+- 解析は端末内で行う（iOSはKurogane + つようら王11 micro評価関数で`go nodes 200000`、Androidはやねうら王 + Háo評価関数で`go nodes 400000`）
 - レポートは棋譜ビューア形式（本譜・最善の変化の手送り、任意局面からの検討）
 - 棋力はレーティングの自己申告ではなく**棋譜からの推定値**で判定
 
@@ -75,8 +75,10 @@ VRT（スクリーンショットテスト）の手順は `app/docs/vrt.md`。
 
 本アプリは **GPLv3** で配布される（`LICENSE`）。同梱物:
 
-- [やねうら王](https://github.com/yaneurao/YaneuraOu)（GPLv3）— USI思考エンジン
-- Háo評価関数（GPLv3、FV_SCALE=20）
+- [やねうら王](https://github.com/yaneurao/YaneuraOu)（GPLv3）— USI思考エンジン（Android）
+- Háo評価関数（GPLv3、FV_SCALE=20）（Android）
+- Kurogane — 独自開発の思考エンジン（iOS）。ソースコードは現在公開しておらず、このリポジトリには含まない
+- つようら王11 micro評価関数（MIT License、FV_SCALE=24）（iOS）
 - フォント: Shippori Mincho / IBM Plex Sans JP / IBM Plex Mono（いずれもOFL。
   ライセンス全文はアプリ内の設定→オープンソースライセンスおよび
   `app/androidApp/src/main/assets/font_licenses/`）
