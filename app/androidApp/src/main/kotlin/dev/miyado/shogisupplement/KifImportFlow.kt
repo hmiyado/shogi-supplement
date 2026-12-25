@@ -102,7 +102,7 @@ fun KifImportFlow(
                 vm.saveRatingSettings(service, ratingRaw, ratingRule, serviceAccountsNew, ranks)
                 onShowRatingSettingsDialogChange(false)
                 if (vm.state.value is MainUiState.StrengthDetail) {
-                    // 推定棋力詳細画面の「編集」から開いた場合は、保存直後にその場で再ロードして
+                    // 棋力統計画面の「編集」から開いた場合は、保存直後にその場で再ロードして
                     // 対局サービス一覧・最高段級位を最新化する（画面遷移はしない）。
                     vm.openStrengthDetail()
                 }

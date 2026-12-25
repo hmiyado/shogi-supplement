@@ -146,7 +146,7 @@ private fun GameListSummaryRow(summary: GameListSummary?) {
 private const val SUMMARY_ROW_HEIGHT_DP = 24
 
 @Composable
-private fun GameListFilterButton(
+internal fun GameListFilterButton(
     activeCount: Int,
     onClick: () -> Unit,
 ) {
@@ -635,7 +635,7 @@ fun GameListFilterBar(
 }
 
 @Composable
-private fun FilterAxisRow(
+internal fun FilterAxisRow(
     label: String,
     content: @Composable () -> Unit,
 ) {
@@ -655,7 +655,7 @@ private fun FilterAxisRow(
 }
 
 @Composable
-private fun FilterChipItem(
+internal fun FilterChipItem(
     label: AnnotatedString,
     selected: Boolean,
     testTag: String,

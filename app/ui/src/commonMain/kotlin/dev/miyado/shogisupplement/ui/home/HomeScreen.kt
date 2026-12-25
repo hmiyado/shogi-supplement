@@ -90,7 +90,7 @@ fun HomeScreen(
     onOpenRepertoire: (() -> Unit)? = null,
     onViewAllGames: (() -> Unit)? = null,
     onOpenStrengthHelp: () -> Unit = {},
-    /** 推定棋力カードのタップ（「?」アイコン部分を除く）。推定棋力詳細画面へ遷移する。 */
+    /** 推定棋力カードのタップ（「?」アイコン部分を除く）。棋力統計画面へ遷移する。 */
     onOpenStrengthDetail: () -> Unit = {},
     onOpenDrillRecordDetail: () -> Unit = {},
 ) {
@@ -276,7 +276,7 @@ fun StrengthCard(
     shogiColors: ShogiColors,
     // 「?」タップはダイアログではなくヘルプ画面の推定棋力節へ遷移する
     onHelpClick: () -> Unit = {},
-    // カード本体タップ（「?」の領域を除く）は推定棋力詳細画面へ遷移する
+    // カード本体タップ（「?」の領域を除く）は棋力統計画面へ遷移する
     onCardClick: () -> Unit = {},
 ) {
     Card(

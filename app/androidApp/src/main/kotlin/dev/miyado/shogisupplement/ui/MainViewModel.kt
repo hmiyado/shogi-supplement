@@ -135,7 +135,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** 推定棋力詳細画面のロードを担う協力オブジェクト。 */
+    /** 棋力統計画面のロードを担う協力オブジェクト。 */
     private val strengthDetailViewModel: StrengthDetailViewModel by lazy {
         StrengthDetailViewModel(gameRepository, settingsRepository, statisticsOwner = { app.uploadOrchestrator.statisticsOwner })
     }
@@ -193,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (s is MainUiState.Home) {
                     _state.value = s.copy(isLoggedIn = user != null, strengthCard = null)
                     loadHome(backgroundRefresh = true)
-                } else if (s is MainUiState.StrengthDetail) {
+                } else if (s is MainUiState.StrengthDetail || s is MainUiState.OpeningRecord) {
                     loadHome(forceHome = true)
                 }
             }
@@ -324,7 +324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * 推定棋力詳細画面に遷移する（ホーム画面の推定棋力カードタップ）。
+     * 棋力統計画面に遷移する（ホーム画面の推定棋力カードタップ）。
      * ロード結果が null（解析済み対局が無い）の場合は何もしない
      * （カード自体がその場合は表示されないため、通常到達しない）。
      */
@@ -340,9 +340,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val before = _state.value
                 val updated = when (before) {
                     is MainUiState.Home -> before.copy(strengthCard = homeViewModel.loadHomeData().strengthCard)
-                    is MainUiState.StrengthDetail -> strengthDetailViewModel.loadStrengthDetail()?.let {
-                        MainUiState.StrengthDetail(it)
-                    } ?: run { if (_state.value === before) loadHome(); return@launch }
+                    is MainUiState.StrengthDetail, is MainUiState.OpeningRecord -> {
+                        val data = strengthDetailViewModel.loadStrengthDetail()
+                        // 読み込み中に棋力統計と戦型別の成績を行き来しても、いま開いている側へ反映する。
+                        val current = _state.value
+                        if (owner != app.uploadOrchestrator.statisticsOwner) return@launch
+                        if (data != null) {
+                            _state.value = current.withStrengthDetail(data)
+                        } else if (current is MainUiState.StrengthDetail || current is MainUiState.OpeningRecord) {
+                            loadHome()
+                        }
+                        return@launch
+                    }
                     else -> return@launch
                 }
                 if (_state.value === before && owner == app.uploadOrchestrator.statisticsOwner) _state.value = updated
@@ -362,6 +371,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             navigateTo(MainUiState.StrengthDetail(data))
             refreshStatistics()
         }
+    }
+
+    fun openOpeningRecord() {
+        val current = _state.value as? MainUiState.StrengthDetail ?: return
+        navigateTo(MainUiState.OpeningRecord(current.data))
+    }
+
+    fun closeOpeningRecord() {
+        val current = _state.value as? MainUiState.OpeningRecord ?: return
+        navigateTo(MainUiState.StrengthDetail(current.data))
     }
 
     /**

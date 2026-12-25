@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 推定棋力詳細画面の VRT: 現在の推定棋力／推定棋力の推移／対局サービスの3カード。 */
+/** 棋力統計画面の VRT。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(
@@ -122,6 +122,7 @@ private fun sampleData(): StrengthDetailData = StrengthDetailData(
             ratingText = "1542",
         ),
     ),
+    openingGames = sampleGames(),
 )
 
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +130,20 @@ private fun sampleData(): StrengthDetailData = StrengthDetailData(
 class StrengthTrendSelectorTest {
     @get:org.junit.Rule
     val rule = createComposeRule()
+
+    @Test
+    fun opensOpeningRecordFromCard() {
+        var opened = 0
+        rule.setContent {
+            ShogiTheme {
+                EstimatedStrengthDetailScreen(
+                    data = sampleData(), onBack = {}, onEditAccounts = {}, onOpenOpeningRecord = { opened++ },
+                )
+            }
+        }
+        rule.onNodeWithTag("opening_record_entry").performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(1, opened) }
+    }
 
     @Test
     fun switchesBetweenAverageAndGameDetails() {

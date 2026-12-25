@@ -6,6 +6,7 @@ import dev.miyado.shogisupplement.db.LocalStats
 import dev.miyado.shogisupplement.db.GameRepository
 import dev.miyado.shogisupplement.db.RatingSettings
 import dev.miyado.shogisupplement.db.SettingsRepository
+import dev.miyado.shogisupplement.db.toOpeningGame
 import dev.miyado.shogisupplement.rating.ShogiRank
 import dev.miyado.shogisupplement.rating.bestServiceRank
 import dev.miyado.shogisupplement.strength.MateOpportunities
@@ -18,7 +19,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * 推定棋力詳細画面のロードを担う協力オブジェクト（[dev.miyado.shogisupplement.ui.home.HomeViewModel]と同じ方針）。
+ * 棋力統計画面のロードを担う協力オブジェクト（[dev.miyado.shogisupplement.ui.home.HomeViewModel]と同じ方針）。
  *
  * ホーム画面の推定棋力カードと同じ集計（[StrengthEstimator.aggregate]）を使うため、
  * 全体の偏差値・推定範囲はホーム画面と必ず一致する。
@@ -33,7 +34,8 @@ class StrengthDetailViewModel(
     /** @return 解析済みでuser_sideが分かっている対局が1局も無ければ null。 */
     suspend fun loadStrengthDetail(): StrengthDetailData? = withContext(ioDispatcher) {
         val owner = statisticsOwner()
-        val records = gameRepository.statistics(owner).filter { it.stats.hasRating }
+        val statistics = gameRepository.statistics(owner)
+        val records = statistics.filter { it.stats.hasRating }
         if (records.isEmpty()) return@withContext null
         val ratings = records.map { requireNotNull(it.stats.rating) }
         val totalMoves = records.sumOf { it.stats.moves }
@@ -57,7 +59,14 @@ class StrengthDetailViewModel(
         val trend = dated.zip(samples, ::buildTrendPoint)
         val averages = movingAverage(samples, samples.firstOrNull()?.day ?: 0)
         val localIds = records.mapTo(hashSetOf()) { it.id }
-        val games = gameRepository.getGamesWithUserSide().filter { it.id in localIds }
+        val analyzedGames = gameRepository.getGamesWithUserSide()
+        val analyzedById = analyzedGames.associateBy { it.id }
+        val openingGames = statistics.filter { it.stats.side != null }.mapNotNull { row ->
+            // 端末に棋譜がない統計のidは負。
+            val game = analyzedById[row.id] ?: if (row.id > 0) gameRepository.getGameById(row.id) else null
+            row.stats.toOpeningGame(game?.timeControlByoyomiRaw)
+        }
+        val games = analyzedGames.filter { it.id in localIds }
         val evaluations = games.associate { it.id to gameRepository.getPositionEvals(it.id) }
         val mateStatistics = MateStatistics.aggregate(
             opportunities = games.flatMap { game ->
@@ -90,6 +99,8 @@ class StrengthDetailViewModel(
             movingAverage = averages,
             services = buildServices(serviceRanks, serviceAccounts, ratingSettings, hasSavedRating),
             mateStatistics = mateStatistics,
+            openingGames = openingGames,
+            owner = owner,
         )
     }
 

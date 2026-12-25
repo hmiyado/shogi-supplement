@@ -17,7 +17,8 @@ enum class AppDestination(val label: String, val group: NavigationGroup, val isE
     ANALYZING("解析中", NavigationGroup.MAIN),
     DRILL("次の一手問題", NavigationGroup.MAIN),
     MANUAL_KIFU("棋譜入力", NavigationGroup.MAIN),
-    STRENGTH_DETAIL("推定棋力", NavigationGroup.MAIN),
+    STRENGTH_DETAIL("棋力統計", NavigationGroup.MAIN),
+    OPENING_RECORD("戦型別の成績", NavigationGroup.MAIN),
     DRILL_RECORD_DETAIL("学習の記録", NavigationGroup.MAIN),
     SETTINGS("設定", NavigationGroup.SETTINGS),
     LICENSES("ライセンス", NavigationGroup.SETTINGS),
@@ -85,6 +86,8 @@ object NavigationMachine {
             AppDestination.GAME_LIST, AppDestination.REPORT, AppDestination.ANALYZING,
             AppDestination.DRILL, AppDestination.SETTINGS, AppDestination.MANUAL_KIFU,
             AppDestination.STRENGTH_DETAIL, AppDestination.DRILL_RECORD_DETAIL, AppDestination.REPERTOIRE)
+        open(AppDestination.STRENGTH_DETAIL, AppDestination.OPENING_RECORD)
+        event(AppDestination.OPENING_RECORD, NavigationEvent.Back, AppDestination.STRENGTH_DETAIL)
         open(AppDestination.REPERTOIRE, AppDestination.REPERTOIRE_STUDY)
         event(AppDestination.REPERTOIRE_STUDY, NavigationEvent.Back, AppDestination.REPERTOIRE)
         open(AppDestination.REPERTOIRE_STUDY, AppDestination.REPERTOIRE_INITIAL_POSITION)

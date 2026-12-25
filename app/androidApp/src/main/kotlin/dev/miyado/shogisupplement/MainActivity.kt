@@ -192,6 +192,9 @@ fun MainApp(vm: MainViewModel, state: MainUiState) {
             is MainUiState.StrengthDetail -> {
                 StrengthDetailHost(vm, state, onEditAccounts = { showRatingSettingsDialog = true })
             }
+            is MainUiState.OpeningRecord -> {
+                OpeningRecordHost(vm, state)
+            }
             is MainUiState.DrillRecordDetail -> {
                 BackHandler { vm.loadHome() }
                 val context = LocalContext.current

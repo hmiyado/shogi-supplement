@@ -101,6 +101,7 @@ import dev.miyado.shogisupplement.ui.drillrecord.DrillRecordDetailData
 import dev.miyado.shogisupplement.ui.drillrecord.DrillRecordDetailScreen
 import dev.miyado.shogisupplement.ui.drillrecord.DrillRecordDetailViewModel
 import dev.miyado.shogisupplement.ui.strength.EstimatedStrengthDetailScreen
+import dev.miyado.shogisupplement.ui.strength.OpeningRecordScreen
 import dev.miyado.shogisupplement.ui.strength.StrengthDetailData
 import dev.miyado.shogisupplement.ui.strength.StrengthDetailViewModel
 import dev.miyado.shogisupplement.ui.common.LocalBoardBaseHeight
@@ -311,8 +312,10 @@ private sealed class DemoRoute {
     object Repertoire : DemoRoute()
     object ManualKifu : DemoRoute()
     object Debug : DemoRoute()
-    /** 推定棋力詳細画面（ホーム画面の推定棋力カードタップで遷移）。 */
+    /** 棋力統計画面（ホーム画面の推定棋力カードタップで遷移）。 */
     data class StrengthDetail(val data: StrengthDetailData) : DemoRoute()
+
+    data class OpeningRecord(val data: StrengthDetailData) : DemoRoute()
 
     data class DrillRecordDetail(val data: DrillRecordDetailData) : DemoRoute()
 
@@ -334,6 +337,7 @@ private val DemoRoute.destination: AppDestination
         DemoRoute.ManualKifu -> AppDestination.MANUAL_KIFU
         DemoRoute.Debug -> AppDestination.DEBUG
         is DemoRoute.StrengthDetail -> AppDestination.STRENGTH_DETAIL
+        is DemoRoute.OpeningRecord -> AppDestination.OPENING_RECORD
         is DemoRoute.DrillRecordDetail -> AppDestination.DRILL_RECORD_DETAIL
         DemoRoute.GameRestore -> AppDestination.GAME_RESTORE
     }
@@ -363,7 +367,11 @@ private fun DemoApp(
         if (event == NavigationEvent.Back) {
             val destination = rootNavigation.back(route.destination)
             controller.invalidateCompletedNavigation()
-            route = if (destination == AppDestination.SETTINGS) DemoRoute.Settings else rootRoute(destination)
+            route = when {
+                destination == AppDestination.SETTINGS -> DemoRoute.Settings
+                previousRoute is DemoRoute.OpeningRecord -> DemoRoute.StrengthDetail(previousRoute.data)
+                else -> rootRoute(destination)
+            }
             if (dev.miyado.shogisupplement.navigation.RootTab.from(route.destination) != null) {
                 rootNavigation = rootNavigation.select(requireNotNull(dev.miyado.shogisupplement.navigation.RootTab.from(route.destination)))
             }
@@ -417,9 +425,20 @@ private fun DemoApp(
     }
     LaunchedEffect(tabOwner) {
         controller.reloadHome()
-        if (route is DemoRoute.StrengthDetail) route = DemoRoute.Home
+        if (route is DemoRoute.StrengthDetail || route is DemoRoute.OpeningRecord) route = DemoRoute.Home
         rootNavigation = rootNavigation.consumeCompletion()
         controller.backgroundCompletedGame.value = null
+    }
+    suspend fun refreshStrengthRoute(current: DemoRoute, updatedRoute: (StrengthDetailData) -> DemoRoute) {
+        val sync = supabaseServices?.uploadOrchestrator ?: return
+        if (tabOwner == null) return
+        kotlinx.coroutines.withContext(dev.miyado.shogisupplement.ui.common.defaultIoDispatcher) {
+            sync.syncStatistics()
+        }
+        val updated = strengthDetailViewModel.loadStrengthDetail()
+        if (route == current && sync.statisticsOwner == tabOwner) {
+            route = updated?.let(updatedRoute) ?: DemoRoute.Home
+        }
     }
     val backgroundCompletedGame by controller.backgroundCompletedGame.collectAsState()
     LaunchedEffect(backgroundCompletedGame) {
@@ -670,22 +689,21 @@ private fun DemoApp(
                     onDismiss = { showEditDialog = false },
                 )
             }
-            LaunchedEffect(tabOwner) {
-                val sync = supabaseServices?.uploadOrchestrator
-                if (tabOwner != null && sync != null) {
-                    kotlinx.coroutines.withContext(dev.miyado.shogisupplement.ui.common.defaultIoDispatcher) {
-                        sync.syncStatistics()
-                    }
-                    val updated = strengthDetailViewModel.loadStrengthDetail()
-                    if (route == r && sync.statisticsOwner == tabOwner) {
-                        route = updated?.let { DemoRoute.StrengthDetail(it) } ?: DemoRoute.Home
-                    }
-                }
-            }
+            LaunchedEffect(tabOwner) { refreshStrengthRoute(r) { DemoRoute.StrengthDetail(it) } }
             EstimatedStrengthDetailScreen(
                 data = r.data,
                 onBack = { navigate(DemoRoute.Home, NavigationEvent.Back) },
                 onEditAccounts = { showEditDialog = true },
+                onShare = { shareCurrentScreen(shareTitle) },
+                onOpenOpeningRecord = { navigate(DemoRoute.OpeningRecord(r.data)) },
+            )
+        }
+        is DemoRoute.OpeningRecord -> {
+            LaunchedEffect(tabOwner) { refreshStrengthRoute(r) { DemoRoute.OpeningRecord(it) } }
+            OpeningRecordScreen(
+                games = r.data.openingGames,
+                owner = r.data.owner,
+                onBack = { navigate(DemoRoute.StrengthDetail(r.data), NavigationEvent.Back) },
                 onShare = { shareCurrentScreen(shareTitle) },
             )
         }
