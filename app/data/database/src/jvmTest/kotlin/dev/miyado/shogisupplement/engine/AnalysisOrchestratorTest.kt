@@ -21,9 +21,9 @@ class AnalysisOrchestratorTest {
         val commands = mutableListOf<String>()
         var closed = false
         val analyzer = KuroganeGameAnalyzer {
-            KuroganeGameAnalyzer.Session({ command ->
+            KuroganeGameAnalyzer.Session({ command, _ ->
                 commands += command
-                if (commands.size == 1) """
+                if (command == "position startpos") """
                     info depth 5 multipv 1 score cp 10 nodes 12 pv 2g2f 3c3d
                     info depth 5 multipv 2 score cp 0 nodes 12 pv 7g7f
                     info depth 6 multipv 1 score cp 0 nodes 100 pv 2g2f 8c8d
@@ -40,7 +40,7 @@ class AnalysisOrchestratorTest {
             kif, "local.kif", onPositionResult = { ply, rows -> progressive = progressive.withPosition(ply, rows) },
         )
         val id = (result as? AnalysisOrchestrator.Outcome.Completed)?.gameId ?: fail(result.toString())
-        assertEquals(listOf("position startpos", "position startpos moves 7g7f"), commands)
+        assertEquals(listOf("position startpos moves 7g7f", "position startpos"), commands)
         assertEquals(true, closed)
         assertEquals(AnalysisVersion.KUROGANE_V2, repository.getGameById(id)?.storedAnalysisVersion())
         assertEquals(listOf("2g2f", "8c8d"), progressive.revealedEvals.first().pv)

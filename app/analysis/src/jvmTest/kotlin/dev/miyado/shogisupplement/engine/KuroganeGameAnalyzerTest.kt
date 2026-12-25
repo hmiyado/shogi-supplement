@@ -4,6 +4,7 @@ import dev.miyado.shogisupplement.blunder.BlunderJudge
 import dev.miyado.shogisupplement.blunder.BlunderType
 import dev.miyado.shogisupplement.blunder.Score
 import kotlinx.coroutines.runBlocking
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,7 +37,7 @@ class KuroganeGameAnalyzerTest {
         for (output in listOf("", "info depth 1 score cp 0 nodes 1 pv 7g7f\nbestmove 2g2f",
             "info depth 1 score cp 0 nodes 1 pv 3c3d\nbestmove 3c3d")) {
             var closed = false
-            val analyzer = KuroganeGameAnalyzer { KuroganeGameAnalyzer.Session({ output }, { closed = true }) }
+            val analyzer = KuroganeGameAnalyzer { KuroganeGameAnalyzer.Session({ _, _ -> output }, { closed = true }) }
             assertFails { runBlocking { analyzer.analyzeGame(emptyList()) } }
             assertTrue(closed)
         }
@@ -45,7 +46,7 @@ class KuroganeGameAnalyzerTest {
     @Test
     fun mateRequiresVerificationMarker() = runBlocking {
         val analyzer = KuroganeGameAnalyzer {
-            KuroganeGameAnalyzer.Session({
+            KuroganeGameAnalyzer.Session({ _, _ ->
                 "info depth 5 multipv 1 score mate 3 mateverified nodes 33 pv 7g7f\n" +
                     "info depth 5 multipv 2 score mate 7 nodes 33 pv 2g2f\nbestmove 7g7f"
             }, {})
@@ -55,34 +56,38 @@ class KuroganeGameAnalyzerTest {
     }
 
     @Test
-    fun parallelSearchKeepsPlyOrderAndSerializesCallbacks() = runBlocking {
-        val moves = listOf("7g7f", "3c3d", "2g2f", "8c8d")
-        val replies = listOf("7g7f", "3c3d", "2g2f", "8c8d", "2f2e")
-        val bothOpen = CountDownLatch(2)
+    fun blocksRunFromTheOpeningAndSearchBackwardsWithSharedHistory() = runBlocking {
         val opened = AtomicInteger()
         val closed = AtomicInteger()
+        val bothOpen = CountDownLatch(2)
         val inCallback = AtomicInteger()
-        val seen = mutableListOf<Int>()
+        val searches = Collections.synchronizedList(mutableListOf<Triple<Int, Int, Boolean>>())
+        val revealed = mutableListOf<Int>()
         val progress = mutableListOf<Int>()
         val analyzer = KuroganeGameAnalyzer(workers = 2) {
-            opened.incrementAndGet()
-            KuroganeGameAnalyzer.Session({ position ->
+            val session = opened.incrementAndGet()
+            KuroganeGameAnalyzer.Session({ position, reset ->
                 bothOpen.countDown()
                 assertTrue(bothOpen.await(10, TimeUnit.SECONDS))
-                val ply = position.substringAfter(" moves ", "").split(' ').count { it.isNotEmpty() }
-                if (ply == 0) Thread.sleep(100)
-                "info depth 1 score cp $ply nodes 1 pv ${replies[ply]}\nbestmove ${replies[ply]}"
+                val ply = plyOf(position)
+                searches += Triple(session, ply, reset)
+                "info depth 1 score cp $ply nodes 1 pv ${SHUFFLE[ply % 4]}\nbestmove ${SHUFFLE[ply % 4]}"
             }, { closed.incrementAndGet() })
         }
-        val result = analyzer.analyzeGame(moves, onPositionResult = { ply, _ ->
+        val result = analyzer.analyzeGame(List(18) { SHUFFLE[it % 4] }, onPositionResult = { ply, _ ->
             assertEquals(1, inCallback.incrementAndGet())
-            Thread.sleep(5)
-            seen += ply
+            Thread.sleep(2)
+            revealed += ply
             inCallback.decrementAndGet()
         }, onProgress = { done, _ -> progress += done })
-        assertEquals((0..4).map { Score.Cp(it) }, result.positions.map { it.single().score })
-        assertEquals((0..4).toList(), seen.sorted())
-        assertEquals((1..5).toList(), progress)
+        assertEquals((0..18).map { Score.Cp(it) }, result.positions.map { it.single().score })
+        assertEquals((0..18).toList(), revealed.sorted())
+        assertEquals((1..19).toList(), progress)
+        val blocks = searches.groupBy { it.second / 8 }
+        assertEquals(listOf((7 downTo 0).toList(), (15 downTo 8).toList(), (18 downTo 16).toList()),
+            (0..2).map { block -> blocks.getValue(block).map { it.second } })
+        assertTrue(blocks.values.all { block -> block.map { it.first }.distinct().size == 1 })
+        assertEquals(setOf(7, 15, 18), searches.filter { it.third }.map { it.second }.toSet())
         assertEquals(listOf(2, 2), listOf(opened.get(), closed.get()))
     }
 
@@ -92,12 +97,18 @@ class KuroganeGameAnalyzerTest {
         val closed = AtomicInteger()
         val analyzer = KuroganeGameAnalyzer(workers = 2) {
             opened.incrementAndGet()
-            KuroganeGameAnalyzer.Session({ position ->
+            KuroganeGameAnalyzer.Session({ position, _ ->
                 if (position == "position startpos") "" else
                     "info depth 1 score cp 0 nodes 1 pv 3c3d\nbestmove 3c3d"
             }, { closed.incrementAndGet() })
         }
         assertFails { runBlocking { analyzer.analyzeGame(listOf("7g7f")) } }
         assertEquals(opened.get(), closed.get())
+    }
+
+    private fun plyOf(position: String) = position.substringAfter(" moves ", "").split(' ').count { it.isNotEmpty() }
+
+    private companion object {
+        val SHUFFLE = listOf("2h3h", "8b7b", "3h2h", "7b8b")
     }
 }

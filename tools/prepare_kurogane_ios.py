@@ -5,7 +5,7 @@ import subprocess
 
 from prepare_kurogane_probe import stage_ios_engine
 
-REVISION = 'c5d8d769cb49bfff76ca82ec71de6a0c36be5c0c'
+REVISION = '1dd3fa606d0f6ef030b4ded56d5db7c26f5ce4e6'
 
 
 def main():

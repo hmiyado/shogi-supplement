@@ -34,11 +34,13 @@ final class KuroganeAnalysisHost: KuroganeSession {
         return command.withCString { kurogane_command(engine, $0) != 0 }
     }
 
-    func search(position: String) -> String {
+    func search(position: String, reset: Bool) -> String {
         autoreleasepool {
             lines.removeAll()
-            guard send("isready"), lines.last == "readyok", send("usinewgame"),
-                  send(position), send("go nodes 200000") else { return "" }
+            if reset {
+                guard send("isready"), lines.last == "readyok", send("usinewgame") else { return "" }
+            }
+            guard send(position), send("go nodes 200000") else { return "" }
             return lines.joined(separator: "\n")
         }
     }

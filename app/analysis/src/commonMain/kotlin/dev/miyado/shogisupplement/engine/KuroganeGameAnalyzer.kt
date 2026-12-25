@@ -9,9 +9,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 1局ごとに[workers]個のエンジンを開き、局面ごとに探索履歴を初期化する。評価値と候補手は並列数に依存しない。 */
+/**
+ * 棋譜を短い区間に切り、[workers]個のエンジンで初手側の区間から順に解析する。
+ * 区間の中は終局側から探索し、先の局面の探索結果を手前の局面へ引き継ぐ。
+ * 区間ごとに探索履歴を初期化するため、結果は並列数に依存しない。
+ *
+ * Why not 1局を通して終局側から探索: 初手の結果が最後に届き、途中経過を初手から示せない。
+ */
 class KuroganeGameAnalyzer(private val workers: Int = 2, private val open: () -> Session) : GameAnalyzer {
-    class Session(val search: (String) -> String, val close: () -> Unit)
+    /** @param search 局面と、探索履歴を先に初期化するかを受け取り、エンジンの出力を返す。 */
+    class Session(val search: (position: String, reset: Boolean) -> String, val close: () -> Unit)
 
     override val analysisVersion = AnalysisVersion.KUROGANE_V2
 
@@ -29,32 +36,39 @@ class KuroganeGameAnalyzer(private val workers: Int = 2, private val open: () ->
                 replay.legalMoves().first { it.toUsiString() == usi }.also(replay::push)
             }
             val positions = arrayOfNulls<List<PvInfo>>(moves.size + 1)
+            val blocks = positions.indices.chunked(BLOCK_SIZE)
             val queue = Mutex()
             val results = Mutex()
             var next = 0
             var done = 0
             coroutineScope {
-                repeat(minOf(workers, positions.size)) {
+                repeat(minOf(workers, blocks.size)) {
                     launch(analysisIoDispatcher) {
                         val session = open()
                         try {
                             val board = ShogiBoard()
                             var pushed = 0
                             while (true) {
-                                val ply = queue.withLock { next++ }
-                                if (ply >= positions.size) break
-                                while (pushed < ply) board.push(line[pushed++])
-                                val rows = if (board.legalMoves().isEmpty()) {
-                                    listOf(PvInfo(1, Score.Mate(0), emptyList(), 0L))
-                                } else {
-                                    parse(session.search(position(moves, ply)), board)
-                                }
-                                // 受け取り側は画面状態を読んで書き戻すため、通知を重ねない。
-                                results.withLock {
-                                    ensureActive()
-                                    positions[ply] = rows
-                                    onPositionResult?.invoke(ply, rows)
-                                    onProgress?.invoke(++done, positions.size)
+                                val block = blocks.getOrNull(queue.withLock { next++ }) ?: break
+                                var reset = true
+                                for (ply in block.asReversed()) {
+                                    while (pushed < ply) board.push(line[pushed++])
+                                    while (pushed > ply) {
+                                        board.pop()
+                                        pushed--
+                                    }
+                                    val rows = if (board.legalMoves().isEmpty()) {
+                                        listOf(PvInfo(1, Score.Mate(0), emptyList(), 0L))
+                                    } else {
+                                        parse(session.search(position(moves, ply), reset), board).also { reset = false }
+                                    }
+                                    // 受け取り側は画面状態を読んで書き戻すため、通知を重ねない。
+                                    results.withLock {
+                                        ensureActive()
+                                        positions[ply] = rows
+                                        onPositionResult?.invoke(ply, rows)
+                                        onProgress?.invoke(++done, positions.size)
+                                    }
                                 }
                             }
                         } finally {
@@ -106,9 +120,10 @@ class KuroganeGameAnalyzer(private val workers: Int = 2, private val open: () ->
     }
 
     private companion object {
+        const val BLOCK_SIZE = 8
         val lock = Mutex()
         val metadata = AnalysisEngineMeta(
-            engineRev = "c5d8d769cb49bfff76ca82ec71de6a0c36be5c0c",
+            engineRev = "1dd3fa606d0f6ef030b4ded56d5db7c26f5ce4e6",
             evalSha256 = "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
             nodes = 200_000, threads = 1, multiPv = 2, usiHash = 128, fvScale = 24,
             conditionName = "kurogane-micro-24", engineId = "kurogane", analysisVersion = 2,
