@@ -11,7 +11,8 @@ ISSUER_ID="9f6a60f5-d95c-484a-9c8c-574f65a93b7b"
 BUILD_NUMBER=$(grep '^shogisupplement.versionCode=' ../gradle.properties | cut -d= -f2)
 ARCHIVE="build/testflight/shogisup.xcarchive"
 
-xcodegen generate
+python3 ../../tools/prepare_kurogane_ios.py --check
+xcodegen generate --spec project-kurogane.yml
 
 xcodebuild -project iosApp.xcodeproj -scheme iosApp-Engineless -configuration Release-Engineless \
   archive -archivePath "$ARCHIVE" \

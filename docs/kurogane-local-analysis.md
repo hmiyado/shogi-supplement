@@ -16,7 +16,9 @@ cd app/iosApp
 xcodegen generate --spec project-kurogane.yml
 ```
 
-`iosApp-Engineless` スキームの `Debug-Engineless` で起動する。通常版へ戻すときは `xcodegen generate --spec project.yml` で再生成する。同梱版は開発検証用。配布用のプロジェクト生成とアーカイブには従来の `project.yml` を使う。
+`iosApp-Engineless` スキームの `Debug-Engineless` で起動する。通常版へ戻すときは `xcodegen generate --spec project.yml` で再生成する。
+
+配布用のビルド（`fastlane ios beta`）も `project-kurogane.yml` を使う。生成物はgitで管理しないため、プロジェクトの生成前に `prepare_kurogane_ios.py --check` で、固定リビジョン・ライブラリ・評価データ・アプリが来歴に記録するリビジョンの一致を確かめる。リビジョンを上げるときは `app/iosApp/build/kurogane` を消して作り直す。
 
 ### 実機計測（2026-12-24）
 

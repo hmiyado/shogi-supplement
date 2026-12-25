@@ -131,6 +131,8 @@ Maestro CLIの導入やビルド前提の詳細も [e2e-testing.md](e2e-testing.
 ## iOS
 
 TestFlightへのアップロードまではClaudeが実行してよい。
+端末内解析のKuroganeを同梱するため、先に[ビルド手順](../../docs/kurogane-local-analysis.md#ビルド)で
+生成物を用意する。無い、または版が違うとlaneの最初で止まる。
 
 ```bash
 cd app/iosApp && LC_ALL=en_US.UTF-8 bundle exec fastlane ios beta

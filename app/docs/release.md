@@ -65,7 +65,7 @@ invalid byte sequenceで落ちる）。
 シミュレータが未起動、またはDebugビルドが未インストールなら、本番ビルド前に失敗する。
 `release` は内部で `beta` を実行するため、同じ前提が必要。
 
-`xcodegen generate` → ビルド番号を `gradle.properties` から取得 →
+`xcodegen generate --spec project-kurogane.yml` → ビルド番号を `gradle.properties` から取得 →
 `.maestro/run-ios.sh` →
 `build_app`（gym。scheme `iosApp-Engineless` / configuration `Release-Engineless` /
 手動署名・Apple Distribution・プロファイル名「shogisup ios appstore」。**ローカルに
