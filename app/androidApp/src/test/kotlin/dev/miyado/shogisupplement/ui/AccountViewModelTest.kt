@@ -159,7 +159,7 @@ class AccountViewModelTest {
         val state = vm.uiState.value
         assertTrue(state is AccountUiState.NotLoggedIn)
         assertEquals(
-            "データ提供の開始に失敗しました。時間をおいてお試しください",
+            "アカウントの作成に失敗しました。時間をおいてお試しください",
             (state as AccountUiState.NotLoggedIn).error,
         )
     }

@@ -165,7 +165,7 @@
     <string name="move_list_title">指し手一覧</string>
     <string name="game_strength_prefix">この一局からの推定棋力（偏差値・参考値）: </string>
     <string name="auth_error_network">ネットワークに接続できません。接続を確認してお試しください</string>
-    <string name="auth_error_anon_sign_in_generic">データ提供の開始に失敗しました。時間をおいてお試しください</string>
+    <string name="auth_error_anon_sign_in_generic">アカウントの作成に失敗しました。時間をおいてお試しください</string>
     <string name="auth_error_delete_generic">データの削除に失敗しました。時間をおいてお試しください</string>
     <string name="account_section_title">アカウント</string>
     <string name="account_enable_button">アカウントを作成</string>

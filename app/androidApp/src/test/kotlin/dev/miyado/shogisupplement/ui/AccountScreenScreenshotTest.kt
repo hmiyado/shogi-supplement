@@ -77,7 +77,7 @@ class AccountScreenScreenshotTest {
             ShogiTheme {
                 Surface {
                     AccountNotProvidingContent(
-                        error = "データ提供の開始に失敗しました。時間をおいてお試しください",
+                        error = "アカウントの作成に失敗しました。時間をおいてお試しください",
                     )
                 }
             }

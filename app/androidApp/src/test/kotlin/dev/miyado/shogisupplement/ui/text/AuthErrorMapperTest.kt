@@ -29,7 +29,7 @@ class AuthErrorMapperTest {
     @Test
     fun mapSignInAnonymouslyError_unknown_returnsGeneric() = kotlinx.coroutines.test.runTest {
         val e = RuntimeException("Some unexpected error from Supabase")
-        assertEquals("データ提供の開始に失敗しました。時間をおいてお試しください", AuthErrorMapper.mapSignInAnonymouslyError(e))
+        assertEquals("アカウントの作成に失敗しました。時間をおいてお試しください", AuthErrorMapper.mapSignInAnonymouslyError(e))
     }
 
 
