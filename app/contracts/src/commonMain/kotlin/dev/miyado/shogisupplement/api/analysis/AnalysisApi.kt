@@ -61,7 +61,11 @@ data class EngineMetaJson(
     @SerialName("fv_scale") val fvScale: Int,
     /** 表示用の短い条件名。旧workerの結果では空文字になり得る。 */
     @SerialName("condition_name") val conditionName: String = "",
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     @SerialName("engine_id") val engineId: String? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     @SerialName("analysis_version") val analysisVersion: Int? = null,
 )
 
