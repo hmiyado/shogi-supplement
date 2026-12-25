@@ -8,7 +8,7 @@ import subprocess
 
 from prepare_kurogane_probe import read_micro, stage_ios_engine
 
-REVISION = '8dfc88ba722fb81bdb8b2c86459f746a50c17884'
+REVISION = '5c195915b69b995d462596ccf0245e9a5b5c10ab'
 APP = Path(__file__).resolve().parents[1] / 'app'
 OUTPUT = APP / 'iosApp/build/kurogane'
 ANALYZER = APP / 'analysis/src/commonMain/kotlin/dev/miyado/shogisupplement/engine/KuroganeGameAnalyzer.kt'

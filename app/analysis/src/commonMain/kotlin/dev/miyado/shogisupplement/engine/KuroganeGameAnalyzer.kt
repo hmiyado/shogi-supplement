@@ -125,7 +125,7 @@ class KuroganeGameAnalyzer(private val workers: Int = 2, private val open: () ->
 
         /** この実装が結果に付ける来歴。 */
         val metadata = AnalysisEngineMeta(
-            engineRev = "8dfc88ba722fb81bdb8b2c86459f746a50c17884",
+            engineRev = "5c195915b69b995d462596ccf0245e9a5b5c10ab",
             evalSha256 = "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
             nodes = 200_000, threads = 1, multiPv = 2, usiHash = 128, fvScale = 24,
             conditionName = "kurogane-micro-24", engineId = "kurogane", analysisVersion = 2,
