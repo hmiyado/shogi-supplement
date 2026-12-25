@@ -918,6 +918,7 @@ private fun DrillStudyArea(
                 onBranchOptionSelected = { depth, moveUsi -> study?.onBranchNodeSelected(depth, moveUsi) },
                 onAnalyze = { study?.analyzeCurrentPosition() },
                 onCandidateTapped = { moveUsi -> study?.onCandidateSelected(moveUsi) },
+                onVisibilityChanged = { study?.setPanelVisible(it) },
                 modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }

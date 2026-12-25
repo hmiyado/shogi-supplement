@@ -6,6 +6,9 @@ import SharedUi
 final class KuroganeAnalysisHost: KuroganeSession {
     private var engine: OpaquePointer?
     private var lines: [String] = []
+    private var onLine: ((String) -> KotlinBoolean)?
+    /// 探索スレッドでの解放と、別スレッドからの stop を重ねない。
+    private let engineLock = NSLock()
 
     static func open() -> KuroganeAnalysisHost? {
         guard !Thread.isMainThread,
@@ -16,7 +19,7 @@ final class KuroganeAnalysisHost: KuroganeSession {
         kurogane_set_output_callback(handle, { line, context in
             guard let line, let context else { return }
             let host = Unmanaged<KuroganeAnalysisHost>.fromOpaque(context).takeUnretainedValue()
-            host.lines.append(String(cString: line))
+            host.receive(String(cString: line))
         }, Unmanaged.passUnretained(session).toOpaque())
         guard session.send("usi"), session.lines.last == "usiok" else { return nil }
         for option in ["EvalType value tsuyoura_micro", "EvalDir value \(path)", "FV_SCALE value 24",
@@ -27,6 +30,17 @@ final class KuroganeAnalysisHost: KuroganeSession {
               session.lines.contains("info string loaded Tsuyoura-ou 11 micro from \(path)"),
               session.lines.contains("info string FV_SCALE 24") else { return nil }
         return session
+    }
+
+    private func receive(_ line: String) {
+        guard let onLine else {
+            lines.append(line)
+            return
+        }
+        // 探索が始まる前の stop は探索の開始処理に消されるため、出力のたびに確かめる。
+        autoreleasepool {
+            if !onLine(line).boolValue { kurogane_stop(engine) }
+        }
     }
 
     private func send(_ command: String) -> Bool {
@@ -45,7 +59,24 @@ final class KuroganeAnalysisHost: KuroganeSession {
         }
     }
 
+    func study(position: String, nodes: Int64, multiPv: Int32, onLine: @escaping (String) -> KotlinBoolean) {
+        autoreleasepool {
+            guard send("setoption name MultiPV value \(multiPv)"), send(position) else { return }
+            self.onLine = onLine
+            defer { self.onLine = nil }
+            _ = send("go nodes \(nodes)")
+        }
+    }
+
+    func stop() {
+        engineLock.lock()
+        defer { engineLock.unlock() }
+        if let engine { kurogane_stop(engine) }
+    }
+
     func close() {
+        engineLock.lock()
+        defer { engineLock.unlock() }
         guard let engine else { return }
         kurogane_set_output_callback(engine, nil, nil)
         kurogane_destroy(engine)

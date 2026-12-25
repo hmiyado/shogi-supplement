@@ -635,6 +635,7 @@ private fun DemoApp(
                 onOpenGame = { gameId, ply ->
                     navigate(DemoRoute.Report(gameId, initialPlyIndex = ply, returnToRepertoire = true))
                 },
+                liveStudy = remember { KuroganeAnalysisBridge.liveStudy() },
             )
         }
         DemoRoute.ManualKifu -> {
@@ -1133,6 +1134,7 @@ private fun IosReportScreenHost(
         onStudyBranchPopupDismiss = { controller.onStudyBranchPopupDismiss() },
         onStudyBranchOptionSelected = { depth, moveUsi -> controller.onStudyBranchOptionSelected(depth, moveUsi) },
         onStudyAutoAnalyze = { controller.onStudyAutoAnalyze() },
+        onStudyPanelVisibilityChanged = controller::onStudyPanelVisibilityChanged,
         onStudyAnalyze = { controller.onStudyAnalyze() },
         onStudyCandidateSelected = { moveUsi -> controller.onStudyCandidateSelected(moveUsi) },
         // KIFコピー（トップバー⧉アイコン）。iOSはクリップボードへ直接書き込む

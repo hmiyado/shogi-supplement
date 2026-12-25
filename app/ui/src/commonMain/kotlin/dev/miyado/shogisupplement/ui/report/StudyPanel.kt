@@ -73,6 +73,8 @@ import dev.miyado.shogisupplement.board.ShogiMove
 import dev.miyado.shogisupplement.notation.JapaneseNotation
 import dev.miyado.shogisupplement.ui.common.ShogiSecondaryButton
 import dev.miyado.shogisupplement.ui.theme.IbmPlexMonoFamily
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.miyado.shogisupplement.ui.theme.LightInk
 import dev.miyado.shogisupplement.ui.theme.TextStyleDataMove
 import dev.miyado.shogisupplement.ui.theme.shogiColors
@@ -168,7 +170,13 @@ internal fun StudyPanel(
     onSave: (((Boolean) -> Unit) -> Unit)? = null,
     onDeleteBranch: ((String, List<String>, Long?) -> Boolean)? = null,
     analysisAvailability: (() -> StudyAnalysisAvailability)? = null,
+    onVisibilityChanged: (Boolean) -> Unit = {},
 ) {
+    val currentOnVisibilityChanged by rememberUpdatedState(onVisibilityChanged)
+    LifecycleStartEffect(Unit) {
+        currentOnVisibilityChanged(true)
+        onStopOrDispose { currentOnVisibilityChanged(false) }
+    }
     val shogiColors = MaterialTheme.shogiColors
     val hasActions = onSave != null || onDeleteBranch != null || analysisAvailability != null
     var actionsExpanded by remember(studyState.baseSfen, studyState.moves, studyState.nodeId) { mutableStateOf(false) }
@@ -269,6 +277,7 @@ internal fun StudyPanel(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (es.depth != null || studyState.isReading) StudyReadingIndicator(es.depth, studyState.isReading)
                         }
                     }
                 }
@@ -408,6 +417,33 @@ private suspend fun LazyListState.bringRowIntoView(index: Int) {
         row != null && row.offset in layout.viewportStartOffset..below -> Unit
         index <= firstVisibleItemIndex -> animateScrollToItem(index)
         else -> animateScrollToItem(index, -below.coerceAtLeast(0))
+    }
+}
+
+/**
+ * 読み終えても数値の位置が動かないよう、インジケータの幅を空けておく。
+ * [depth] がnullの間はエンジンの準備中で、インジケータだけを出す。
+ */
+@Composable
+private fun StudyReadingIndicator(depth: Int?, isReading: Boolean) {
+    val ink2 = MaterialTheme.shogiColors.ink2
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(8.dp))
+        if (depth != null) {
+            Text(stringResource(Res.string.study_depth), style = MaterialTheme.typography.labelSmall, color = ink2, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                depth.toString(),
+                modifier = Modifier.widthIn(min = 16.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = IbmPlexMonoFamily),
+                color = ink2,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(Modifier.size(16.dp)) {
+            if (isReading) CircularProgressIndicator(modifier = Modifier.fillMaxSize(), strokeWidth = 2.dp)
+        }
     }
 }
 

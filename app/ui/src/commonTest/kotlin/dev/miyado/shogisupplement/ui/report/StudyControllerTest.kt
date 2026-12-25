@@ -8,8 +8,12 @@ import dev.miyado.shogisupplement.board.ShogiBoard
 import dev.miyado.shogisupplement.engine.BlockingStudyEngine
 import dev.miyado.shogisupplement.engine.Engine
 import dev.miyado.shogisupplement.engine.EngineInvariants
+import dev.miyado.shogisupplement.engine.LiveStudyEngine
 import dev.miyado.shogisupplement.engine.PvInfo
+import dev.miyado.shogisupplement.engine.StudySnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1000,4 +1004,76 @@ class StudyControllerTest {
         return assertIs<StudyEvalState.Value>(controller.studyState.value?.evalState)
     }
 
+    /** 局面ごとの流れをテストから操作する。 */
+    private class FakeLiveEngine : LiveStudyEngine {
+        val flows = mutableMapOf<List<String>, MutableSharedFlow<StudySnapshot>>()
+        var quitCount = 0
+        fun flow(moves: List<String>) = flows.getOrPut(moves) { MutableSharedFlow(extraBufferCapacity = 8) }
+        override fun analyze(sfen: String, moves: List<String>, multiPv: Int): Flow<StudySnapshot> = flow(moves)
+        override fun displayWinProbability(score: Score): Double? = null
+        override fun quit() { quitCount++ }
+        fun readers(vararg moves: String) = flow(moves.toList()).subscriptionCount.value
+    }
+
+    private fun liveController(engine: FakeLiveEngine) = StudyController(
+        scope = testScope,
+        studyEngineFactory = { error("読み続ける検討では使わない") },
+        evalDisplayProvider = { "cp" },
+        live = LiveStudy(testDispatcher) { engine },
+    ).also { it.startStudy(startSfen, false, false, 0, null, 0, noOrigin) }
+
+    private fun snapshot(depth: Int, move: String, cp: Int) =
+        StudySnapshot(depth, listOf(PvInfo(1, Score.Cp(cp), listOf(move), 1L)))
+
+    private fun StudyController.shown() = assertIs<StudyEvalState.Value>(studyState.value?.evalState)
+
+    @Test
+    fun `検討パネルが見えている間だけ表示局面を読み続ける`() {
+        val engine = FakeLiveEngine()
+        val controller = liveController(engine)
+        assertEquals(0, engine.readers())
+        controller.setPanelVisible(true)
+        assertEquals(1, engine.readers())
+        assertEquals(StudyEvalState.Loading, controller.studyState.value?.evalState)
+        assertTrue(controller.studyState.value!!.isReading)
+
+        engine.flow(emptyList()).tryEmit(snapshot(10, "7g7f", 50))
+        testScope.testScheduler.advanceUntilIdle()
+        engine.flow(emptyList()).tryEmit(snapshot(11, "2g2f", 80))
+        testScope.testScheduler.advanceUntilIdle()
+        assertEquals(11, controller.shown().depth)
+        assertEquals("2g2f", controller.shown().candidates.single().moveUsi)
+
+        controller.setPanelVisible(false)
+        assertEquals(0, engine.readers())
+        assertFalse(controller.studyState.value!!.isReading)
+        assertEquals(11, controller.shown().depth)
+    }
+
+    @Test
+    fun `手を進めると前の局面の読みをやめ、戻ったときは浅い読みで上書きしない`() {
+        val engine = FakeLiveEngine()
+        val controller = liveController(engine)
+        controller.setPanelVisible(true)
+        engine.flow(emptyList()).tryEmit(snapshot(15, "7g7f", 50))
+        testScope.testScheduler.advanceUntilIdle()
+
+        controller.onCandidateSelected("7g7f")
+        assertEquals(0, engine.readers())
+        assertEquals(1, engine.readers("7g7f"))
+        assertEquals(StudyEvalState.Loading, controller.studyState.value?.evalState)
+
+        controller.studyStepBack()
+        assertEquals(1, engine.readers())
+        engine.flow(emptyList()).tryEmit(snapshot(12, "2g2f", 10))
+        testScope.testScheduler.advanceUntilIdle()
+        assertEquals(15, controller.shown().depth)
+        engine.flow(emptyList()).tryEmit(snapshot(16, "2g2f", 60))
+        testScope.testScheduler.advanceUntilIdle()
+        assertEquals("2g2f", controller.shown().candidates.single().moveUsi)
+
+        controller.endStudy()
+        assertEquals(0, engine.readers())
+        assertEquals(1, engine.quitCount)
+    }
 }

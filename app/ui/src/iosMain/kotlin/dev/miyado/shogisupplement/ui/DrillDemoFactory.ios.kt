@@ -70,6 +70,7 @@ object DrillDemoFactory {
             engineFactory = buildStudyEngineFactory(authRepository, analysisBaseUrl),
             drillAttemptSync = drillAttemptSync,
             localEngineLikelyAvailable = studyLocalEngineLikelyAvailable(authRepository, analysisBaseUrl),
+            liveStudy = KuroganeAnalysisBridge.liveStudy(),
         )
     }
 

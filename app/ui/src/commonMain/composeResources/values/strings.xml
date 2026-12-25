@@ -263,6 +263,7 @@
     <string name="study_analyze_label">解析</string>
     <string name="study_eval_preparing">解析の準備中</string>
     <string name="study_eval_analyzing">解析中</string>
+    <string name="study_depth">深さ</string>
     <string name="study_branch_current_suffix">（いま）</string>
     <string name="study_branch_icon_desc">他の変化があります</string>
     <string name="study_branch_eval_unknown">—</string>

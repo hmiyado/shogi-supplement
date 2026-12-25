@@ -20,6 +20,7 @@ import dev.miyado.shogisupplement.engine.Engine
 import dev.miyado.shogisupplement.ui.common.PvExtState
 import dev.miyado.shogisupplement.ui.common.PvExtensionRunner
 import dev.miyado.shogisupplement.ui.common.defaultIoDispatcher
+import dev.miyado.shogisupplement.ui.report.LiveStudy
 import dev.miyado.shogisupplement.ui.report.StudyController
 import dev.miyado.shogisupplement.ui.report.StudyState
 import dev.miyado.shogisupplement.upload.DrillAttemptSync
@@ -50,6 +51,7 @@ class DrillViewModel(
     private val localEngineLikelyAvailable: () -> Boolean = { true },
     val mode: DrillMode = DrillMode.NORMAL,
     private val monotonicNowMs: () -> Long = defaultMonotonicNowMs,
+    liveStudy: LiveStudy? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<DrillUiState>(DrillUiState.Loading)
@@ -73,6 +75,7 @@ class DrillViewModel(
             { BlockingStudyEngine(factory(), ioDispatcher) },
             { _evalDisplay.value },
             localEngineLikelyAvailable,
+            live = liveStudy,
         )
     }
     val studyState: StateFlow<StudyState?> =

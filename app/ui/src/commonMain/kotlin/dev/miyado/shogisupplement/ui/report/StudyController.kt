@@ -12,10 +12,13 @@ import dev.miyado.shogisupplement.board.ShogiSquare
 import dev.miyado.shogisupplement.board.Side
 import dev.miyado.shogisupplement.engine.Engine
 import dev.miyado.shogisupplement.engine.EngineInvariants
+import dev.miyado.shogisupplement.engine.LiveStudyEngine
 import dev.miyado.shogisupplement.engine.PvInfo
 import dev.miyado.shogisupplement.engine.StudyEngine
+import dev.miyado.shogisupplement.engine.StudySnapshot
 import dev.miyado.shogisupplement.notation.JapaneseNotation
 import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,8 +37,17 @@ private const val STUDY_LOCAL_ENGINE_POLL_INTERVAL_MS = 2_000L
  */
 private const val STUDY_LOCAL_ENGINE_PREPARE_TIMEOUT_MS = 30_000L
 
+private const val STUDY_LIVE_UPDATE_INTERVAL_MS = 500L
+
+/**
+ * 局面を読み続ける検討の接続先。
+ * @param context 画面の操作と同じスレッド。途中経過の反映が着手と同時に走ると、指した手が検討木から消える。
+ */
+class LiveStudy(val context: CoroutineContext, val open: () -> LiveStudyEngine)
+
 /**
  * 検討木は分岐元ごとに [dispose] まで保持し、[endStudy] では破棄しない。
+ * [live] があれば [studyEngineFactory] は使わず、検討パネルが見えている間だけ表示局面を読み続ける。
  */
 class StudyController(
     private val scope: CoroutineScope,
@@ -43,6 +55,7 @@ class StudyController(
     private val evalDisplayProvider: () -> String,
     private val localEngineLikelyAvailable: () -> Boolean = { true },
     private val onTreeChanged: () -> Unit = {},
+    private val live: LiveStudy? = null,
 ) {
 
     private val _studyState = MutableStateFlow<StudyState?>(null)
@@ -70,6 +83,10 @@ class StudyController(
      * 局面変更時にキャンセルする。再判定対象の局面ごとに同時に生きるループは1本だけ。
      */
     private var pollJob: Job? = null
+
+    private var liveEngine: LiveStudyEngine? = null
+    private var liveJob: Job? = null
+    private var panelVisible = false
 
     /** 再開時も既存の木を再利用するが、表示局面は常にルートから始める。 */
     fun startStudy(
@@ -116,6 +133,7 @@ class StudyController(
         _studyState.value = initialState.copy(branchFlags = treesByOrigin.getValue(baseSfen).branchFlags(display),
             chipEvalStates = treesByOrigin.getValue(baseSfen).evalStatesAlong(display),
             moveOptions = treesByOrigin.getValue(baseSfen).moveOptionsAlong(display))
+        if (live != null) startReading(live)
     }
 
     fun currentTree(): StudyTree? = _studyState.value?.let { treesByOrigin[it.baseSfen] }
@@ -335,6 +353,7 @@ class StudyController(
     fun endStudy() {
         pollJob?.cancel()
         pollJob = null
+        quitLiveEngine()
         studyEngine?.quit()
         studyEngine = null
         studyBoard = null
@@ -345,6 +364,7 @@ class StudyController(
     fun dispose() {
         pollJob?.cancel()
         pollJob = null
+        quitLiveEngine()
         studyEngine?.quit()
         studyEngine = null
         treesByOrigin.clear()
@@ -353,6 +373,7 @@ class StudyController(
 
     /** Why not 見込み判定を待たない理由: 明示再試行は engineFactory のフォールバックを許可する。 */
     fun analyzeCurrentPosition() {
+        if (live != null) return startReading(live)
         val s = _studyState.value ?: return
         pollJob?.cancel()
         pollJob = null
@@ -365,6 +386,7 @@ class StudyController(
     }
 
     private fun maybeAutoAnalyze() {
+        if (live != null) return startReading(live)
         pollJob?.cancel()
         pollJob = null
         val s = _studyState.value ?: return
@@ -398,6 +420,78 @@ class StudyController(
             return
         }
         startAnalysis(s.baseSfen, s.moves, s.flip)
+    }
+
+    /** 検討パネルが見えているか。隠れている間とアプリが裏にいる間は読まない。 */
+    fun setPanelVisible(visible: Boolean) {
+        panelVisible = visible
+        if (live != null) startReading(live)
+    }
+
+    /** 前の局面の読みを打ち切り、表示局面を読み始める。 */
+    private fun startReading(live: LiveStudy) {
+        val previous = liveJob
+        previous?.cancel()
+        val target = _studyState.value ?: return
+        if (!panelVisible) {
+            _studyState.update { it?.copy(isReading = false) }
+            return
+        }
+        _studyState.update {
+            it?.copy(isReading = true, evalState = it.evalState as? StudyEvalState.Value ?: StudyEvalState.Loading)
+        }
+        liveJob = scope.launch(live.context) {
+            previous?.join()
+            try {
+                val engine = liveEngine ?: live.open().also { liveEngine = it }
+                engine.analyze(target.baseSfen, target.moves, Engine.STUDY_MULTI_PV).collect { snapshot ->
+                    applySnapshot(target, snapshot)
+                    delay(STUDY_LIVE_UPDATE_INTERVAL_MS)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                if (isShowing(target)) {
+                    _studyState.update {
+                        it?.copy(evalState = it.evalState as? StudyEvalState.Value ?: StudyEvalState.Error)
+                    }
+                }
+            }
+            if (isShowing(target)) _studyState.update { it?.copy(isReading = false) }
+        }
+    }
+
+    private fun isShowing(target: StudyState): Boolean = _studyState.value.let {
+        it?.baseSfen == target.baseSfen && it.moves == target.moves && it.nodeId == target.nodeId
+    }
+
+    private fun applySnapshot(target: StudyState, snapshot: StudySnapshot) {
+        if (!isShowing(target)) return
+        val tree = treesByOrigin[target.baseSfen] ?: return
+        // 同じ局面へ戻ると浅い深さから読み直すため、前に届いた深い結果を残す。
+        val known = (tree.evalStateAt(target.moves) as? StudyEvalState.Value)?.depth
+        if (known != null && snapshot.depth < known && !snapshot.isProvenMate) return
+        val result = if (snapshot.candidates.isEmpty()) {
+            terminalEvalLabel(target.baseSfen, target.moves, target.flip)
+        } else {
+            val evaluated = studyEvalLabel(target.baseSfen, target.moves, snapshot.candidates, target.flip)
+            (evaluated as? StudyEvalState.Value)?.copy(depth = snapshot.depth) ?: evaluated
+        }
+        val updated = tree.withEvalState(target.moves, result)
+        treesByOrigin[target.baseSfen] = updated
+        _studyState.update {
+            it?.copy(
+                evalState = result,
+                chipEvalStates = updated.evalStatesAlong(it.displayLine),
+                moveOptions = updated.moveOptionsAlong(it.displayLine),
+            )
+        }
+    }
+
+    private fun quitLiveEngine() {
+        liveJob?.cancel()
+        liveEngine?.quit()
+        liveEngine = null
     }
 
     /**
@@ -575,7 +669,9 @@ class StudyController(
         userIsGote: Boolean,
     ): PositionEvalDisplay.EvalLabel? {
         if (evalDisplayProvider() != "wp") return null
-        val probability = studyEngine?.displayWinProbability(score) ?: return null
+        val engine = liveEngine
+        val probability = (if (engine != null) engine.displayWinProbability(score)
+        else studyEngine?.displayWinProbability(score)) ?: return null
         val userProbability = if (moverIsSente == userIsGote) 1.0 - probability else probability
         return PositionEvalDisplay.EvalLabel(
             PositionEvalDisplay.EvalText.WinProbability((userProbability * 100).roundToInt()),

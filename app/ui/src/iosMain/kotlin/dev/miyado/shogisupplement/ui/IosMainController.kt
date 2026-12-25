@@ -208,6 +208,7 @@ class IosMainController(
         engineFactory = studyEngineFactory(),
         evalDisplayProvider = { appSettings.evalDisplay.value },
         localEngineLikelyAvailable = studyLocalEngineLikelyAvailable(),
+        liveStudy = KuroganeAnalysisBridge.liveStudy(),
     )
 
     suspend fun createRepertoireEngine(): dev.miyado.shogisupplement.engine.StudyEngine =
@@ -225,7 +226,7 @@ class IosMainController(
         val userId = authRepository?.currentUser?.value?.id
         val resetAt = userId?.let { NSUserDefaults.standardUserDefaults.doubleForKey(studyQuotaKey(it)) } ?: 0.0
         return StudyAnalysisAvailability(
-            local = IosEngineHost.ENGINE_LINKED || WasmStudyBridge.workerReadyProvider?.invoke() == true,
+            local = KuroganeAnalysisBridge.open != null || IosEngineHost.ENGINE_LINKED || WasmStudyBridge.workerReadyProvider?.invoke() == true,
             cloud = !IosEngineHost.ENGINE_LINKED && serverAnalysisAvailable() &&
                 resetAt <= currentEpochSeconds(),
         )
@@ -932,6 +933,7 @@ class IosMainController(
     fun onStudyBranchChipTapped(depth: Int) = reportViewModel.onStudyBranchChipTapped(depth)
     fun onStudyBranchPopupDismiss() = reportViewModel.onStudyBranchPopupDismiss()
     fun onStudyBranchOptionSelected(depth: Int, nodeId: Long) = reportViewModel.onStudyBranchOptionSelected(depth, nodeId)
+    fun onStudyPanelVisibilityChanged(visible: Boolean) = reportViewModel.onStudyPanelVisibilityChanged(visible)
     fun onStudyAutoAnalyze() = reportViewModel.onStudyAutoAnalyze()
     fun onStudyAnalyze() = reportViewModel.onStudyAnalyze()
 

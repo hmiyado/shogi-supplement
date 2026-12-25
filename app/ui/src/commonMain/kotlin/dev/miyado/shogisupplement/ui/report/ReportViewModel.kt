@@ -43,6 +43,7 @@ class ReportViewModel(
     private val evalDisplayProvider: () -> String,
     private val ioDispatcher: CoroutineDispatcher = defaultIoDispatcher,
     private val localEngineLikelyAvailable: () -> Boolean = { true },
+    liveStudy: LiveStudy? = null,
 ) {
     private var studyDocument: StudyDocument? = null
     private var studyGame: GameRecord? = null
@@ -62,6 +63,7 @@ class ReportViewModel(
         evalDisplayProvider,
         localEngineLikelyAvailable,
         onTreeChanged = { saveStudy {} },
+        live = liveStudy,
     )
     val studyState: StateFlow<StudyState?> get() = studyController.studyState
 
@@ -262,6 +264,7 @@ class ReportViewModel(
     fun onStudyBranchPopupDismiss() = studyController.onBranchPopupDismiss()
     fun onStudyBranchOptionSelected(depth: Int, nodeId: Long) = studyController.onBranchNodeSelected(depth, nodeId)
     fun onStudyAnalyze() = studyController.analyzeCurrentPosition()
+    fun onStudyPanelVisibilityChanged(visible: Boolean) = studyController.setPanelVisible(visible)
     fun onStudyAutoAnalyze() = studyController.autoAnalyzeCurrentPosition()
 
     fun onStudyCandidateSelected(moveUsi: String) = studyController.onCandidateSelected(moveUsi)

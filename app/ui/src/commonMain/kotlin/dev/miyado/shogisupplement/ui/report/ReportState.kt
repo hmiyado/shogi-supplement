@@ -26,11 +26,13 @@ sealed class StudyEvalState {
      * @param label 表示用ラベル。
      * @param userCp 自分視点のcp。差は非線形な勝率軸でなくcp軸で計算する。
      * @param candidates エンジンが返した候補手（評価の高い順）。整形に失敗した手は含まない。
+     * @param depth 読み続けるエンジンが届けた深さ。それ以外の評価ではnull。
      */
     data class Value(
         val label: PositionEvalDisplay.EvalLabel,
         val userCp: Int? = null,
         val candidates: List<StudyCandidate> = emptyList(),
+        val depth: Int? = null,
     ) : StudyEvalState()
     object Error : StudyEvalState()
 }
@@ -86,6 +88,8 @@ data class StudyState(
     val canDeleteBranch: Boolean = false,
     val saveFailed: Boolean = false,
     val nodeId: Long = 0,
+    /** 表示中の局面を読み続けている間だけtrue。 */
+    val isReading: Boolean = false,
 )
 
 /**

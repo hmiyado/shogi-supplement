@@ -46,8 +46,9 @@ fun RepertoireScreen(
     evalDisplay: String = "cp",
     games: List<dev.miyado.shogisupplement.db.GameRecord>? = null,
     onOpenGame: ((gameId: Long, initialPly: Int) -> Unit)? = null,
+    liveStudy: LiveStudy? = null,
 ) {
-    key(owner) { RepertoireScreenContent(repository, owner, sync, engineFactory, onBack, evalDisplay, games, onOpenGame) }
+    key(owner) { RepertoireScreenContent(repository, owner, sync, engineFactory, onBack, evalDisplay, games, onOpenGame, liveStudy) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
@@ -61,6 +62,7 @@ private fun RepertoireScreenContent(
     evalDisplay: String = "cp",
     games: List<dev.miyado.shogisupplement.db.GameRecord>? = null,
     onOpenGame: ((gameId: Long, initialPly: Int) -> Unit)? = null,
+    liveStudy: LiveStudy? = null,
 ) {
     val labelRepertoireSyncPending = stringResource(Res.string.repertoire_sync_pending)
     val labelRepertoireSyncOffline = stringResource(Res.string.repertoire_sync_offline)
@@ -115,6 +117,7 @@ private fun RepertoireScreenContent(
             document = document,
             evalDisplay = evalDisplay,
             engineFactory = engineFactory,
+            liveStudy = liveStudy,
             games = games,
             labelEntries = entries.filter { it.kind == "labels" },
             onOpenGame = onOpenGame,
@@ -218,6 +221,7 @@ private fun RepertoireStudyScreen(
     document: RepertoireDocument,
     evalDisplay: String,
     engineFactory: suspend () -> StudyEngine,
+    liveStudy: LiveStudy?,
     games: List<dev.miyado.shogisupplement.db.GameRecord>?,
     labelEntries: List<RepertoireEntry>,
     onOpenGame: ((gameId: Long, initialPly: Int) -> Unit)?,
@@ -262,7 +266,7 @@ private fun RepertoireStudyScreen(
     var saveError by remember { mutableStateOf<String?>(null) }
     val currentEvalDisplay by rememberUpdatedState(evalDisplay)
     val saveAction = remember { object { var invoke: () -> Unit = {} } }
-    val controller = remember { StudyController(scope, engineFactory, { currentEvalDisplay }, onTreeChanged = { saveAction.invoke() }) }
+    val controller = remember { StudyController(scope, engineFactory, { currentEvalDisplay }, onTreeChanged = { saveAction.invoke() }, live = liveStudy) }
     val state by controller.studyState.collectAsState()
     val gameIndex by produceState<GamePositionIndex?>(null, games) {
         value = games?.let { kotlinx.coroutines.withContext(defaultIoDispatcher) { GamePositionIndex.build(it) } }
@@ -491,7 +495,8 @@ private fun RepertoireStudyScreen(
                     controller::onBranchPopupDismiss, controller::onBranchNodeSelected, controller::analyzeCurrentPosition,
                     controller::onCandidateSelected, modifier = Modifier.weight(1f).padding(bottom = bottomInset),
                     onSave = { result -> result(save()) },
-                    onDeleteBranch = controller::deleteBranchForPosition)
+                    onDeleteBranch = controller::deleteBranchForPosition,
+                    onVisibilityChanged = controller::setPanelVisible)
             }
         }
     }
