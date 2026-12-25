@@ -38,7 +38,7 @@ final class KuroganeAnalysisHost: KuroganeSession {
         autoreleasepool {
             lines.removeAll()
             guard send("isready"), lines.last == "readyok", send("usinewgame"),
-                  send(position), send("go nodes 400000") else { return "" }
+                  send(position), send("go nodes 200000") else { return "" }
             return lines.joined(separator: "\n")
         }
     }

@@ -2,13 +2,15 @@ package dev.miyado.shogisupplement.engine
 
 import dev.miyado.shogisupplement.blunder.Score
 import dev.miyado.shogisupplement.board.ShogiBoard
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 1局ごとにエンジンを開き、局面ごとに探索履歴を初期化する。 */
-class KuroganeGameAnalyzer(private val open: () -> Session) : GameAnalyzer {
+/** 1局ごとに[workers]個のエンジンを開き、局面ごとに探索履歴を初期化する。評価値と候補手は並列数に依存しない。 */
+class KuroganeGameAnalyzer(private val workers: Int = 2, private val open: () -> Session) : GameAnalyzer {
     class Session(val search: (String) -> String, val close: () -> Unit)
 
     override val analysisVersion = AnalysisVersion.KUROGANE_V2
@@ -22,35 +24,51 @@ class KuroganeGameAnalyzer(private val open: () -> Session) : GameAnalyzer {
     ): GameAnalysisResult = withContext(analysisIoDispatcher) {
         // 再開時は前の同期探索が戻ってハッシュ領域を解放するまで待つ。
         lock.withLock {
-            val session = open()
-            try {
-                val board = ShogiBoard()
-                val position = StringBuilder("position startpos")
-                val positions = (0..moves.size).map { ply ->
-                    ensureActive()
-                    val legal = board.legalMoves()
-                    val rows = if (legal.isEmpty()) {
-                        require(ply == moves.size)
-                        listOf(PvInfo(1, Score.Mate(0), emptyList(), 0L))
-                    } else {
-                        parse(session.search(position.toString()), board)
-                    }
-                    ensureActive()
-                    if (ply < moves.size) {
-                        board.push(legal.first { it.toUsiString() == moves[ply] })
-                        if (ply == 0) position.append(" moves")
-                        position.append(' ').append(moves[ply])
-                    }
-                    onPositionResult?.invoke(ply, rows)
-                    onProgress?.invoke(ply + 1, moves.size + 1)
-                    rows
-                }
-                GameAnalysisResult(positions, metadata)
-            } finally {
-                session.close()
+            val replay = ShogiBoard()
+            val line = moves.map { usi ->
+                replay.legalMoves().first { it.toUsiString() == usi }.also(replay::push)
             }
+            val positions = arrayOfNulls<List<PvInfo>>(moves.size + 1)
+            val queue = Mutex()
+            val results = Mutex()
+            var next = 0
+            var done = 0
+            coroutineScope {
+                repeat(minOf(workers, positions.size)) {
+                    launch(analysisIoDispatcher) {
+                        val session = open()
+                        try {
+                            val board = ShogiBoard()
+                            var pushed = 0
+                            while (true) {
+                                val ply = queue.withLock { next++ }
+                                if (ply >= positions.size) break
+                                while (pushed < ply) board.push(line[pushed++])
+                                val rows = if (board.legalMoves().isEmpty()) {
+                                    listOf(PvInfo(1, Score.Mate(0), emptyList(), 0L))
+                                } else {
+                                    parse(session.search(position(moves, ply)), board)
+                                }
+                                // 受け取り側は画面状態を読んで書き戻すため、通知を重ねない。
+                                results.withLock {
+                                    ensureActive()
+                                    positions[ply] = rows
+                                    onPositionResult?.invoke(ply, rows)
+                                    onProgress?.invoke(++done, positions.size)
+                                }
+                            }
+                        } finally {
+                            session.close()
+                        }
+                    }
+                }
+            }
+            GameAnalysisResult(positions.map { checkNotNull(it) }, metadata)
         }
     }
+
+    private fun position(moves: List<String>, ply: Int) =
+        if (ply == 0) "position startpos" else moves.subList(0, ply).joinToString(" ", "position startpos moves ")
 
     private fun parse(output: String, board: ShogiBoard): List<PvInfo> {
         val lines = output.trimEnd().lines()
@@ -92,7 +110,7 @@ class KuroganeGameAnalyzer(private val open: () -> Session) : GameAnalyzer {
         val metadata = AnalysisEngineMeta(
             engineRev = "c5d8d769cb49bfff76ca82ec71de6a0c36be5c0c",
             evalSha256 = "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",
-            nodes = 400_000, threads = 1, multiPv = 2, usiHash = 128, fvScale = 24,
+            nodes = 200_000, threads = 1, multiPv = 2, usiHash = 128, fvScale = 24,
             conditionName = "kurogane-micro-24", engineId = "kurogane", analysisVersion = 2,
         )
     }

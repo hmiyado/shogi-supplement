@@ -318,6 +318,8 @@ class IosMainController(
     /** 直近の進捗更新のエポック秒。 */
     private var lastProgressAtEpochSeconds: Long? = null
 
+    private var analyzingOnDevice = false
+
     /**
      * 解析完了イベント。UI側（MainViewController）がレポート画面への遷移に使い、
      * 遷移したら [consumeCompletedAnalysis] で消費する（androidApp の
@@ -480,6 +482,8 @@ class IosMainController(
         // 強制アップデート判定は解析再開の無進捗しきい値とは無関係の独立した関心事のため、
         // 常に（無条件で）再チェックする。
         checkForceUpdate()
+        // 端末内の探索は中断した局面から続くため、再実行すると進んだ分を失う。
+        if (analyzingOnDevice) return
         if (!shouldResumeAnalysisAfterForeground(
                 isAnalyzing = _importState.value is ImportState.Analyzing,
                 lastProgressAtEpochSeconds = lastProgressAtEpochSeconds,
@@ -711,6 +715,7 @@ class IosMainController(
         }
         if (!local) analyzerConfigurationError()?.let { return it }
         if (local) onVersion(AnalysisVersion.KUROGANE_V2)
+        analyzingOnDevice = local
 
         val auth = authRepository
         val baseUrl = analysisBaseUrl
@@ -727,12 +732,12 @@ class IosMainController(
         val orchestrator = AnalysisOrchestrator(
             repository = gameRepository,
             coefTable = coefTable,
-            analyzer = if (local) KuroganeGameAnalyzer {
+            analyzer = if (local) KuroganeGameAnalyzer(open = {
                 val session = checkNotNull(open?.invoke())
                 KuroganeGameAnalyzer.Session(session::search, session::close)
-            } else buildAnalyzer(),
+            }) else buildAnalyzer(),
         )
-        val result = orchestrator.analyzeAndSave(
+        suspend fun analyze() = orchestrator.analyzeAndSave(
             kifContent = pending.kifText,
             fileName = pending.fileName,
             userSide = pending.userSide,
@@ -747,6 +752,7 @@ class IosMainController(
             onProgress = { _, _ -> lastProgressAtEpochSeconds = currentEpochSeconds() },
             onPositionResult = onPositionResult,
         )
+        val result = if (local) AnalysisScreenAwake.hold { analyze() } else analyze()
         return if (local && result is AnalysisOrchestrator.Outcome.Failed) {
             result.copy(message = LocalizedStrings.UNKNOWN_ERROR())
         } else result
