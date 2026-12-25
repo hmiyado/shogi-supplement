@@ -482,7 +482,7 @@ private fun DemoApp(
                 title = { Text(stringResource(Res.string.import_account_notice_title)) },
                 text = { Text(UiStrings.IMPORT_ACCOUNT_NOTICE_BODY) },
                 confirmButton = {
-                    TextButton(onClick = { controller.kifImport.confirmAccountCreation() }) {
+                    TextButton(onClick = { controller.confirmAccountCreation() }) {
                         Text(stringResource(Res.string.import_account_notice_continue))
                     }
                 },

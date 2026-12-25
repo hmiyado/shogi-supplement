@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -32,6 +34,8 @@ class SupabaseAuthRepository(
 
     private val scope = CoroutineScope(SupervisorJob() + authIoDispatcher)
 
+    private val signInLock = Mutex()
+
     override val currentUser: StateFlow<AuthUser?> = supabase.auth.sessionStatus
         .map { status ->
             when (status) {
@@ -49,9 +53,18 @@ class SupabaseAuthRepository(
         )
 
     override suspend fun signInAnonymously(): Result<Unit> = runCatching {
-        supabase.auth.signInAnonymously(
-            data = signupPlatform?.let { buildJsonObject { put("platform", it) } },
-        )
+        signInLock.withLock {
+            // Why not currentUser で判定: 保存済みセッションの読み込み中や更新失敗でも null になり、
+            // 既存アカウントがあるのに別のアカウントを作ってしまう。
+            supabase.auth.awaitInitialization()
+            when (supabase.auth.sessionStatus.value) {
+                is SessionStatus.Authenticated -> return@withLock
+                is SessionStatus.RefreshFailure -> error("session refresh failed")
+                else -> supabase.auth.signInAnonymously(
+                    data = signupPlatform?.let { buildJsonObject { put("platform", it) } },
+                )
+            }
+        }
     }
 
     override suspend fun accessToken(): String? = supabase.auth.currentAccessTokenOrNull()

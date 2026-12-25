@@ -208,7 +208,7 @@ class SupabaseUploadRepository(
         reports: List<BlunderRecord>,
         send: suspend (UploadedGamePayload) -> UploadResult,
     ): UploadResult {
-        if (AnalysisVersion.read(game.engineMetaJson) != AnalysisVersion.LEGACY) {
+        if (AnalysisVersion.read(game.engineMetaJson) == AnalysisVersion.UNSUPPORTED) {
             return UploadResult.Failure("Unsupported analysis version")
         }
         val kifText = game.kifText

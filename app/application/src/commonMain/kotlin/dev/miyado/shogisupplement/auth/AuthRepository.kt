@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface AuthRepository {
     val currentUser: StateFlow<AuthUser?>
 
-    /** 初回は新しい匿名アカウントを自動発行する。 */
+    /** 保存済みのアカウントが無いときだけ、新しい匿名アカウントを発行する。 */
     suspend fun signInAnonymously(): Result<Unit>
 
     /** トークンは短命で自動更新されるため、値を保持せずリクエストごとに取り直す。 */

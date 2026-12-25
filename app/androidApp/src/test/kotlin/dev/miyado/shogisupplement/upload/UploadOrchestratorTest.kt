@@ -542,6 +542,39 @@ class UploadOrchestratorTest {
     }
 
     @Test
+    fun analysisBackup_offline_isSentOnRetry() = runTest {
+        val upload = FakeUploadRepository().apply { remoteState = null }
+        val (orch, _, db, _, settings) = buildOrchestrator(upload = upload)
+        settings.saveAutoUpload(true)
+        var pending = emptySet<String>()
+        fun backup() = AnalysisBackup(orch, db, settings, { pending }, { pending = it })
+        val gameId = saveGame(db)
+
+        backup().backUp(gameId)
+        assertNull(db.getGameById(gameId)?.uploadedAt)
+        assertEquals(setOf("hash-test"), pending)
+
+        upload.remoteState = UploadRepository.AnalysisRemoteState(null, false)
+        backup().retry()
+        assertNotNull(db.getGameById(gameId)?.uploadedAt)
+        assertEquals(emptySet<String>(), pending)
+    }
+
+    @Test
+    fun analysisBackup_ignoresGamesAnalyzedWhileAutoUploadWasOff() = runTest {
+        val (orch, upload, db, _, settings) = buildOrchestrator()
+        var pending = emptySet<String>()
+        val backup = AnalysisBackup(orch, db, settings, { pending }, { pending = it })
+        settings.saveAutoUpload(false)
+        backup.backUp(saveGame(db))
+
+        settings.saveAutoUpload(true)
+        backup.retry()
+
+        assertTrue(upload.calls.isEmpty())
+    }
+
+    @Test
     fun maybeAutoUploadDrillAttempts_whenEnabled_uploadsAndPersistsSyncId() = runTest {
         val (orch, upload, db, drill, settings) = buildOrchestrator()
         settings.saveAutoUpload(true)

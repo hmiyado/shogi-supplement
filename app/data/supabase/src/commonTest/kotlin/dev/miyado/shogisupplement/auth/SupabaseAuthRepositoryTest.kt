@@ -2,6 +2,10 @@ package dev.miyado.shogisupplement.auth
 
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.MemorySessionManager
+import io.github.jan.supabase.annotations.SupabaseInternal
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.RefreshFailureCause
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -120,5 +124,44 @@ class SupabaseAuthRepositoryTest {
             !body.orEmpty().contains("\"platform\""),
             "platformを渡していないので送らないはず（実際は $body）",
         )
+    }
+
+    @Test
+    fun `サインイン済みなら別のアカウントを作らない`() = runTest {
+        var signups = 0
+        val engine = MockEngine { _ ->
+            signups++
+            respond(content = ByteReadChannel(anonymousSession), status = HttpStatusCode.OK, headers = jsonHeaders)
+        }
+        val repository = repository(engine)
+
+        repository.signInAnonymously()
+        val second = repository.signInAnonymously()
+
+        assertTrue(second.isSuccess)
+        assertEquals(1, signups)
+        assertEquals("jwt-1", repository.accessToken())
+    }
+
+    @OptIn(SupabaseInternal::class)
+    @Test
+    fun `セッションの更新に失敗している間は別のアカウントを作らない`() = runTest {
+        var signups = 0
+        val engine = MockEngine { _ ->
+            signups++
+            respond(content = ByteReadChannel(anonymousSession), status = HttpStatusCode.OK, headers = jsonHeaders)
+        }
+        val client = createSupabaseClient(supabaseUrl = "https://example.supabase.co", supabaseKey = "anon-key") {
+            httpEngine = engine
+            install(Auth) {
+                autoLoadFromStorage = false
+                sessionManager = MemorySessionManager()
+            }
+        }
+        client.auth.awaitInitialization()
+        client.auth.setSessionStatus(SessionStatus.RefreshFailure(RefreshFailureCause.NetworkError(Exception("offline"))))
+
+        assertTrue(SupabaseAuthRepository(client).signInAnonymously().isFailure)
+        assertEquals(0, signups)
     }
 }

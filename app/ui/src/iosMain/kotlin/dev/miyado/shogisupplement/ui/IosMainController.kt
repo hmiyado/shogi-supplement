@@ -66,6 +66,7 @@ import dev.miyado.shogisupplement.ui.report.ReportViewModel
 import dev.miyado.shogisupplement.ui.report.StudyAnalysisAvailability
 import dev.miyado.shogisupplement.ui.report.StudyOrigin
 import dev.miyado.shogisupplement.ui.report.StudyState
+import dev.miyado.shogisupplement.upload.AnalysisBackup
 import dev.miyado.shogisupplement.upload.DeleteGameOutcome
 import dev.miyado.shogisupplement.upload.GameDeleter
 import dev.miyado.shogisupplement.upload.UploadOrchestrator
@@ -84,6 +85,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -213,6 +215,16 @@ class IosMainController(
     private val appSettings = AppSettingsController(settingsRepository, scope, onDiagnostic = onDiagnostic)
 
     private val gameDeleter = GameDeleter(gameRepository, uploadOrchestrator)
+    private val accountConsentKey = "pendingAccountConsent." + DebugBackendStore.namespace.orEmpty()
+    private val analysisBackup = uploadOrchestrator?.let {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = "pendingAnalysisBackups." + DebugBackendStore.namespace.orEmpty()
+        AnalysisBackup(
+            it, gameRepository, settingsRepository,
+            readPending = { defaults.stringArrayForKey(key)?.filterIsInstance<String>()?.toSet().orEmpty() },
+            savePending = { hashes -> defaults.setObject(hashes.toList(), forKey = key) },
+        )
+    }
 
     /** 形勢の表示単位（'cp'/'wp'）。 */
     val evalDisplay: StateFlow<String> = appSettings.evalDisplay
@@ -322,7 +334,7 @@ class IosMainController(
         scope = scope,
         // 未ログインのまま解析へ進むと匿名アカウントが新規に作られる。
         analysisWouldCreateAccount = {
-            KuroganeAnalysisBridge.open == null && authRepository != null &&
+            (KuroganeAnalysisBridge.open == null || settingsRepository.getAutoUpload()) && authRepository != null &&
                 analysisBaseUrl != null && authRepository.currentUser.value == null
         },
         dateTimeLabel = { currentDateTimeLabel() },
@@ -388,6 +400,11 @@ class IosMainController(
 
     init {
         reloadHome()
+        // 起動直後はセッションを読み込み中で未ログインに見えるため、確定を待って送り直す。
+        authRepository?.let { auth ->
+            scope.launch { createConsentedAccount() }
+            scope.launch { auth.currentUser.filterNotNull().collect { analysisBackup?.retry() } }
+        }
         // 起動時チェック。フォアグラウンド復帰時は onWillEnterForeground 内で再チェックする。
         checkForceUpdate()
         // Why not MainViewController側で登録: IosMainControllerはプロセス生存期間中1個しか
@@ -499,6 +516,10 @@ class IosMainController(
      */
     private fun onWillEnterForeground() {
         reloadHome()
+        scope.launch {
+            createConsentedAccount()
+            analysisBackup?.retry()
+        }
         // 強制アップデート判定は解析再開の無進捗しきい値とは無関係の独立した関心事のため、
         // 常に（無条件で）再チェックする。
         checkForceUpdate()
@@ -686,10 +707,8 @@ class IosMainController(
             }
             when (outcome) {
                 is AnalysisOrchestrator.Outcome.Completed -> {
-                    // 自動アップロード設定ON＋ログイン中のときだけ実行される
-                    // （androidApp の AnalysisService と同じ配線・失敗はサイレント）。
-                    if (version == AnalysisVersion.LEGACY) uploadOrchestrator?.maybeAutoUpload(outcome.gameId)
-                    if (!isActive) return@launch
+                    // 通信を待つ間、できあがったレポートを見せずに止めない。
+                    scope.launch { analysisBackup?.backUp(outcome.gameId) }
                     reloadHome()
                     if (!isActive) return@launch
                     if (PendingAnalysisStore.load()?.requestId == pending.requestId) PendingAnalysisStore.clear()
@@ -720,11 +739,29 @@ class IosMainController(
         }
     }
 
+    /** 「続ける」を選んだ取込を進める。端末内解析はサインインなしで終わるため、保存先のアカウントをここで作る。 */
+    fun confirmAccountCreation() {
+        if (KuroganeAnalysisBridge.open != null) {
+            NSUserDefaults.standardUserDefaults.setBool(true, forKey = accountConsentKey)
+            scope.launch { createConsentedAccount() }
+        }
+        kifImport.confirmAccountCreation()
+    }
+
+    /** 同意済みのアカウントを作る。オフラインなどで作れなければ同意を残し、次の機会に作る。 */
+    private suspend fun createConsentedAccount() {
+        val auth = authRepository ?: return
+        val defaults = NSUserDefaults.standardUserDefaults
+        if (!defaults.boolForKey(accountConsentKey)) return
+        if (!settingsRepository.getAutoUpload() || settingsRepository.isAccountDeclined()) return
+        if (auth.signInAnonymously().isSuccess) defaults.removeObjectForKey(accountConsentKey)
+    }
+
     /** analyzer構築〜orchestrator実行のみを担う（状態遷移は呼び出し元 [launchAnalysis] の責務）。 */
     private suspend fun runAnalysis(
         pending: PendingAnalysis,
         onPositionResult: (Int, List<PvInfo>) -> Unit = { _, _ -> },
-        onVersion: (AnalysisVersion) -> Unit,
+        onVersion: (AnalysisVersion) -> Unit = {},
     ): AnalysisOrchestrator.Outcome {
         val hash = pending.contentHash ?: sha256Hex(pending.kifText)
         val stored = gameRepository.getByHash(hash)?.let(gameRepository::getGameById)?.storedAnalysisVersion()
@@ -809,15 +846,14 @@ class IosMainController(
             for (game in gameRepository.getPendingGames()) {
                 val pending = game.toPendingAnalysis() ?: continue
                 val id = game.contentHash
-                var version = AnalysisVersion.LEGACY
                 lastProgressAtEpochSeconds = currentEpochSeconds()
                 val outcome = analysisSessionCoordinator.run(
                     session = AnalysisSession(id, game.fileName, game.movesUsi, game.userSide, pending.requestId),
-                    analyze = { onPositionResult -> runAnalysis(pending, onPositionResult) { version = it } },
+                    analyze = { onPositionResult -> runAnalysis(pending, onPositionResult) },
                 )
                 when (outcome) {
                     is AnalysisOrchestrator.Outcome.Completed -> {
-                        if (version == AnalysisVersion.LEGACY) uploadOrchestrator?.maybeAutoUpload(outcome.gameId)
+                        analysisBackup?.backUp(outcome.gameId)
                     }
                     is AnalysisOrchestrator.Outcome.Failed -> {
                         _importState.value = ImportState.Error(outcome.displayMessage())

@@ -22,25 +22,37 @@ import kotlinx.coroutines.test.runTest
 /** [SupabaseUploadRepository] のドリル同期部分をPostgrest HTTPで検証する。 */
 class SupabaseDrillUploadRepositoryTest {
     @Test
-    fun versionedAnalysisIsNotSentToLegacyClients() = runTest {
-        var sent = false
-        val repo = repository(MockEngine {
-            sent = true
-            error("Unexpected upload")
+    fun kuroganeAnalysisIsBackedUpWithItsMetadataButUnknownVersionsAreNot() = runTest {
+        suspend fun upload(meta: String, engine: MockEngine): UploadRepository.AnalysisUploadOutcome {
+            val game = dev.miyado.shogisupplement.db.GameRecord(
+                id = 1, fileName = "test.kif", contentHash = "a".repeat(64), moveCount = 1,
+                senteName = null, goteName = null, analyzedAt = 1, rating = 1000, coefVersion = "v2",
+                kifText = "1 ７六歩(77)\n2 投了", engineMetaJson = meta,
+            )
+            return repository(engine).uploadAnalysis(
+                "user-1",
+                dev.miyado.shogisupplement.db.GameRepository.AnalysisUploadSnapshot(
+                    game, emptyList(), listOf(problem()), 1, generation = "current",
+                ),
+                dev.miyado.shogisupplement.db.GameRepository.AnalysisSyncTarget(null),
+            )
+        }
+
+        val kurogane = """{"engine_id":"kurogane","analysis_version":2}"""
+        var sent: kotlinx.serialization.json.JsonElement? = null
+        val applied = upload(kurogane, MockEngine { request ->
+            val args = kotlinx.serialization.json.Json.parseToJsonElement(request.bodyText()) as kotlinx.serialization.json.JsonObject
+            sent = (args["p_game"] as kotlinx.serialization.json.JsonObject)["engine_meta"]
+            respond("""{"status":"applied","generation":"current"}""", HttpStatusCode.OK, jsonHeaders)
         })
-        val game = dev.miyado.shogisupplement.db.GameRecord(
-            id = 1, fileName = "test.kif", contentHash = "a".repeat(64), moveCount = 1,
-            senteName = null, goteName = null, analyzedAt = 1, rating = 1000, coefVersion = "v2",
-            kifText = "1 ７六歩(77)\n2 投了",
-            engineMetaJson = """{"engine_id":"kurogane","analysis_version":2}""",
+        assertTrue(applied is UploadRepository.AnalysisUploadOutcome.Applied)
+        assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(kurogane), sent)
+
+        val unknown = upload(
+            """{"engine_id":"kurogane","analysis_version":3}""",
+            MockEngine { error("Unexpected upload") },
         )
-        val snapshot = dev.miyado.shogisupplement.db.GameRepository.AnalysisUploadSnapshot(
-            game, emptyList(), listOf(problem()), 1, generation = "current",
-        )
-        val outcome = repo.uploadAnalysis("user-1", snapshot,
-            dev.miyado.shogisupplement.db.GameRepository.AnalysisSyncTarget(null))
-        assertTrue(outcome is UploadRepository.AnalysisUploadOutcome.Failure)
-        assertEquals(false, sent)
+        assertTrue(unknown is UploadRepository.AnalysisUploadOutcome.Failure)
     }
 
     @Test
