@@ -13,6 +13,7 @@ import dev.miyado.shogisupplement.crash.NoopCrashReporter
 import dev.miyado.shogisupplement.engine.AnalysisRunner
 import dev.miyado.shogisupplement.engine.Engine
 import dev.miyado.shogisupplement.engine.EngineInvariants
+import dev.miyado.shogisupplement.engine.KuroganeGameAnalyzer
 import dev.miyado.shogisupplement.engine.PvInfo
 import dev.miyado.shogisupplement.server.worker.auth.AppCheckResult
 import dev.miyado.shogisupplement.server.worker.auth.AppCheckVerifier
@@ -89,6 +90,8 @@ class AnalysisService(
     // 場合だけ再利用する。NULL/不一致の結果を返すと、条件の違う解析結果を混ぜるため再解析へ回す。
     private val legacyCacheKeyPrefixes: List<String> = emptyList(),
     private val studyEngineProfile: StudyEngineProfile? = null,
+    /** nullならKuroganeを指定した要求を断る。別のエンジンの結果を代わりに返さない。 */
+    private val openKurogane: (() -> KuroganeGameAnalyzer.Session)? = null,
     private val clock: Clock = Clock.systemUTC(),
     private val pollIntervalMs: Long = 500,
     private val pollTimeoutMs: Long = 280_000,
@@ -156,6 +159,7 @@ class AnalysisService(
             is EngineInputResult.Invalid -> return AnalysisRequestOutcome.BadRequest(parsed.reason)
             is EngineInputResult.Valid -> parsed.input
         }
+        if (input.usesKurogane && openKurogane == null) return AnalysisRequestOutcome.BadRequest(UNSUPPORTED_ENGINE)
 
         if (banRepository.isBanned(userId)) {
             return AnalysisRequestOutcome.Banned
@@ -214,6 +218,7 @@ class AnalysisService(
 
     private suspend fun findReusableLegacyJob(userId: String, input: EngineInput): LegacyJob? {
         if (input is EngineInput.Position && input.purpose == PositionAnalysisPurpose.STUDY) return null
+        if (input.usesKurogane) return null
         val currentHash = cacheHash(input)
         val candidates = mutableListOf<LegacyJob>()
         val visitedHashes = mutableSetOf<String>()
@@ -232,7 +237,8 @@ class AnalysisService(
     }
 
     private fun cacheHash(input: EngineInput): String {
-        val prefix = studyProfile(input)?.cacheKeyPrefix ?: cacheKeyPrefix
+        val prefix = if (input.usesKurogane) kuroganeMeta().toString()
+            else studyProfile(input)?.cacheKeyPrefix ?: cacheKeyPrefix
         val cacheSeed = if (prefix.isBlank()) input.hashSeed else "$prefix|${input.hashSeed}"
         return sha256Hex(cacheSeed)
     }
@@ -371,6 +377,22 @@ class AnalysisService(
         input: EngineInput.Game,
         emitLine: (String) -> Unit,
     ): AnalysisResultJson {
+        // プログレッシブ解析表示向けの局面単位イベント。並列ワーカーの完了順のまま
+        // ply順に揃えず送る（クライアント側のin-order watermarkアキュムレータが
+        // 順不同着を前提に設計済みのため、ここでの並べ替えは不要）。
+        val onPositionResult = { ply: Int, pvs: List<PvInfo> ->
+            val positionJson = PositionResultJson(PositionPayloadJson(ply, pvs.map { it.toJson() }))
+            emitLine(json.encodeToString(positionJson) + "\n")
+        }
+        val onProgress = { done: Int, total: Int -> emitLine(json.encodeToString(ProgressJson(done, total)) + "\n") }
+        if (input.kurogane) {
+            val analyzed = KuroganeGameAnalyzer(analysisWorkers, checkNotNull(openKurogane))
+                .analyzeGame(input.movesUsi, onPositionResult = onPositionResult, onProgress = onProgress)
+            return AnalysisResultJson(
+                result = analyzed.positions.map { pvList -> pvList.map { it.toJson() } },
+                engineMeta = kuroganeMeta(),
+            )
+        }
         // エンジンプロセスの生成と終了はAnalysisRunnerに任せる（プールに最大analysisWorkers本まで
         // 作り、局の解析が終わったら全部quitする）。Threads=1のまま本数で並列度を上げる形なので、
         // 解析条件は1本のときと同一で結果も変わらない。
@@ -379,18 +401,7 @@ class AnalysisService(
             crashReporter = NoopCrashReporter,
             engineFactory = engineFactory,
         )
-        val analyzed = runner.analyzeGame(
-            input.movesUsi,
-            // プログレッシブ解析表示向けの局面単位イベント。並列ワーカーの完了順のまま
-            // ply順に揃えず送る（クライアント側のin-order watermarkアキュムレータが
-            // 順不同着を前提に設計済みのため、ここでの並べ替えは不要）。
-            onPositionResult = { ply, pvs ->
-                val positionJson = PositionResultJson(PositionPayloadJson(ply, pvs.map { it.toJson() }))
-                emitLine(json.encodeToString(positionJson) + "\n")
-            },
-        ) { done, total ->
-            emitLine(json.encodeToString(ProgressJson(done, total)) + "\n")
-        }
+        val analyzed = runner.analyzeGame(input.movesUsi, onPositionResult = onPositionResult, onProgress = onProgress)
         return AnalysisResultJson(
             result = analyzed.positions.map { pvList -> pvList.map { it.toJson() } },
             engineMeta = engineMetaProvider(EngineInvariants.MULTI_PV),
@@ -443,6 +454,8 @@ class AnalysisService(
             .toInstant()
 }
 
+private val EngineInput.usesKurogane: Boolean get() = this is EngineInput.Game && kurogane
+
 // analysis_jobs.moves_usi (jsonb) 保存用ペイロード。テーブル定義はmoves_usi jsonb列1本のみで
 // sfen用の列を持たないため、同じ列にモード情報つきJSONを保存して両モードに対応する。
 private fun EngineInput.toStoragePayload(): JsonElement = when (this) {
@@ -451,6 +464,7 @@ private fun EngineInput.toStoragePayload(): JsonElement = when (this) {
         put("moves_usi", JsonArray(movesUsi.map { JsonPrimitive(it) }))
         put("force_reanalysis", forceReanalysis)
         requestId?.let { put("request_id", it) }
+        if (kurogane) put("engine_id", KuroganeGameAnalyzer.metadata.engineId)
     }
     is EngineInput.Position -> buildJsonObject {
         put("mode", "position")

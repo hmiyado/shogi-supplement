@@ -30,6 +30,10 @@ data class AnalysisRequest(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val purpose: PositionAnalysisPurpose? = null,
+    /** 1局解析のエンジン。省略は従来のエンジン。指定を知らないサーバーは無視するため、応答の engine_meta も確かめる。 */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    @SerialName("engine_id") val engineId: String? = null,
 )
 
 @Serializable

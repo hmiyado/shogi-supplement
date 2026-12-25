@@ -21,6 +21,7 @@ data class WorkerConfig(
     // 本番のCloud Run環境変数には設定しないため既定false。
     val allowLocalhostCors: Boolean,
     val studyEngine: StudyEngineConfig? = null,
+    val kurogane: KuroganeConfig? = null,
 ) {
     companion object {
         fun fromEnv(env: (String) -> String? = System::getenv): WorkerConfig {
@@ -45,6 +46,7 @@ data class WorkerConfig(
                 transferRateLimitPerMinute = (env("TRANSFER_RATE_LIMIT_PER_MINUTE") ?: "5").toInt(),
                 allowLocalhostCors = (env("ALLOW_LOCALHOST_CORS") ?: "false").toBooleanStrict(),
                 studyEngine = StudyEngineConfig.fromEnv(env),
+                kurogane = KuroganeConfig.fromEnv(env),
             )
         }
 

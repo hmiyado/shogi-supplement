@@ -177,6 +177,10 @@ fun Application.module(config: WorkerConfig) {
                 if (config.isolatePositions) IsolatedEngine(engine) else engine
             }
         },
+        openKurogane = config.kurogane?.let { kurogane ->
+            kurogane.verify();
+            { openKurogane(kurogane) }
+        },
         analysisWorkers = config.analysisWorkers,
         positionDailyLimit = config.analysisPositionDailyLimit,
         staleRunningTimeoutMs = config.staleRunningTimeoutMs,

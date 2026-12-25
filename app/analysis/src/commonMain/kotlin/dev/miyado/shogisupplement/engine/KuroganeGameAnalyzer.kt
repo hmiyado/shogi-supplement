@@ -119,9 +119,11 @@ class KuroganeGameAnalyzer(private val workers: Int = 2, private val open: () ->
         return rows
     }
 
-    private companion object {
-        const val BLOCK_SIZE = 8
-        val lock = Mutex()
+    companion object {
+        private const val BLOCK_SIZE = 8
+        private val lock = Mutex()
+
+        /** この実装が結果に付ける来歴。 */
         val metadata = AnalysisEngineMeta(
             engineRev = "1dd3fa606d0f6ef030b4ded56d5db7c26f5ce4e6",
             evalSha256 = "7f9545dbf73b87acf312146daabf59c4f17d0845c87d587fa19caed51707dddb",

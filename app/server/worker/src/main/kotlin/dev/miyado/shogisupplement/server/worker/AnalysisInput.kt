@@ -4,6 +4,7 @@ import dev.miyado.shogisupplement.api.analysis.AnalysisRequest
 import dev.miyado.shogisupplement.api.analysis.PositionAnalysisPurpose
 import dev.miyado.shogisupplement.engine.EngineInvariants
 import dev.miyado.shogisupplement.engine.Engine
+import dev.miyado.shogisupplement.engine.KuroganeGameAnalyzer
 
 /** 解析リクエストの入力上限。超える入力は解析にもDBアクセスにも進ませない。 */
 object AnalysisInputLimits {
@@ -27,6 +28,7 @@ private val SFEN_HAND = Regex("-|(?:[0-9]{0,2}[plnsgrbPLNSGRB]){1,14}")
 private const val INVALID_SFEN = "sfen の形式が不正です"
 
 private const val MULTI_PV_ON_GAME = "multi_pv は moves_usi と同時に指定できません"
+internal const val UNSUPPORTED_ENGINE = "指定されたエンジンには対応していません"
 private const val INVALID_REANALYSIS_REQUEST = "再解析要求のrequest_idが不正です"
 
 /** AnalysisRequestを検証しつつEngineInputへ変換する。moves_usiを優先する。 */
@@ -36,6 +38,9 @@ fun AnalysisRequest.toEngineInput(): EngineInputResult {
     if (movesUsi != null) {
         if (purpose != null) return EngineInputResult.Invalid("purpose は単発局面解析専用です")
         // 1局まるごとの結果は保存して指標の元になるため、解析条件を動かさせない。
+        if (engineId != null && engineId != KuroganeGameAnalyzer.metadata.engineId) {
+            return EngineInputResult.Invalid(UNSUPPORTED_ENGINE)
+        }
         val error = multiPv?.let { MULTI_PV_ON_GAME } ?: movesError(movesUsi, field = "moves_usi")
         val requestIdValue = requestId
         val requestError = when {
@@ -45,10 +50,11 @@ fun AnalysisRequest.toEngineInput(): EngineInputResult {
         }
         return if (error != null) EngineInputResult.Invalid(error)
         else if (requestError != null) EngineInputResult.Invalid(requestError) else {
-            EngineInputResult.Valid(EngineInput.Game(movesUsi, forceReanalysis, requestIdValue))
+            EngineInputResult.Valid(EngineInput.Game(movesUsi, forceReanalysis, requestIdValue, kurogane = engineId != null))
         }
     }
     if (sfen != null) {
+        if (engineId != null) return EngineInputResult.Invalid("engine_id は1局解析専用です")
         val moves = moves ?: emptyList()
         val error = sfenError(sfen) ?: movesError(moves, field = "moves") ?: multiPvError(multiPv)
         return if (error != null) EngineInputResult.Invalid(error) else {

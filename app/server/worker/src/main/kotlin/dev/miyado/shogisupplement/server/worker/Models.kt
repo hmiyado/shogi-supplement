@@ -12,6 +12,7 @@ sealed class EngineInput {
         val movesUsi: List<String>,
         val forceReanalysis: Boolean = false,
         val requestId: String? = null,
+        val kurogane: Boolean = false,
     ) : EngineInput() {
         override val hashSeed: String
             get() = movesUsi.joinToString(" ") +
