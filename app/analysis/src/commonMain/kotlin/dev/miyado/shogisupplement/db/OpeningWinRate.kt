@@ -105,8 +105,9 @@ fun List<OpeningGame>.openingWinRateRows(perspective: OpeningPerspective): List<
             )
         }
         .sortedWith(
-            compareByDescending<OpeningWinRateRow> { it.games }
-                .thenBy { it.style ?: OpeningClassifier.UNCLASSIFIED },
+            compareBy<OpeningWinRateRow> { it.style == null }
+                .thenByDescending { it.games }
+                .thenBy { it.style },
         )
 
 fun OpeningGame.style(perspective: OpeningPerspective): String? =

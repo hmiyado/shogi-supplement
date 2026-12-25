@@ -72,14 +72,14 @@ class OpeningWinRateTest {
     }
 
     @Test
-    fun sortsRowsByCountThenByStyleRegardlessOfInputOrder() {
-        val games = listOf("矢倉", "Z", null, "A", "Z").map {
+    fun sortsRowsByCountThenByStyleWithUnclassifiedLast() {
+        val games = listOf("矢倉", null, "Z", null, "A", null, "Z").map {
             GameStats(side = "sente", black = it?.let { style -> opening(style) })
         }.games()
 
         for (input in listOf(games, games.reversed())) {
             assertEquals(
-                listOf("Z", "A", null, "矢倉"),
+                listOf("Z", "A", "矢倉", null),
                 input.openingWinRateRows(OpeningPerspective.OWN).map { it.style },
             )
         }
