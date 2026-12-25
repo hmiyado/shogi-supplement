@@ -581,6 +581,8 @@ private fun DemoApp(
                 val labelledHomeGames = dev.miyado.shogisupplement.ui.repertoire.rememberLabelledGames(data.games, labelRepo, labelOwner, labelSync)
                 HomeScreen(
                     pastGames = labelledHomeGames,
+                    announcement = controller.announcements.visible.collectAsState().value,
+                    onDismissAnnouncement = controller.announcements::dismiss,
                     strengthCard = data.strengthCard,
                     todaysDrillHint = data.todaysDrillHint,
                     drillRecordCard = data.drillRecordCard,

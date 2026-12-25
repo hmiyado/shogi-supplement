@@ -24,6 +24,8 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
+import dev.miyado.shogisupplement.announcement.AnnouncementApi
+import dev.miyado.shogisupplement.announcement.Announcements
 import io.ktor.client.HttpClient
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +97,16 @@ class ShogiApp : Application() {
         )?.let { settings -> AndroidAppCheckTokenProvider(this, settings)::token }
     }
 
+    val announcements by lazy {
+        val prefs = getSharedPreferences("announcements", MODE_PRIVATE)
+        val api = AnnouncementApi(BuildConfig.ANALYSIS_BASE_URL, "android", HttpClient())
+        Announcements(
+            fetch = api::fetch,
+            readDismissed = { prefs.getStringSet("dismissed", emptySet()).orEmpty() },
+            saveDismissed = { prefs.edit().putStringSet("dismissed", it).apply() },
+        )
+    }
+
     val gameShareService: GameShareService? by lazy {
         BuildConfig.ANALYSIS_BASE_URL.takeIf { it.isNotBlank() }?.let { baseUrl ->
             RemoteGameShareService(
@@ -132,6 +144,9 @@ class ShogiApp : Application() {
 
     /** [MainActivity.onResume] から呼ぶ（起動直後の初回resumeも含めて「起動時＋フォアグラウンド復帰時」を満たす）。 */
     fun checkForceUpdate() {
+        if (BuildConfig.ANALYSIS_BASE_URL.isNotBlank()) {
+            appScope.launch(Dispatchers.Main) { announcements.refresh() }
+        }
         appScope.launch { _forceUpdateDecision.value = forceUpdatePolicyChecker.check() }
     }
 
