@@ -16,15 +16,17 @@ class SqlDelightAnalyticsStorageTest {
     }
 
     @Test
-    fun defaultsToEnabledWithNoDistinctId() {
+    fun defaultsToDisabledWithNoDistinctId() {
         val storage = createStorage()
-        assertTrue(storage.isEnabled())
+        assertFalse(storage.isEnabled())
         assertNull(storage.getDistinctId())
     }
 
     @Test
     fun persistsDistinctIdAndDisableAndClearIsAtomic() {
         val storage = createStorage()
+        storage.setEnabled(true)
+        assertTrue(storage.isEnabled())
         assertEquals("test-uuid-1", storage.getOrCreateDistinctId { "test-uuid-1" })
         assertEquals("test-uuid-1", storage.getOrCreateDistinctId { "test-uuid-2" })
         storage.enqueue("app_opened", "test-uuid-1", "{}", "2026-12-26T00:00:00Z")

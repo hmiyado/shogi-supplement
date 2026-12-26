@@ -392,26 +392,45 @@ class IosMainController(
     /** 盤と駒の表示スタイル（'normal'/'simple'）。 */
     val boardStyle: StateFlow<String> = appSettings.boardStyle
 
-    private val _analyticsEnabled = MutableStateFlow(analyticsStorage?.isEnabled() ?: true)
+    private val _analyticsEnabled = MutableStateFlow(analyticsStorage?.isEnabled() ?: false)
     val analyticsEnabled: StateFlow<Boolean> = _analyticsEnabled.asStateFlow()
 
     fun saveAnalyticsEnabled(enabled: Boolean) {
         scope.launch {
             try {
-                val persisted = when (val tracker = analyticsTracker) {
-                    is AnalyticsManager -> tracker.updateEnabled(enabled)
-                    else -> withContext(defaultIoDispatcher) {
-                        val storage = analyticsStorage ?: return@withContext enabled
-                        if (enabled) storage.setEnabled(true) else storage.disableAndClear()
-                        storage.isEnabled()
-                    }
-                }
+                val persisted = persistAnalyticsEnabled(enabled)
                 _analyticsEnabled.value = persisted
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {
                 onDiagnostic(sanitizeRecoveryDiagnostic("analytics.settings.save", e))
             }
+        }
+    }
+
+    /** 新規規約同意の直後に送信を有効化し、確定後に同意イベントを記録する。 */
+    fun enableAnalyticsForNewConsent(withAccount: Boolean) {
+        scope.launch {
+            try {
+                val persisted = persistAnalyticsEnabled(true)
+                _analyticsEnabled.value = persisted
+                if (persisted) {
+                    analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                onDiagnostic(sanitizeRecoveryDiagnostic("analytics.consent.enable", e))
+            }
+        }
+    }
+
+    private suspend fun persistAnalyticsEnabled(enabled: Boolean): Boolean = when (val tracker = analyticsTracker) {
+        is AnalyticsManager -> tracker.updateEnabled(enabled)
+        else -> withContext(defaultIoDispatcher) {
+            val storage = analyticsStorage ?: return@withContext enabled
+            if (enabled) storage.setEnabled(true) else storage.disableAndClear()
+            storage.isEnabled()
         }
     }
 

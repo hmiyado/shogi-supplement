@@ -11,7 +11,7 @@ class SqlDelightAnalyticsStorage(
     private val queries get() = database.analyticsQueries
 
     override fun isEnabled(): Boolean {
-        val row = queries.getAnalyticsState().executeAsOneOrNull() ?: return true
+        val row = queries.getAnalyticsState().executeAsOneOrNull() ?: return false
         return row.enabled != 0L
     }
 

@@ -293,7 +293,7 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
                                     services = services,
                                     onAccepted = { withAccount ->
                                         showConsent = false
-                                        analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
+                                        controller.enableAnalyticsForNewConsent(withAccount = withAccount)
                                     },
                                 )
                             } else {
