@@ -261,6 +261,26 @@ targets:
           fi
           printf 'SENTRY_DSN=%s\n' "$DSN" > "$OUT_DIR/SentryConfig.properties"
         basedOnDependencyAnalysis: false
+      # PostHog の接続設定も app/local.properties からビルド時に生成する。
+      # Debug ビルドではイベントを送らないため Release 構成のときだけ値を書き込む。
+      - name: "Generate PostHogConfig.properties (from app/local.properties)"
+        script: |
+          set -e
+          PROPS="$SRCROOT/../local.properties"
+          OUT_DIR="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          mkdir -p "$OUT_DIR"
+          API_KEY=""
+          HOST=""
+          case "$CONFIGURATION" in
+            Release*)
+              if [ -f "$PROPS" ]; then
+                API_KEY=$(sed -n 's/^POSTHOG_API_KEY=//p' "$PROPS" | head -1)
+                HOST=$(sed -n 's/^POSTHOG_HOST=//p' "$PROPS" | head -1)
+              fi
+              ;;
+          esac
+          printf 'POSTHOG_API_KEY=%s\nPOSTHOG_HOST=%s\n' "$API_KEY" "$HOST" > "$OUT_DIR/PostHogConfig.properties"
+        basedOnDependencyAnalysis: false
       # Firebase App Check設定ファイル。SupabaseConfig.propertiesと同じ流儀だが、
       # こちらはFirebase SDKがバンドル直下の実ファイル名（GoogleService-Info.plist）を
       # 前提にしているため、値を読んで再生成せずファイルをそのままコピーする。

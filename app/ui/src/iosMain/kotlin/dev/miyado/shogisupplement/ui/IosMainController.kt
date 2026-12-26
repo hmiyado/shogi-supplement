@@ -12,6 +12,11 @@ import dev.miyado.shogisupplement.navigation.NavigationMachine
 import dev.miyado.shogisupplement.navigation.NavigationCompletionGuard
 import dev.miyado.shogisupplement.db.GameAnalysisStatus
 
+import dev.miyado.shogisupplement.analytics.AnalyticsEvent
+import dev.miyado.shogisupplement.analytics.AnalyticsManager
+import dev.miyado.shogisupplement.analytics.AnalyticsStorage
+import dev.miyado.shogisupplement.analytics.AnalyticsTracker
+import dev.miyado.shogisupplement.analytics.NoopAnalyticsTracker
 import dev.miyado.shogisupplement.auth.AuthRepository
 import dev.miyado.shogisupplement.board.PieceType
 import dev.miyado.shogisupplement.board.ShogiSquare
@@ -122,6 +127,8 @@ class IosMainController(
      * 同意オンボーディングと同じgraceful degradation）。
      */
     private val forceUpdatePolicyChecker: ForceUpdatePolicyChecker? = null,
+    private val analyticsTracker: AnalyticsTracker = NoopAnalyticsTracker,
+    private val analyticsStorage: AnalyticsStorage? = null,
     private val onDiagnostic: (RecoveryDiagnostic) -> Unit = { CrashDiagnosticBridge.report(it) },
 ) {
 
@@ -338,6 +345,7 @@ class IosMainController(
             needsAccount && authRepository != null && authRepository.currentUser.value == null
         },
         dateTimeLabel = { currentDateTimeLabel() },
+        analyticsTracker = analyticsTracker,
         onImport = { request -> importConfirmedKif(request) },
     )
 
@@ -383,6 +391,29 @@ class IosMainController(
 
     /** 盤と駒の表示スタイル（'normal'/'simple'）。 */
     val boardStyle: StateFlow<String> = appSettings.boardStyle
+
+    private val _analyticsEnabled = MutableStateFlow(analyticsStorage?.isEnabled() ?: true)
+    val analyticsEnabled: StateFlow<Boolean> = _analyticsEnabled.asStateFlow()
+
+    fun saveAnalyticsEnabled(enabled: Boolean) {
+        scope.launch {
+            try {
+                val persisted = when (val tracker = analyticsTracker) {
+                    is AnalyticsManager -> tracker.updateEnabled(enabled)
+                    else -> withContext(defaultIoDispatcher) {
+                        val storage = analyticsStorage ?: return@withContext enabled
+                        if (enabled) storage.setEnabled(true) else storage.disableAndClear()
+                        storage.isEnabled()
+                    }
+                }
+                _analyticsEnabled.value = persisted
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                onDiagnostic(sanitizeRecoveryDiagnostic("analytics.settings.save", e))
+            }
+        }
+    }
 
     val skipSideConfirm: StateFlow<Boolean> = appSettings.skipSideConfirm
 
@@ -523,6 +554,7 @@ class IosMainController(
         // 強制アップデート判定は解析再開の無進捗しきい値とは無関係の独立した関心事のため、
         // 常に（無条件で）再チェックする。
         checkForceUpdate()
+        analyticsTracker.flush()
         // 端末内の探索は中断した局面から続くため、再実行すると進んだ分を失う。
         if (analyzingOnDevice) return
         if (!shouldResumeAnalysisAfterForeground(
@@ -646,13 +678,32 @@ class IosMainController(
             ratingDeclaredAt = request.ratingDeclaredAt,
         )
         when (next) {
-            is GameImportFlow.Next.Analyze -> analyzeStoredGame(next.game)
+            is GameImportFlow.Next.Analyze -> {
+                val isFirstKifu = withContext(defaultIoDispatcher) {
+                    analyticsStorage?.markFirstKifuSavedIfUnrecorded() ?: false
+                }
+                analyticsTracker.track(
+                    AnalyticsEvent.KifuSaved(
+                        origin = request.origin,
+                        isFirstKifu = isFirstKifu,
+                    ),
+                )
+                analyzeStoredGame(next.game)
+            }
             is GameImportFlow.Next.OpenReport -> {
                 _importState.value = ImportState.Idle
                 reloadHome()
                 _completedAnalysis.value = CompletedAnalysis(next.gameId, completionGuard.snapshot(), justCompleted = false)
             }
-            is GameImportFlow.Next.Failed -> _importState.value = ImportState.Error(next.message.ifEmpty { LocalizedStrings.UNKNOWN_ERROR() })
+            is GameImportFlow.Next.Failed -> {
+                analyticsTracker.track(
+                    AnalyticsEvent.KifuImportFailed(
+                        origin = request.origin,
+                        reason = "save_failed",
+                    ),
+                )
+                _importState.value = ImportState.Error(next.message.ifEmpty { LocalizedStrings.UNKNOWN_ERROR() })
+            }
         }
     }
 

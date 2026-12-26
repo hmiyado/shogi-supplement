@@ -74,6 +74,9 @@ fun SettingsScreen(
     /** 先後確認の省略設定（アカウント名一致時にダイアログを出さない）。 */
     skipSideConfirm: Boolean = false,
     onSkipSideConfirmChange: (Boolean) -> Unit = {},
+    /** null = 非表示（利用状況の送信を行わないプラットフォーム向け）。 */
+    analyticsEnabled: Boolean? = null,
+    onAnalyticsEnabledChange: ((Boolean) -> Unit)? = null,
     onOpenHelp: () -> Unit,
     onOpenFeedback: () -> Unit,
     /** null = 非表示（ストアレビュー導線を出さないプラットフォーム向け）。 */
@@ -168,34 +171,60 @@ fun SettingsScreen(
             }
             HorizontalDivider(color = MaterialTheme.shogiColors.line)
 
-            // onOpenAccount = null（Supabase未設定ビルド等）のときは節ごと非表示にする
-            if (onOpenAccount != null) {
+            if (onOpenAccount != null || (analyticsEnabled != null && onAnalyticsEnabledChange != null)) {
                 SettingsSectionHeader(stringResource(Res.string.settings_section_data))
-                if (onCreateAccount != null) {
+                if (onOpenAccount != null) {
+                    if (onCreateAccount != null) {
+                        SettingsRow(
+                            label = stringResource(Res.string.settings_create_account),
+                            sub = stringResource(Res.string.settings_create_account_sub),
+                            onClick = onCreateAccount,
+                        )
+                    }
                     SettingsRow(
-                        label = stringResource(Res.string.settings_create_account),
-                        sub = stringResource(Res.string.settings_create_account_sub),
-                        onClick = onCreateAccount,
+                        label = stringResource(Res.string.settings_row_account),
+                        sub = stringResource(Res.string.settings_row_account_sub),
+                        onClick = onOpenAccount,
                     )
+                    if (onOpenTransferCode != null) {
+                        SettingsRow(
+                            label = stringResource(Res.string.settings_row_transfer_code),
+                            sub = stringResource(Res.string.settings_row_transfer_code_sub),
+                            onClick = onOpenTransferCode,
+                        )
+                    }
+                    if (onOpenTransferCodeInput != null) {
+                        SettingsRow(
+                            label = stringResource(Res.string.settings_row_transfer_code_input),
+                            sub = stringResource(Res.string.settings_row_transfer_code_input_sub),
+                            onClick = onOpenTransferCodeInput,
+                        )
+                    }
                 }
-                SettingsRow(
-                    label = stringResource(Res.string.settings_row_account),
-                    sub = stringResource(Res.string.settings_row_account_sub),
-                    onClick = onOpenAccount,
-                )
-                if (onOpenTransferCode != null) {
-                    SettingsRow(
-                        label = stringResource(Res.string.settings_row_transfer_code),
-                        sub = stringResource(Res.string.settings_row_transfer_code_sub),
-                        onClick = onOpenTransferCode,
-                    )
-                }
-                if (onOpenTransferCodeInput != null) {
-                    SettingsRow(
-                        label = stringResource(Res.string.settings_row_transfer_code_input),
-                        sub = stringResource(Res.string.settings_row_transfer_code_input_sub),
-                        onClick = onOpenTransferCodeInput,
-                    )
+                if (analyticsEnabled != null && onAnalyticsEnabledChange != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAnalyticsEnabledChange(!analyticsEnabled) }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(Res.string.settings_row_analytics),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                stringResource(Res.string.settings_row_analytics_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.shogiColors.ink3,
+                            )
+                        }
+                        Switch(
+                            checked = analyticsEnabled,
+                            onCheckedChange = onAnalyticsEnabledChange,
+                        )
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.shogiColors.line)
             }

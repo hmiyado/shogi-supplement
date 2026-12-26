@@ -54,6 +54,8 @@ import dev.miyado.shogisupplement.ui.common.scaffoldContentInsets
 import dev.miyado.shogisupplement.ui.gamelist.GameListCountText
 import dev.miyado.shogisupplement.ui.gamelist.GameListFilterButton
 import dev.miyado.shogisupplement.ui.generated.resources.*
+import dev.miyado.shogisupplement.analytics.AnalyticsEvent
+import dev.miyado.shogisupplement.ui.common.LocalAnalyticsTracker
 import dev.miyado.shogisupplement.ui.report.BoardTabRow
 import dev.miyado.shogisupplement.ui.theme.TextStyleData
 import dev.miyado.shogisupplement.ui.theme.TextStyleDataLarge
@@ -122,13 +124,20 @@ private fun OpeningRecordContent(games: List<OpeningGame>, onBack: () -> Unit, o
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).adaptiveContentWidth()) {
+            val analytics = LocalAnalyticsTracker.current
             BoardTabRow(
                 labels = listOf(
                     stringResource(Res.string.opening_record_tab_own),
                     stringResource(Res.string.opening_record_tab_opponent),
                 ),
                 selected = perspective.ordinal,
-                onSelect = { perspective = OpeningPerspective.entries[it] },
+                onSelect = {
+                    val next = OpeningPerspective.entries[it]
+                    if (next != perspective) {
+                        perspective = next
+                        analytics.track(AnalyticsEvent.TabSelected("opening_record", next.name.lowercase()))
+                    }
+                },
             )
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

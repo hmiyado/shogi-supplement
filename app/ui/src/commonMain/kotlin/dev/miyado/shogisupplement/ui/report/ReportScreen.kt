@@ -584,7 +584,16 @@ fun ReportScreen(
                     withTimeoutOrNull(1_000) { snapshotFlow { currentStudyState }.first { it != null } }
                     openingStudy = false
                 }
+                val analytics = dev.miyado.shogisupplement.ui.common.LocalAnalyticsTracker.current
                 val selectTab: (ReportBodyMode) -> Unit = { mode ->
+                    if (mode != activeTab) {
+                        analytics.track(
+                            dev.miyado.shogisupplement.analytics.AnalyticsEvent.TabSelected(
+                                screenName = "report",
+                                tabName = mode.name.lowercase(),
+                            ),
+                        )
+                    }
                     if (mode != ReportBodyMode.STUDY) {
                         openingStudy = false
                         if (studyState != null) exitStudy()

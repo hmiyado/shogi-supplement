@@ -70,7 +70,15 @@ import dev.miyado.shogisupplement.pipeline.InProgressAnalysisRegistry
 import dev.miyado.shogisupplement.policy.currentBuildNumber
 import dev.miyado.shogisupplement.policy.resolvePolicyPlatform
 import dev.miyado.shogisupplement.supabase.SupabaseServices
+import dev.miyado.shogisupplement.analytics.AnalyticsEvent
+import dev.miyado.shogisupplement.analytics.AnalyticsManager
+import dev.miyado.shogisupplement.analytics.AnalyticsTracker
+import dev.miyado.shogisupplement.analytics.NoopAnalyticsTracker
+import dev.miyado.shogisupplement.analytics.PostHogAnalyticsTransport
 import dev.miyado.shogisupplement.kifu.KifImportController
+import dev.miyado.shogisupplement.ui.common.LocalAnalyticsTracker
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.Darwin
 import dev.miyado.shogisupplement.kifu.KifOrigin
 import dev.miyado.shogisupplement.transfer.RemoteTransferRestoreService
 import dev.miyado.shogisupplement.ui.account.AccountScreen
@@ -154,6 +162,8 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
     val gameRepository = remember { DatabaseFactory.gameRepository() }
     val drillRepository = remember { DatabaseFactory.drillRepository() }
     val settingsRepository = remember { DatabaseFactory.settingsRepository() }
+    val analyticsStorage = remember { DatabaseFactory.analyticsStorage() }
+    val analyticsScope = rememberCoroutineScope()
     // Supabase設定が供給されているときだけアカウント導線と自動アップロードを有効化する
     // （未設定ビルドでは設定画面の行ごと非表示 = graceful degradation）。
     val supabaseServices = remember {
@@ -171,6 +181,53 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
             )
         }
     }
+    // 同意オンボーディング（iOS専用・初回起動必須）: Supabase設定が供給されているビルドで
+    // かつ consent_accepted_at 未保存のときだけ表示する（未設定ビルド=開発用は従来どおり
+    // スキップして直接ホームへ進む。graceful degradation）。
+    // 一度同意すれば以後のアプリ再起動でも再表示しない（フラグはDB永続化のため）。
+    var showConsent by remember {
+        mutableStateOf(
+            supabaseServices != null &&
+                settingsRepository.getConsentAcceptedAt() == null &&
+                !settingsRepository.isAccountDeclined(),
+        )
+    }
+    val analyticsConfig = remember {
+        if (!Platform.isDebugBinary && walkthroughTest == null) IosPostHogConfig.load() else null
+    }
+    val analyticsHttpClient = remember(analyticsConfig) {
+        analyticsConfig?.let { HttpClient(Darwin) }
+    }
+    DisposableEffect(analyticsHttpClient) {
+        onDispose { analyticsHttpClient?.close() }
+    }
+    fun isPersistedConsentGranted(): Boolean =
+        settingsRepository.getConsentAcceptedAt() != null || settingsRepository.isAccountDeclined()
+    val analyticsTracker: AnalyticsTracker = remember(analyticsConfig, analyticsHttpClient) {
+        val config = analyticsConfig ?: return@remember NoopAnalyticsTracker
+        val client = analyticsHttpClient ?: return@remember NoopAnalyticsTracker
+        val versionName = (NSBundle.mainBundle.infoDictionary?.get("CFBundleShortVersionString") as? String) ?: "-"
+        AnalyticsManager(
+            storage = analyticsStorage,
+            transport = PostHogAnalyticsTransport(
+                apiKey = config.apiKey,
+                host = config.host,
+                platform = "ios",
+                appVersion = versionName,
+                client = client,
+            ),
+            scope = analyticsScope,
+            isConsentGranted = ::isPersistedConsentGranted,
+            ioDispatcher = dev.miyado.shogisupplement.ui.common.defaultIoDispatcher,
+        )
+    }
+    var appOpenedTracked by remember { mutableStateOf(false) }
+    LaunchedEffect(showConsent) {
+        if (!showConsent && !appOpenedTracked && isPersistedConsentGranted()) {
+            appOpenedTracked = true
+            analyticsTracker.track(AnalyticsEvent.AppOpened)
+        }
+    }
     // サーバー解析のベースURL。Supabase設定とは独立に判定する（IosSupabaseConfig参照）。
     // 未設定ならnullのままIosMainControllerが端末解析へフォールバックする。
     val analysisBaseUrl = remember { IosSupabaseConfig.loadAnalysisBaseUrl() }
@@ -183,17 +240,8 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
             authRepository = supabaseServices?.authRepository,
             analysisBaseUrl = analysisBaseUrl,
             forceUpdatePolicyChecker = supabaseServices?.forceUpdatePolicyChecker,
-        )
-    }
-    // 同意オンボーディング（iOS専用・初回起動必須）: Supabase設定が供給されているビルドで
-    // かつ consent_accepted_at 未保存のときだけ表示する（未設定ビルド=開発用は従来どおり
-    // スキップして直接ホームへ進む。graceful degradation）。
-    // 一度同意すれば以後のアプリ再起動でも再表示しない（フラグはDB永続化のため）。
-    var showConsent by remember {
-        mutableStateOf(
-            supabaseServices != null &&
-                settingsRepository.getConsentAcceptedAt() == null &&
-                !settingsRepository.isAccountDeclined(),
+            analyticsTracker = analyticsTracker,
+            analyticsStorage = analyticsStorage,
         )
     }
 
@@ -223,6 +271,7 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
                     LocalBoardBaseHeight provides boardBaseHeight,
                     LocalScaffoldContentInsets provides contentInsets,
                     LocalWindowWidthClass provides windowWidthClass,
+                    LocalAnalyticsTracker provides analyticsTracker,
                 ) {
                     val decision = forceUpdateDecision
                     val services = supabaseServices
@@ -242,7 +291,10 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
                             if (showConsent && services != null) {
                                 IosConsentScreenHost(
                                     services = services,
-                                    onAccepted = { showConsent = false },
+                                    onAccepted = { withAccount ->
+                                        showConsent = false
+                                        analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
+                                    },
                                 )
                             } else {
                                 DemoApp(
@@ -266,7 +318,7 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
 @Composable
 private fun IosConsentScreenHost(
     services: SupabaseServices,
-    onAccepted: () -> Unit,
+    onAccepted: (withAccount: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var isSubmitting by remember { mutableStateOf(false) }
@@ -277,14 +329,14 @@ private fun IosConsentScreenHost(
             if (!isSubmitting) {
                 if (!withAccount) {
                     services.consentOrchestrator.declineAccount()
-                    onAccepted()
+                    onAccepted(false)
                     return@ConsentScreen
                 }
                 isSubmitting = true
                 scope.launch {
                     services.consentOrchestrator.acceptConsent()
                     isSubmitting = false
-                    onAccepted()
+                    onAccepted(true)
                 }
             }
         },
@@ -535,18 +587,26 @@ private fun DemoApp(
     }
 
     // 「棋譜を追加する」タップ後、ファイル/クリップボードの選択ダイアログ。
+    val analytics = LocalAnalyticsTracker.current
+    val currentScreenName = route.destination.name.lowercase()
+    LaunchedEffect(currentScreenName) {
+        analytics.track(AnalyticsEvent.ScreenViewed(currentScreenName))
+    }
     if (showKifSourceDialog) {
         KifSourceDialog(
             onPickFile = {
                 showKifSourceDialog = false
+                analytics.track(AnalyticsEvent.ActionPerformed("select_kifu_source", currentScreenName, "file"))
                 IosFileImportBridge.requestOpenFilePicker()
             },
             onPickClipboard = {
                 showKifSourceDialog = false
+                analytics.track(AnalyticsEvent.ActionPerformed("select_kifu_source", currentScreenName, "clipboard"))
                 controller.handleClipboardImport()
             },
             onPickManual = {
                 showKifSourceDialog = false
+                analytics.track(AnalyticsEvent.ActionPerformed("select_kifu_source", currentScreenName, "manual"))
                 navigate(DemoRoute.ManualKifu)
             },
             onDismiss = { showKifSourceDialog = false },
@@ -554,6 +614,11 @@ private fun DemoApp(
     }
 
     val analyzingState = importState as? IosMainController.ImportState.Analyzing
+    LaunchedEffect(analyzingState != null) {
+        if (analyzingState != null) {
+            analytics.track(AnalyticsEvent.ScreenViewed("analyzing_report"))
+        }
+    }
 
     if (analyzingState != null) {
         AnalyzingReportScreen(
@@ -576,13 +641,21 @@ private fun DemoApp(
         holder = tabStateHolder,
         emptyHome = route == DemoRoute.Home && homeData?.games?.isEmpty() == true && analyzingSessions.isEmpty(),
         onResumeAnalysis = controller::resumeAnalyzing,
-        onAddGame = { showKifSourceDialog = true },
+        onAddGame = {
+            analytics.track(AnalyticsEvent.ActionPerformed("open_kifu_source", currentScreenName, "tab_bar"))
+            showKifSourceDialog = true
+        },
         completed = rootNavigation.completedGameId != null,
         onOpenCompleted = {
             rootNavigation.completedGameId?.let { navigate(DemoRoute.Report(it)) }
             rootNavigation = rootNavigation.consumeCompletion()
             controller.backgroundCompletedGame.value = null
-        }, screenKey = route.destination.name, onSelect = { navigate(rootRoute(it.destination)) },
+        }, screenKey = route.destination.name, onSelect = {
+            if (it != rootNavigation.selected) {
+                analytics.track(AnalyticsEvent.TabSelected("root", it.name.lowercase()))
+            }
+            navigate(rootRoute(it.destination))
+        },
     ) {
     when (val r = route) {
         DemoRoute.Home -> {
@@ -606,11 +679,20 @@ private fun DemoApp(
                     todaysDrillHint = data.todaysDrillHint,
                     drillRecordCard = data.drillRecordCard,
                     analyzingSessions = analyzingSessions.values.toList(),
-                    onOpenKif = { showKifSourceDialog = true },
+                    onOpenKif = {
+                        analytics.track(AnalyticsEvent.ActionPerformed("open_kifu_source", "home", "home_cta"))
+                        showKifSourceDialog = true
+                    },
                     onGameClick = { game -> navigate(DemoRoute.Report(game.id)) },
                     onAnalyzingClick = { session -> controller.resumeAnalyzing(session.id) },
-                    onStartDrill = { navigate(DemoRoute.Drill()) },
-                    onStartMateDrill = { navigate(DemoRoute.Drill(DrillMode.MATE)) },
+                    onStartDrill = {
+                        analytics.track(AnalyticsEvent.ActionPerformed("start_drill", "home", "normal"))
+                        navigate(DemoRoute.Drill())
+                    },
+                    onStartMateDrill = {
+                        analytics.track(AnalyticsEvent.ActionPerformed("start_drill", "home", "mate"))
+                        navigate(DemoRoute.Drill(DrillMode.MATE))
+                    },
                     onOpenSettings = { navigate(DemoRoute.Settings) },
                     onOpenRepertoire = { navigate(DemoRoute.Repertoire) },
                     onViewAllGames = { navigate(DemoRoute.GameList) },
@@ -1294,6 +1376,7 @@ private fun IosSettingsScreenHost(
     val boardStyle by controller.boardStyle.collectAsState()
     val evalDisplay by controller.evalDisplay.collectAsState()
     val skipSideConfirm by controller.skipSideConfirm.collectAsState()
+    val analyticsEnabled by controller.analyticsEnabled.collectAsState()
     var showTransferCodeInput by remember { mutableStateOf(false) }
     val versionName = remember {
         (NSBundle.mainBundle.infoDictionary?.get("CFBundleShortVersionString") as? String) ?: "-"
@@ -1333,6 +1416,8 @@ private fun IosSettingsScreenHost(
         onEvalDisplayChange = { mode -> controller.saveEvalDisplay(mode) },
         skipSideConfirm = skipSideConfirm,
         onSkipSideConfirmChange = { skip -> controller.saveSkipSideConfirm(skip) },
+        analyticsEnabled = analyticsEnabled,
+        onAnalyticsEnabledChange = { enabled -> controller.saveAnalyticsEnabled(enabled) },
         onOpenHelp = { openUrl(IOS_HELP_URL) },
         onOpenFeedback = { openUrl(IOS_FEEDBACK_URL) },
         onOpenStoreReview = { openUrl(IOS_STORE_REVIEW_URL) },
