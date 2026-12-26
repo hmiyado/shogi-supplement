@@ -26,7 +26,11 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
 
+      # Why cache-provider: basic: v6既定のenhancedキャッシュはMIT対象外の商用コンポーネント
+      # （gradle-actions-caching）を使いGradle社のTerms of Use同意が要るため、OSSのbasicを使う。
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
 
       # Why not android-actions/setup-android: サードパーティのアクションを使うと
       # リポジトリのアクション許可設定に依存し、許可されていない環境ではジョブが
@@ -97,7 +101,11 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
 
+      # Why cache-provider: basic: v6既定のenhancedキャッシュはMIT対象外の商用コンポーネント
+      # （gradle-actions-caching）を使いGradle社のTerms of Use同意が要るため、OSSのbasicを使う。
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
 
       - name: Compile iOS simulator target
         working-directory: app
