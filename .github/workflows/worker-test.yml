@@ -54,10 +54,11 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
 
-      # Why not v6以降: キャッシュ機能がMIT対象外の商用コンポーネント（gradle-actions-caching）へ
-      # 分離され、使用にGradle社のTerms of Use への同意が必要になった。キャッシュを無効にすれば
-      # 読み込まれないが、CIが遅くなる。MITで完結するv5系に留める。
+      # Why cache-provider: basic: v6既定のenhancedキャッシュはMIT対象外の商用コンポーネント
+      # （gradle-actions-caching）を使いGradle社のTerms of Use同意が要るため、OSSのbasicを使う。
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
 
       # `--configure-on-demand`が無いと、このmonorepo内のandroidApp（Android SDK必須）も
       # 構成対象になりCIランナーにAndroid SDKが要る。付けることで:server:workerと

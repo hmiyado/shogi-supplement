@@ -36,7 +36,11 @@ jobs:
           distribution: temurin
           java-version: "21.0.13.1+2"
 
+      # Why cache-provider: basic: v6既定のenhancedキャッシュはMIT対象外の商用コンポーネント
+      # （gradle-actions-caching）を使いGradle社のTerms of Use同意が要るため、OSSのbasicを使う。
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
 
       # Androidターゲットを持つモジュールはconfiguration時にSDKを要求する。
       # Why not android-actions/setup-android: サードパーティのアクションはリポジトリの
