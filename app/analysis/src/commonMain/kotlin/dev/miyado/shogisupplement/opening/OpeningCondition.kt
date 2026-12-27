@@ -238,6 +238,7 @@ data class HineriTurn(val plyCap: Int) : OpeningCondition {
     override fun holds(context: OpeningContext, side: Side): Boolean {
         val afterTrade = context.events.hineriPly[side].takeIf { "相掛かり" in context.tags.getValue(side) }
         val raised = context.events.raisedRookTurnPly[side]
+            .takeIf { context.styles.getValue(side) !in FURIBISHA_STYLE_LABELS }
         return listOfNotNull(afterTrade, raised).any { it <= plyCap }
     }
 }

@@ -3,6 +3,7 @@ package dev.miyado.shogisupplement.opening
 import dev.miyado.shogisupplement.board.PieceType
 import dev.miyado.shogisupplement.board.ShogiMove
 import dev.miyado.shogisupplement.board.ShogiPiece
+import dev.miyado.shogisupplement.board.ShogiSquare
 import dev.miyado.shogisupplement.board.Side
 import dev.miyado.shogisupplement.opening.OpeningClassifier.bfFile
 import dev.miyado.shogisupplement.opening.OpeningClassifier.ROOK_HOME_RANK
@@ -141,6 +142,7 @@ class OpeningEvents private constructor(
         private var bishopExchangePly: Int? = null
         private var bishopDropPly: Int? = null
         private var bishopRetakenBySilver = false
+        private var previousTo: ShogiSquare? = null
         private val raisedRookTurnPly = mutableMapOf<Side, Int>()
         private val rookPawnRank = mutableMapOf(Side.BLACK to ROOK_PAWN_HOME_RANK, Side.WHITE to ROOK_PAWN_HOME_RANK)
         private var pawnTradePly: Int? = null
@@ -175,8 +177,9 @@ class OpeningEvents private constructor(
                 bishopCaptures++
                 if (bishopCaptures >= 2 && bishopExchangePly == null) {
                     bishopExchangePly = ply
-                    bishopRetakenBySilver =
-                        moving?.type == PieceType.SILVER && move.to == BISHOP_FRONT.toSquare(mover)
+                    bishopRetakenBySilver = moving?.type == PieceType.SILVER &&
+                        move.to == BISHOP_FRONT.toSquare(mover) &&
+                        firstBishopCapture?.ply == ply - 1 && previousTo == move.to
                 }
             }
 
@@ -270,6 +273,7 @@ class OpeningEvents private constructor(
                     furibishaPly[mover] = ply
                 }
             }
+            previousTo = move.to
         }
 
         fun build() = OpeningEvents(

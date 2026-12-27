@@ -76,7 +76,8 @@ class AgainstFuribishaTest {
     @Test
     fun 後手が同じ形に組んでも成立する() {
         val events = EVENT_STRATEGY_DEFS.filter { it.name == "対角交換振り飛車" || it.name == "鬼殺し" }
-        val samples = AGAINST_FURIBISHA_DEFS.map { it.name to it.samples } + events.map { it.name to it.samples }
+            .map { it.name to it.samples } + ("ひねり飛車" to listOf(OpeningSample("", usi(RAISED_ROOK), true)))
+        val samples = AGAINST_FURIBISHA_DEFS.map { it.name to it.samples } + events
         samples.forEach { (name, list) ->
             val moves = usi("1g1f") + list.first { it.matches }.usiMoves.map(::rotated)
             assertTrue(name in OpeningClassifier.classify(moves).white.tags, name)
@@ -98,6 +99,34 @@ class AgainstFuribishaTest {
         val quick = "5i6h 4c4d 6h7h 3c3d 3i3h 5a6b 3h3g 6b7b 3g4f"
         assertTrue("対振り急戦" in tags(28, quick, start = "3g3f 8b4b"))
         assertFalse("対振り急戦" in tags(30, quick, start = "3g3f 8b4b"))
+        val (start, turn) = RAISED_ROOK.removeSuffix(" 2f7f") to "2f7f"
+        assertTrue("ひねり飛車" in tags(28, turn, start))
+        assertFalse("ひねり飛車" in tags(30, turn, start))
+    }
+
+    @Test
+    fun 金が5八に無い形は持久戦にしない() {
+        assertFalse("対振り持久戦" in black("7g7f 4c4d 5i6h 8b4b 6h7h 3c3d 8h7g 5a6b").tags)
+    }
+
+    @Test
+    fun 浮いた飛車を回したあと振った将棋は振り飛車だけにする() {
+        val result = black("$RAISED_ROOK 9c9d 7f7h")
+        assertTrue("三間飛車" in result.tags)
+        assertFalse("ひねり飛車" in result.tags)
+    }
+
+    @Test
+    fun 飛車先の歩が無くなっても打ち直せば位置で見る() {
+        val traded = "2g2f 3c3d 2f2e 4c4d 7g7f 8b4b 2e2d 2c2d 2h2d 5a6b 2d2f 6b7b 7f7e 7b8b"
+        assertTrue("ひねり飛車" in black("$traded 2f7f").tags)
+        assertFalse("ひねり飛車" in black("$traded P*2g 9c9d 2f7f").tags)
+    }
+
+    @Test
+    fun 打った角を銀で取っても角換わりの取り返しとはみなさない() {
+        val result = black("7g7f 3c3d 7i6h 2b8h+ 2g2f B*7g 6h7g 1c1d B*5e")
+        assertFalse("角換わり" in result.tags)
     }
 
     private fun rotated(move: String) = move.map {
@@ -109,6 +138,7 @@ class AgainstFuribishaTest {
     }.joinToString("")
 
     private companion object {
+        const val RAISED_ROOK = "2g2f 3c3d 2f2e 4c4d 7g7f 8b4b 2h2f 5a6b 7f7e 6b7b 2f7f"
         val LANCE_WAITS = usi("1i1h 1a1b 1h1i 1b1a")
     }
 }
