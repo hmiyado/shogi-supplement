@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS opening_reclassify_pending (
+    game_id INTEGER NOT NULL PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE
+);
+INSERT OR IGNORE INTO opening_reclassify_pending(game_id)
+SELECT id FROM game WHERE analysis_status = 'completed' AND user_side IS NOT NULL;
+DELETE FROM local_game_stats;

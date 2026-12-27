@@ -10,6 +10,10 @@ CREATE TRIGGER queue_game_list_index AFTER INSERT ON game
 BEGIN
     INSERT OR IGNORE INTO game_list_pending(game_id) VALUES (new.id);
 END;
+-- 判定の版が上がったときにマイグレーションが積む。
+CREATE TABLE opening_reclassify_pending (
+    game_id INTEGER NOT NULL PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE
+);
 CREATE TABLE game_position_key (
     game_id INTEGER NOT NULL REFERENCES game(id) ON DELETE CASCADE,
     position_key TEXT NOT NULL,
@@ -66,6 +70,14 @@ BEGIN
     DELETE FROM position_label_index WHERE owner = old.owner AND entry_id = old.id;
     DELETE FROM position_label_pending WHERE owner = old.owner AND entry_id = old.id;
 END;
+
+staleOpenings:
+SELECT game.* FROM opening_reclassify_pending p JOIN game ON game.id = p.game_id ORDER BY p.game_id LIMIT 16;
+updateOpening:
+UPDATE game SET opening_style = :style, opening_castle = :castle, opening_tags = :tags
+WHERE id = :id AND (opening_style IS NOT :style OR opening_castle IS NOT :castle OR opening_tags IS NOT :tags);
+finishReclassify:
+DELETE FROM opening_reclassify_pending WHERE game_id = ?;
 
 unindexedGames:
 SELECT game.* FROM game_list_pending p JOIN game ON game.id = p.game_id ORDER BY p.game_id LIMIT 16;

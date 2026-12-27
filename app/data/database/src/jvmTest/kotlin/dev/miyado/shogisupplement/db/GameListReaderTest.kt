@@ -3,6 +3,7 @@ package dev.miyado.shogisupplement.db
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.miyado.shogisupplement.board.ShogiBoard
 import dev.miyado.shogisupplement.board.ShogiMove
+import dev.miyado.shogisupplement.opening.OpeningClassifier
 import dev.miyado.shogisupplement.repertoire.*
 import kotlin.test.*
 import kotlinx.coroutines.launch
@@ -116,6 +117,35 @@ class GameListReaderTest {
         assertTrue(reader.facets("alice").matchingLabels.isEmpty())
     }
 
+    @Test fun upgradeReclassifiesStoredOpeningsAndKeepsAnalysis() = database { db, repo, driver ->
+        val moves = listOf("7g7f", "3c3d", "7f7e", "8c8d", "8i7g", "8d8e", "7g6e")
+        val ids = (1..40).map { add(repo, it, moves = moves) }
+        val pending = add(repo, 41, pending = true, moves = moves)
+        val broken = add(repo, 44, moves = listOf("5e5d"))
+        val before = ids.associateWith { repo.getGameById(it) }
+        repo.localStatistics(null)
+        driver.execute(null, "DROP TABLE opening_reclassify_pending", 0)
+        ShogiSupplementDatabase.Schema.migrate(driver, 33, ShogiSupplementDatabase.Schema.version)
+
+        val reader = repo.gameListQueries
+        ready(reader)
+        assertEquals(0, db.gameListQueries.staleOpenings().executeAsList().size)
+        for (id in ids) {
+            val old = assertNotNull(before[id])
+            val expected = when (old.userSide) {
+                "sente" -> old.copy(openingStyle = "鬼殺し", openingCastle = "居玉", openingTags = "鬼殺し")
+                "gote" -> old.copy(openingStyle = null, openingCastle = "居玉", openingTags = "")
+                else -> old
+            }
+            assertEquals(expected, repo.getGameById(id))
+        }
+        assertNull(assertNotNull(repo.getGameById(pending)).openingTags)
+        assertEquals("居飛車|相居飛車", assertNotNull(repo.getGameById(broken)).openingTags)
+        val sente = ids.filter { before[it]?.userSide == "sente" }.toSet()
+        assertEquals(sente, reader.page(null, GameListFilter(openingStyle = "鬼殺し"), limit = 100).games.map { it.id }.toSet())
+        assertTrue(repo.localStatistics(null).all { it.stats.classifier == OpeningClassifier.VERSION })
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun databaseNotificationsDoNotLoopWhenIndexIsUpdated() = runTest {
         database { db, repo, _ ->
@@ -222,8 +252,9 @@ class GameListReaderTest {
         dropGameListSchema(driver)
         ShogiSupplementDatabase.Schema.migrate(driver, 26, ShogiSupplementDatabase.Schema.version)
         val reopened = SqlDelightGameRepository(ShogiSupplementDatabase(driver))
-        assertEquals(2, ready(reopened.gameListQueries))
-        assertEquals(before, reopened.getGameById(id))
+        // 棋譜の索引・ラベルの索引・戦型の再分類が1件ずつ
+        assertEquals(3, ready(reopened.gameListQueries))
+        assertEquals(before?.copy(openingCastle = "居玉", openingTags = ""), reopened.getGameById(id))
         assertEquals(labelBefore, labels.entries("alice"))
         assertEquals(setOf("先手：先手の形"), reopened.gameListQueries.page("alice", GameListFilter()).games.single().positionLabels)
     }

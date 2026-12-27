@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(40);
 insert into auth.users(id, instance_id, aud, role) values
  ('50000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000000','authenticated','authenticated');
 select is(public.admin_statistics_rollout()->>'stage','off','default off');
@@ -42,12 +42,23 @@ select is(public.game_stats_page(auth.uid(),1)#>'{rows,0,payload}','null'::jsonb
 reset role;
 select is((select count(*) from public.game_stats where user_id=auth.uid()),0::bigint,'cascade');
 select is((select count(*) from public.uploaded_games where user_id=auth.uid()),0::bigint,'legacy also gone');
-select ok(not has_function_privilege('authenticated','public.pending_stats_openings()','execute'),'classification job restricted');
+select ok(not has_function_privilege('authenticated','public.pending_stats_openings(integer)','execute'),'classification job restricted');
 insert into public.uploaded_games(user_id,content_hash,moves_usi,private_enc,result)
 values(auth.uid(),repeat('b',64),'["7g7f"]','cipher','投了');
 select is((select payload->>'winner' from public.game_stats where user_id=auth.uid()),'sente','legacy result');
-select ok(public.save_stats_opening(auth.uid(),repeat('b',64),6,null,null),'classification CAS');
-select ok(not public.save_stats_opening(auth.uid(),repeat('b',64),6,null,null),'stale classification rejected');
+select ok(public.save_stats_opening(auth.uid(),repeat('b',64),6,1,null,null),'classification CAS');
+select ok(not public.save_stats_opening(auth.uid(),repeat('b',64),6,2,null,null),'stale classification rejected');
+select is(jsonb_array_length(public.pending_stats_openings(1)),0,'current version not listed');
+select is(public.pending_stats_openings(2)#>>'{0,hash}',repeat('b',64),'older version listed');
+select ok(public.save_stats_opening(auth.uid(),repeat('b',64),7,2,'{"style":"new"}',null),'reclassified');
+select ok(not public.save_stats_opening(auth.uid(),repeat('b',64),8,1,'{"style":"old"}',null),'older classifier rejected');
+update public.statistics_rollout set stage='write';
+set local role authenticated;
+select is(public.save_stat_game(repeat('b',64),'60000000-0000-0000-0000-000000000004',null,
+'{"user_id":"50000000-0000-0000-0000-000000000007","moves_usi":["7g7f"],"private_enc":"cipher","side":"sente","estimated_rating":1500,"statistics":{"side":"sente","rating":1500,"moves":1,"analyzed":123,"sampled":1,"matched":1,"blunders":0,"classifier":1,"black":{"style":"old"}}}','[]',8)->>'status','applied','reanalysis by an older classifier');
+reset role;
+select is((select payload#>>'{black,style}' from public.game_stats where user_id=auth.uid()),'new','newer classification kept');
+select is((select payload->>'matched' from public.game_stats where user_id=auth.uid()),'1','analysis still saved');
 delete from auth.users where id=auth.uid();
 select is((select count(*) from public.game_stats_revision where user_id=auth.uid()),0::bigint,'account counter removed');
 select is((select count(*) from public.deleted_analysis_generations where user_id=auth.uid()),0::bigint,'deletion records removed');

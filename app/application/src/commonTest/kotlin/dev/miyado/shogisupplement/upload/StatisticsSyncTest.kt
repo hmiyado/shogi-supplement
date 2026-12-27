@@ -33,4 +33,17 @@ class StatisticsSyncTest {
         assertEquals(1400, mergeStatistics(local, listOf(remote.copy(generation = "g2"))).single().stats.rating)
         assertEquals(emptyList(), mergeStatistics(local, listOf(remote.copy(payload = null))))
     }
+
+    @Test
+    fun syncedResultKeepsNewerLocalOpening() {
+        fun stats(style: String, classifier: Int, rating: Int) =
+            GameStats(side = "sente", rating = rating, black = OpeningStats(style, "", emptyList()), classifier = classifier, method = 1)
+        fun merged(local: Int, remote: Int) = mergeStatistics(
+            listOf(LocalStats("A", 1, stats("端末", local, 1000), "g1")),
+            listOf(StatsChange("A", 4, "g2", stats("同期", remote, 1400))),
+        ).single().stats
+        assertEquals(stats("端末", 2, 1400), merged(local = 2, remote = 1))
+        assertEquals(stats("同期", 2, 1400), merged(local = 2, remote = 2))
+        assertEquals(stats("同期", 3, 1400), merged(local = 2, remote = 3))
+    }
 }
