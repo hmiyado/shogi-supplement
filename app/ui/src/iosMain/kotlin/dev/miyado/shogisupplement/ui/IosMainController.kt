@@ -12,6 +12,7 @@ import dev.miyado.shogisupplement.navigation.NavigationMachine
 import dev.miyado.shogisupplement.navigation.NavigationCompletionGuard
 import dev.miyado.shogisupplement.db.GameAnalysisStatus
 
+import dev.miyado.shogisupplement.analytics.AnalyticsChoiceSource
 import dev.miyado.shogisupplement.analytics.AnalyticsEvent
 import dev.miyado.shogisupplement.analytics.AnalyticsManager
 import dev.miyado.shogisupplement.analytics.AnalyticsStorage
@@ -398,7 +399,8 @@ class IosMainController(
     fun saveAnalyticsEnabled(enabled: Boolean) {
         scope.launch {
             try {
-                val persisted = persistAnalyticsEnabled(enabled)
+                val source = if (enabled) AnalyticsChoiceSource.USER_ON else AnalyticsChoiceSource.USER_OFF
+                val persisted = persistAnalyticsEnabled(enabled, source)
                 _analyticsEnabled.value = persisted
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -412,7 +414,7 @@ class IosMainController(
     fun enableAnalyticsForNewConsent(withAccount: Boolean) {
         scope.launch {
             try {
-                val persisted = persistAnalyticsEnabled(true)
+                val persisted = persistAnalyticsEnabled(true, AnalyticsChoiceSource.NEW_CONSENT)
                 _analyticsEnabled.value = persisted
                 if (persisted) {
                     analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
@@ -425,11 +427,14 @@ class IosMainController(
         }
     }
 
-    private suspend fun persistAnalyticsEnabled(enabled: Boolean): Boolean = when (val tracker = analyticsTracker) {
-        is AnalyticsManager -> tracker.updateEnabled(enabled)
+    private suspend fun persistAnalyticsEnabled(
+        enabled: Boolean,
+        source: AnalyticsChoiceSource,
+    ): Boolean = when (val tracker = analyticsTracker) {
+        is AnalyticsManager -> tracker.updateEnabled(enabled, source)
         else -> withContext(defaultIoDispatcher) {
             val storage = analyticsStorage ?: return@withContext enabled
-            if (enabled) storage.setEnabled(true) else storage.disableAndClear()
+            if (enabled) storage.setEnabled(true, source) else storage.disableAndClear(source)
             storage.isEnabled()
         }
     }

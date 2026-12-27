@@ -17,18 +17,22 @@ class AnalyticsManagerTest {
 
     private class InMemoryAnalyticsStorage : AnalyticsStorage {
         private var enabled: Boolean = true
+        private var choiceSource: AnalyticsChoiceSource? = null
         private var distinctId: String? = null
         private var firstKifuRecorded: Boolean = false
         private var nextId: Long = 1L
         val queue = mutableListOf<QueuedAnalyticsEvent>()
 
         override fun isEnabled(): Boolean = enabled
-        override fun setEnabled(enabled: Boolean) {
+        override fun getChoiceSource(): AnalyticsChoiceSource? = choiceSource
+        override fun setEnabled(enabled: Boolean, source: AnalyticsChoiceSource) {
             this.enabled = enabled
+            this.choiceSource = source
         }
 
-        override fun disableAndClear() {
+        override fun disableAndClear(source: AnalyticsChoiceSource) {
             enabled = false
+            choiceSource = source
             distinctId = null
             queue.clear()
         }

@@ -91,8 +91,13 @@ fun ConsentScreen(
             }
 
             // Why not 選択肢と同じスクロール領域に置く: 直前の選択肢に属する説明に見える。
-            // 規約はどちらを選んでも共通の前提のため、ボタンの直上へ置く。
+            // 規約と利用状況の案内はどちらを選んでも共通の前提のため、ボタンの直上へ置く。
             Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(Res.string.consent_analytics_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.shogiColors.ink2,
+            )
             TextButton(onClick = onOpenTerms) {
                 Text(
                     text = stringResource(Res.string.settings_row_terms),

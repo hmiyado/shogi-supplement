@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.db
 
+import dev.miyado.shogisupplement.analytics.AnalyticsChoiceSource
 import dev.miyado.shogisupplement.analytics.AnalyticsStorage
 import dev.miyado.shogisupplement.analytics.QueuedAnalyticsEvent
 
@@ -15,17 +16,20 @@ class SqlDelightAnalyticsStorage(
         return row.enabled != 0L
     }
 
-    override fun setEnabled(enabled: Boolean) {
+    override fun getChoiceSource(): AnalyticsChoiceSource? =
+        AnalyticsChoiceSource.fromWireValue(queries.getAnalyticsState().executeAsOneOrNull()?.choice_source)
+
+    override fun setEnabled(enabled: Boolean, source: AnalyticsChoiceSource) {
         database.transaction {
             queries.insertOrIgnoreAnalyticsState()
-            queries.updateAnalyticsEnabled(if (enabled) 1L else 0L)
+            queries.updateAnalyticsEnabled(if (enabled) 1L else 0L, source.wireValue)
         }
     }
 
-    override fun disableAndClear() {
+    override fun disableAndClear(source: AnalyticsChoiceSource) {
         database.transaction {
             queries.insertOrIgnoreAnalyticsState()
-            queries.updateAnalyticsEnabled(0L)
+            queries.updateAnalyticsEnabled(0L, source.wireValue)
             queries.updateAnalyticsDistinctId(null)
             queries.clearAnalyticsEventQueue()
         }

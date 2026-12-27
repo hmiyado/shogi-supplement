@@ -1,6 +1,7 @@
 package dev.miyado.shogisupplement.db
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import dev.miyado.shogisupplement.analytics.AnalyticsChoiceSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,25 +17,33 @@ class SqlDelightAnalyticsStorageTest {
     }
 
     @Test
-    fun defaultsToDisabledWithNoDistinctId() {
+    fun defaultsToDisabledWithNoChoiceSourceOrDistinctId() {
         val storage = createStorage()
         assertFalse(storage.isEnabled())
+        assertNull(storage.getChoiceSource())
         assertNull(storage.getDistinctId())
     }
 
     @Test
-    fun persistsDistinctIdAndDisableAndClearIsAtomic() {
+    fun distinguishesNewConsentUserOnAndUserOffChoiceSources() {
         val storage = createStorage()
-        storage.setEnabled(true)
+        storage.setEnabled(true, AnalyticsChoiceSource.NEW_CONSENT)
         assertTrue(storage.isEnabled())
+        assertEquals(AnalyticsChoiceSource.NEW_CONSENT, storage.getChoiceSource())
+
         assertEquals("test-uuid-1", storage.getOrCreateDistinctId { "test-uuid-1" })
         assertEquals("test-uuid-1", storage.getOrCreateDistinctId { "test-uuid-2" })
         storage.enqueue("app_opened", "test-uuid-1", "{}", "2026-12-26T00:00:00Z")
 
-        storage.disableAndClear()
+        storage.disableAndClear(AnalyticsChoiceSource.USER_OFF)
         assertFalse(storage.isEnabled())
+        assertEquals(AnalyticsChoiceSource.USER_OFF, storage.getChoiceSource())
         assertNull(storage.getDistinctId())
         assertTrue(storage.peekBatch(10).isEmpty())
+
+        storage.setEnabled(true, AnalyticsChoiceSource.USER_ON)
+        assertTrue(storage.isEnabled())
+        assertEquals(AnalyticsChoiceSource.USER_ON, storage.getChoiceSource())
     }
 
     @Test

@@ -2,7 +2,8 @@ CREATE TABLE IF NOT EXISTS analytics_state (
     id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
     enabled INTEGER NOT NULL DEFAULT 0,
     distinct_id TEXT,
-    first_kifu_recorded INTEGER NOT NULL DEFAULT 0
+    first_kifu_recorded INTEGER NOT NULL DEFAULT 0,
+    choice_source TEXT
 );
 
 CREATE TABLE IF NOT EXISTS analytics_event_queue (
@@ -14,13 +15,13 @@ CREATE TABLE IF NOT EXISTS analytics_event_queue (
 );
 
 insertOrIgnoreAnalyticsState:
-INSERT OR IGNORE INTO analytics_state(id, enabled, distinct_id, first_kifu_recorded) VALUES (1, 0, NULL, 0);
+INSERT OR IGNORE INTO analytics_state(id, enabled, distinct_id, first_kifu_recorded, choice_source) VALUES (1, 0, NULL, 0, NULL);
 
 getAnalyticsState:
-SELECT enabled, distinct_id, first_kifu_recorded FROM analytics_state WHERE id = 1;
+SELECT enabled, distinct_id, first_kifu_recorded, choice_source FROM analytics_state WHERE id = 1;
 
 updateAnalyticsEnabled:
-UPDATE analytics_state SET enabled = ? WHERE id = 1;
+UPDATE analytics_state SET enabled = ?, choice_source = ? WHERE id = 1;
 
 updateAnalyticsDistinctId:
 UPDATE analytics_state SET distinct_id = ? WHERE id = 1;

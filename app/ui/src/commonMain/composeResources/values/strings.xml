@@ -682,7 +682,6 @@
     <string name="label_scope_black">先手の形</string>
     <string name="label_scope_white">後手の形</string>
     <string-array name="consent_with_account_points">
-        <item>ベータ版では1日30局まで早く解析できます。30局を超えると解析が遅くなります</item>
         <item>サーバーに棋譜を保存すると、機種変更のときに棋譜を引き継げます</item>
         <item>名前・メールアドレスの入力は必要ありません</item>
         <item>サーバーに保存した棋譜と結果は匿名で研究・改善（アプリ改善・棋力推定の較正）に利用されます</item>
@@ -690,6 +689,7 @@
     <string-array name="consent_without_account_points">
         <item>解析は端末内で行います。棋譜はサーバーに送信されません</item>
     </string-array>
+    <string name="consent_analytics_notice">アプリ改善のため、操作の記録（棋譜の内容は含みません）を匿名で送信します。設定からいつでもオフにできます。</string>
     <string name="hand_black_native">☗持駒</string>
     <string name="hand_white_native">☖持駒</string>
     <string name="hand_black_web">▲持駒</string>

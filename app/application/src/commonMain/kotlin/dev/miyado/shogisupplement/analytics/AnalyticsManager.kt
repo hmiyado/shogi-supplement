@@ -61,13 +61,16 @@ class AnalyticsManager(
     }
 
     /** 有効/無効を直列化して永続化し、確定後の状態を返す。 */
-    suspend fun updateEnabled(enabled: Boolean): Boolean = operationMutex.withLock {
+    suspend fun updateEnabled(
+        enabled: Boolean,
+        source: AnalyticsChoiceSource = if (enabled) AnalyticsChoiceSource.USER_ON else AnalyticsChoiceSource.USER_OFF,
+    ): Boolean = operationMutex.withLock {
         withContext(ioDispatcher) {
             if (enabled) {
-                storage.setEnabled(true)
+                storage.setEnabled(true, source)
             } else {
                 // オフにした時点で保持していたランダムIDと未送信キューも単一トランザクションで破棄する。
-                storage.disableAndClear()
+                storage.disableAndClear(source)
             }
             storage.isEnabled()
         }
