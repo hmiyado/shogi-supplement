@@ -60,6 +60,10 @@ jobs:
 
       - name: Verify migrations
         working-directory: app
+        # Why not Java既定の並べ替え: 表が32個以上あると、スキーマが一致していても
+        # 検証ツールが並べ替えの途中で例外を投げて止まることがある。
+        env:
+          JAVA_TOOL_OPTIONS: -Djava.util.Arrays.useLegacyMergeSort=true
         run: >-
           ./gradlew
           :data:database:verifyCommonMainShogiSupplementDatabaseMigration
