@@ -96,10 +96,12 @@ data class NoSwingAfter(val basis: Basis, val plies: Int) : OpeningCondition {
 
 /** 角交換の直後に角を打っていない（筋違い角を除く）。 */
 data class NoBishopDropAfterExchange(val plies: Int) : OpeningCondition {
-    override fun describe(): String = "角交換から${plies}手以内に角を打たない（筋違い角を除く）"
+    override fun describe(): String = "角交換から${plies}手以内に角を打たない（筋違い角を除く）。" +
+        "7七（後手3三）で銀が取り返した角交換なら、角を打ってもよい"
 
     override fun holds(context: OpeningContext, side: Side): Boolean {
         val exchange = context.events.bishopExchangePly ?: return false
+        if (context.events.bishopRetakenBySilver) return true
         val drop = context.events.bishopDropPly ?: return true
         return drop - exchange > plies
     }
@@ -227,14 +229,16 @@ data class HayaishidaSetup(val plyCap: Int) : OpeningCondition {
     }
 }
 
-/** 飛車先の歩を交換したあと、その飛車を左翼へ寄せる。 */
 data class HineriTurn(val plyCap: Int) : OpeningCondition {
     override fun describe(): String =
-        "飛車先の歩を交換したあと、${plyCap}手以内にその飛車を3六（後手7四）へ寄せる"
+        "${plyCap}手以内に次のどちらかを満たす。相掛かりで飛車先の歩を交換したあと、その飛車を" +
+            "3六（後手7四）へ寄せる。または、振り飛車に振らず、飛車先の歩が2五（後手8五）にあるか" +
+            "無い状態で、浮いた飛車を7六か8六（後手3四か2四）へ回す"
 
     override fun holds(context: OpeningContext, side: Side): Boolean {
-        val ply = context.events.hineriPly[side] ?: return false
-        return ply <= plyCap
+        val afterTrade = context.events.hineriPly[side].takeIf { "相掛かり" in context.tags.getValue(side) }
+        val raised = context.events.raisedRookTurnPly[side]
+        return listOfNotNull(afterTrade, raised).any { it <= plyCap }
     }
 }
 
