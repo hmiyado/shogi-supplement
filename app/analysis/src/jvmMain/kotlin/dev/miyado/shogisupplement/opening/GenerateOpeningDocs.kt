@@ -64,6 +64,10 @@ private fun placementPage(def: PlacementDef, kindLabel: String): String = buildS
     appendLine("- ${def.plyCap}手以内に成立する")
     def.conditions.forEach { appendLine("- ${it.describe()}") }
     appendLine()
+    def.broaderTag?.let {
+        appendLine("成立すると「${it}」も一緒に付く。")
+        appendLine()
+    }
     def.developsFrom?.let {
         appendLine("成立の判定は${it}と独立している（${it}を経由していなくても、")
         appendLine("この形になれば成立する）。両方成立したときの表示だけこちらを優先する。")
@@ -221,7 +225,7 @@ private fun indexPage(): String = buildString {
         appendLine("${i + 1}. $name")
     }
     appendLine()
-    appendLine("この並びに無い戦型（攻めの形など）は代表にはせず、並記と絞り込みにだけ出る。")
+    appendLine("この並びに無い戦型（位取りなど）は代表にはせず、並記と絞り込みにだけ出る。")
     appendLine()
     appendLine("## 囲い")
     appendLine()

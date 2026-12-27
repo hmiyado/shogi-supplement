@@ -1,6 +1,7 @@
 package dev.miyado.shogisupplement.server.worker
 
 import dev.miyado.shogisupplement.db.classifyStatsOpening
+import dev.miyado.shogisupplement.opening.OpeningClassifier
 import dev.miyado.shogisupplement.server.worker.repo.restUrl
 import dev.miyado.shogisupplement.server.worker.repo.supabaseJson
 import dev.miyado.shogisupplement.server.worker.repo.supabaseServiceRoleHeaders
@@ -38,7 +39,9 @@ fun runStatsOpeningBackfill() = runBlocking {
         }
         var updated = 0
         for (batch in 1..100) {
-            val rows = supabaseJson.decodeFromString<List<PendingOpening>>(rpc("pending_stats_openings", buildJsonObject {}))
+            val rows = supabaseJson.decodeFromString<List<PendingOpening>>(rpc("pending_stats_openings", buildJsonObject {
+                put("p_classifier", OpeningClassifier.VERSION)
+            }))
             if (rows.isEmpty()) break
             for (row in rows) {
                 val moves = (row.moves as? JsonArray)?.map { (it as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
@@ -47,6 +50,7 @@ fun runStatsOpeningBackfill() = runBlocking {
                     put("p_owner", row.owner)
                     put("p_hash", row.hash)
                     put("p_revision", row.revision)
+                    put("p_classifier", OpeningClassifier.VERSION)
                     put("p_black", supabaseJson.encodeToJsonElement(black))
                     put("p_white", supabaseJson.encodeToJsonElement(white))
                 })

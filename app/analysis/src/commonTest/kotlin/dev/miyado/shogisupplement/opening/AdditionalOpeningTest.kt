@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class AdditionalOpeningTest {
     @Test
     fun allNewExamplesUseLegalMoves() {
-        (ADDITIONAL_CASTLE_DEFS + ADDITIONAL_STRATEGY_DEFS).forEach { def ->
+        (ADDITIONAL_CASTLE_DEFS + ADDITIONAL_STRATEGY_DEFS + AGAINST_FURIBISHA_DEFS).forEach { def ->
             def.samples.forEach { sample ->
                 val board = ShogiBoard()
                 sample.usiMoves.forEach { usi ->
