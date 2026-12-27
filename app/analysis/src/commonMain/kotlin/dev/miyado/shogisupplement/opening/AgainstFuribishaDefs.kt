@@ -21,14 +21,14 @@ internal val AGAINST_FURIBISHA_DEFS = listOf(
         name = "対振り持久戦",
         slug = "taifuri-jikyusen",
         kind = OpeningKind.STRATEGY,
-        required = listOf(p(KING, 7, 8), p(BISHOP, 7, 7), p(SILVER, 7, 9)),
+        required = listOf(p(KING, 7, 8), p(BISHOP, 7, 7), p(SILVER, 7, 9), p(GOLD, 5, 8)),
         plyCap = PLY_CAP,
         conditions = listOf(AgainstFuribisha, NoCaptureBeforeAchievement),
         source = "ameblo.jp/kazeninaritai81/entry-12420626006.html（「▲７七角と上がってじっくり戦う将棋」）。" +
-            "玉7八・銀7九と手数の上限はこのアプリの定義",
+            "玉7八・銀7九・金5八と手数の上限はこのアプリの定義",
         samples = listOf(
-            sample("成立する手順", "7g7f 4c4d 5i6h 8b4b 6h7h 3c3d 8h7g", matches = true),
-            sample("相手が振っていないので成立しない", "7g7f 4c4d 5i6h 8c8d 6h7h 3c3d 8h7g", matches = false),
+            sample("成立する手順", "7g7f 4c4d 5i6h 8b4b 6h7h 3c3d 8h7g 5a6b 4i5h", matches = true),
+            sample("相手が振っていないので成立しない", "7g7f 4c4d 5i6h 8c8d 6h7h 3c3d 8h7g 5a6b 4i5h", matches = false),
         ),
     ),
     PlacementDef(

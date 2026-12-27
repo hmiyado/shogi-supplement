@@ -33,7 +33,7 @@ class AgainstFuribishaTest {
 
     @Test
     fun 駒を取り合ってから組んだ形は持久戦にしない() {
-        val result = black("7g7f 4c4d 2g2f 8b4b 2f2e 3c3d 2e2d 2c2d 2h2d 1c1d 5i6h 5a6b 6h7h 6b7b 8h7g")
+        val result = black("7g7f 4c4d 2g2f 8b4b 2f2e 3c3d 2e2d 2c2d 2h2d 1c1d 5i6h 5a6b 6h7h 6b7b 8h7g 7b8b 4i5h")
         assertFalse("対振り持久戦" in result.tags)
     }
 
