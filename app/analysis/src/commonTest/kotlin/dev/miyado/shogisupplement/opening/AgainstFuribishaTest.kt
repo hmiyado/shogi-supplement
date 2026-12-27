@@ -72,4 +72,43 @@ class AgainstFuribishaTest {
     fun 銀の形は他に代表が無いときだけ選ぶ() {
         assertEquals("棒銀", black("2g2f 1c1d 2f2e 9c9d 3i3h 8c8d 3h2g 7c7d 2g2f 6c6d").style)
     }
+
+    @Test
+    fun 後手が同じ形に組んでも成立する() {
+        val events = EVENT_STRATEGY_DEFS.filter { it.name == "対角交換振り飛車" || it.name == "鬼殺し" }
+        val samples = AGAINST_FURIBISHA_DEFS.map { it.name to it.samples } + events.map { it.name to it.samples }
+        samples.forEach { (name, list) ->
+            val moves = usi("1g1f") + list.first { it.matches }.usiMoves.map(::rotated)
+            assertTrue(name in OpeningClassifier.classify(moves).white.tags, name)
+        }
+    }
+
+    @Test
+    fun 手数の上限を過ぎてから組んだ形は成立しない() {
+        fun tags(waits: Int, moves: String, start: String = "") = OpeningClassifier.classify(
+            usi(start) + List(waits) { LANCE_WAITS[it % LANCE_WAITS.size] } + usi(moves),
+        ).black.tags
+
+        val oni = "7g7f 3c3d 8i7g 8c8d 7f7e 8d8e 7g6e"
+        assertTrue("鬼殺し" in tags(2, oni))
+        assertFalse("鬼殺し" in tags(4, oni))
+        val exchange = "7g7f 3c3d 2g2f 8b4b 8h2b+ 3a2b"
+        assertTrue("対角交換振り飛車" in tags(18, exchange))
+        assertFalse("対角交換振り飛車" in tags(20, exchange))
+        val quick = "5i6h 4c4d 6h7h 3c3d 3i3h 5a6b 3h3g 6b7b 3g4f"
+        assertTrue("対振り急戦" in tags(28, quick, start = "3g3f 8b4b"))
+        assertFalse("対振り急戦" in tags(30, quick, start = "3g3f 8b4b"))
+    }
+
+    private fun rotated(move: String) = move.map {
+        when (it) {
+            in '1'..'9' -> '0' + (10 - (it - '0'))
+            in 'a'..'i' -> 'a' + ('i' - it)
+            else -> it
+        }
+    }.joinToString("")
+
+    private companion object {
+        val LANCE_WAITS = usi("1i1h 1a1b 1h1i 1b1a")
+    }
 }

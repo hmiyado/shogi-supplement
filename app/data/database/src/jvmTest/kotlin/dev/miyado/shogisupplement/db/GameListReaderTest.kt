@@ -127,7 +127,9 @@ class GameListReaderTest {
         driver.execute(null, "DROP TABLE opening_reclassify_pending", 0)
         ShogiSupplementDatabase.Schema.migrate(driver, 33, ShogiSupplementDatabase.Schema.version)
 
-        val reader = repo.gameListQueries
+        repo.gameListQueries.indexBatch()
+        assertTrue(db.gameListQueries.staleOpenings().executeAsList().isNotEmpty())
+        val reader = SqlDelightGameRepository(ShogiSupplementDatabase(driver)).gameListQueries
         ready(reader)
         assertEquals(0, db.gameListQueries.staleOpenings().executeAsList().size)
         for (id in ids) {

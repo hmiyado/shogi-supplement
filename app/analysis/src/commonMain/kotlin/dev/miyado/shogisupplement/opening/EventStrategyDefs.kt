@@ -4,8 +4,8 @@ private fun sample(label: String, moves: String, matches: Boolean) =
     OpeningSample(label, usi(moves), matches)
 
 /**
- * 出来事で判定する戦型。並び順は評価順で、前提にするタグ（横歩取り←相掛かり）や
- * 排他にするタグ（角換わり×角交換振り飛車）が先に決まっている必要がある。
+ * 出来事で判定する戦型。並び順は評価順で、排他にするタグ（角換わり×角交換振り飛車）が
+ * 先に決まっている必要がある。
  */
 val EVENT_STRATEGY_DEFS: List<EventStrategyDef> = listOf(
     EventStrategyDef(

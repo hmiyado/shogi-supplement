@@ -58,9 +58,11 @@ BEGIN
  OR (p_stats->>'blunders')::int NOT BETWEEN 0 AND sampled THEN RAISE EXCEPTION 'invalid statistics'; END IF;
  IF coalesce((p_stats->>'classifier')::int,0)<coalesce((current_row.payload->>'classifier')::int,0) THEN
    p_stats := p_stats - ARRAY['classifier','black','white'];
+ ELSIF (p_stats->>'classifier')::int>coalesce((current_row.payload->>'classifier')::int,0) THEN
+   current_row.payload := current_row.payload - ARRAY['black','white'];
  END IF;
  rev := public.next_stats_revision(p_owner);
- UPDATE public.game_stats SET revision=rev,payload=payload || jsonb_strip_nulls(p_stats)
+ UPDATE public.game_stats SET revision=rev,payload=current_row.payload || jsonb_strip_nulls(p_stats)
  WHERE user_id=p_owner AND content_hash=p_hash;
  INSERT INTO public.game_stats_receipts VALUES(p_owner,p_operation,p_hash,'complete',fingerprint,rev);
  RETURN rev;

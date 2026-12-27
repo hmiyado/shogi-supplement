@@ -48,7 +48,6 @@ class OpeningEvents private constructor(
     private val rooksHomeAtPly: Set<Int>,
     /** 双方の最初の2手。 */
     val openingMoves: Map<Side, List<ShogiMove>>,
-    /** 最初に駒が取られた手数。 */
     val firstCapturePly: Int?,
     /** 桂を7七から6五へ跳ねた手数。 */
     val sideKnightJumpPly: Map<Side, Int>,

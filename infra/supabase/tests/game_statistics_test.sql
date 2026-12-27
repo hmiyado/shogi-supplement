@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(42);
 insert into auth.users(id, instance_id, aud, role) values
  ('50000000-0000-0000-0000-000000000007','00000000-0000-0000-0000-000000000000','authenticated','authenticated');
 select is(public.admin_statistics_rollout()->>'stage','off','default off');
@@ -59,6 +59,11 @@ select is(public.save_stat_game(repeat('b',64),'60000000-0000-0000-0000-00000000
 reset role;
 select is((select payload#>>'{black,style}' from public.game_stats where user_id=auth.uid()),'new','newer classification kept');
 select is((select payload->>'matched' from public.game_stats where user_id=auth.uid()),'1','analysis still saved');
+set local role authenticated;
+select ok(public.complete_game_stats(auth.uid(),repeat('b',64),'60000000-0000-0000-0000-000000000004',
+ (public.game_stats_page(auth.uid(),8)#>>'{rows,0,revision}')::bigint,gen_random_uuid(),'{"side":"sente","rating":1500,"classifier":3,"black":null}') is not null,'newer classifier without an opening');
+reset role;
+select ok((select payload->'black' is null and payload->>'matched'='1' from public.game_stats where user_id=auth.uid()),'older opening removed');
 delete from auth.users where id=auth.uid();
 select is((select count(*) from public.game_stats_revision where user_id=auth.uid()),0::bigint,'account counter removed');
 select is((select count(*) from public.deleted_analysis_generations where user_id=auth.uid()),0::bigint,'deletion records removed');
