@@ -29,6 +29,9 @@ data class OpeningResult(val black: SideOpening, val white: SideOpening) {
  */
 object OpeningClassifier {
 
+    /** 判定結果の版。同じ手順の判定結果が変わる変更をしたら上げる（保存済みの対局の再分類に要る）。 */
+    const val VERSION = 2
+
     /** どの形にも当てはまらなかったときの値。 */
     const val UNCLASSIFIED = "未分類"
 
@@ -44,7 +47,7 @@ object OpeningClassifier {
 
     /**
      * 代表の戦型として出す順。先にあるものほど、その対局で何を指したかをよく表す。
-     * 攻めの形（棒銀・腰掛け銀など）は代表にせず、タグとしてだけ持つ。
+     * 銀の攻めの形は他の戦型と一緒に現れるため、他に代表がないときだけ選ばれる位置に置く。
      */
     val PRIMARY_STYLE_PRIORITY = listOf(
         "横歩取り", "ひねり飛車", "一手損角換わり", "角換わり", "相掛かり",
@@ -52,6 +55,10 @@ object OpeningClassifier {
         "嬉野流", "ゴキゲン中飛車", "早石田", "石田流", "ツノ銀中飛車", "中飛車", "四間飛車", "三間飛車", "向かい飛車",
         "右四間飛車", "袖飛車",
         "地下鉄飛車", "雀刺し", "右玉", "相振り飛車", "角交換振り飛車",
+        "対振り持久戦", "対角交換振り飛車", "エルモ急戦", "対振り金無双急戦", "対振り急戦",
+        "鬼殺し",
+        "棒銀", "早繰り銀", "腰掛け銀",
+        "菜々河流△4四角",
     )
 
     /** 飛車を振った筋（自分視点）と戦型名の対応。2筋（初期の筋）のままは判定しない。 */
@@ -94,7 +101,9 @@ object OpeningClassifier {
             Side.entries.forEach { side ->
                 val achievedPly = achieved.getValue(side)[def.slug] ?: return@forEach
                 val context = OpeningContext(events, rookStyles, tags, achievementPly = achievedPly)
-                if (def.conditions.all { it.holds(context, side) }) tags.getValue(side) += def.name
+                if (def.conditions.all { it.holds(context, side) }) {
+                    tags.getValue(side) += listOfNotNull(def.name, def.broaderTag)
+                }
             }
         }
 

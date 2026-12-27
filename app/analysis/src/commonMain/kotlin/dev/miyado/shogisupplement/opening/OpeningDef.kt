@@ -28,6 +28,7 @@ data class OpeningSample(val label: String, val usiMoves: List<String>, val matc
  * @param developsFrom より未発達の形。判定には使わず（それぞれ独立に成立を見る）、
  *   両方成立したときにどちらを表示するかだけを決める。
  * @param conditions 駒の配置に加えて満たす条件。判定にも資料にも同じ宣言を使う。
+ * @param broaderTag 成立したときに一緒に付ける、より広い戦型のタグ。
  */
 data class PlacementDef(
     val name: String,
@@ -39,6 +40,7 @@ data class PlacementDef(
     val plyCap: Int,
     val developsFrom: String? = null,
     val conditions: List<OpeningCondition> = emptyList(),
+    val broaderTag: String? = null,
     val source: String,
     val samples: List<OpeningSample> = emptyList(),
 )

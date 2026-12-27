@@ -279,6 +279,6 @@ val PLACEMENT_STRATEGY_DEFS: List<PlacementDef> = listOf(
             sample("成立しない近い手順", "7g7f 8c8d 6g6f 8d8e 7i6h 3c3d 6h6g 2b3c 5g5f 7a6b 3i4h 6c6d", matches = false),
         ),
     ),
-) + ADDITIONAL_STRATEGY_DEFS
+) + ADDITIONAL_STRATEGY_DEFS + AGAINST_FURIBISHA_DEFS
 
 val PLACEMENT_DEFS: List<PlacementDef> = CASTLE_DEFS + PLACEMENT_STRATEGY_DEFS

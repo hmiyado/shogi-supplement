@@ -117,14 +117,23 @@ val EVENT_STRATEGY_DEFS: List<EventStrategyDef> = listOf(
         slug = "yokofudori",
         scope = TagScope.BOTH_SIDES,
         conditions = listOf(
-            RequiresTag("相掛かり"),
             RookTookYokofu(plyCap = 30),
+            NoBishopExchangeBeforeYokofu,
+            RookPawnsPushed(plyCap = 16, gapMax = 8),
+            RooksHomeAtRookPawnPush,
+            RookPawnTraded(plyCap = 24),
+            NoSwingAfter(NoSwingAfter.Basis.ROOK_PAWN_PUSH, plies = 20),
         ),
         source = "ja.wikipedia.org/wiki/横歩取り（「15手目に△3四歩を飛車で取ってからの一連の変化」）",
         samples = listOf(
             sample(
                 "成立する手順",
                 "7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 6i7h 4a3b 2e2d 2c2d 2h2d 8e8f 8g8f 8b8f 2d3d",
+                matches = true,
+            ),
+            sample(
+                "横歩を取った直後に角を交換しても成立する",
+                "7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 6i7h 4a3b 2e2d 2c2d 2h2d 8e8f 8g8f 8b8f 2d3d 2b8h+ 7i8h",
                 matches = true,
             ),
             sample(
@@ -214,6 +223,43 @@ val EVENT_STRATEGY_DEFS: List<EventStrategyDef> = listOf(
                 "3g3f 3c3d 7g7f 4c4d 2i3g 5c5d 3i3h 6c6d 2h2i 4a3b",
                 matches = false,
             ),
+        ),
+    ),
+    EventStrategyDef(
+        name = "対角交換振り飛車",
+        slug = "tai-kakukoukan-furibisha",
+        scope = TagScope.MATCHING_SIDE,
+        conditions = listOf(BishopExchangedAnywhere(plyCap = 24), AgainstFuribisha),
+        source = "このアプリの定義（角交換のある振り飛車を相手にした居飛車側）",
+        samples = listOf(
+            sample("成立する手順", "7g7f 3c3d 2g2f 8b4b 8h2b+ 3a2b", matches = true),
+            sample("自分も振ったので成立しない", "7g7f 3c3d 2h6h 8b4b 8h2b+ 3a2b", matches = false),
+        ),
+    ),
+    EventStrategyDef(
+        name = "鬼殺し",
+        slug = "onigoroshi",
+        scope = TagScope.MATCHING_SIDE,
+        conditions = listOf(OnigoroshiJump(plyCap = 10)),
+        source = "7六歩・7七桂・7五歩から6五桂と跳ねる奇襲を指す一般的な呼び方",
+        samples = listOf(
+            sample("成立する手順", "7g7f 3c3d 8i7g 8c8d 7f7e 8d8e 7g6e", matches = true),
+            sample(
+                "角道を止めてから跳ねたので成立しない",
+                "7g7f 3c3d 8i7g 8c8d 7f7e 8d8e 6g6f 4a3b 7g6e",
+                matches = false,
+            ),
+        ),
+    ),
+    EventStrategyDef(
+        name = "菜々河流△4四角",
+        slug = "nanagawa-44kaku",
+        scope = TagScope.MATCHING_SIDE,
+        conditions = listOf(BishopToFourFourOnFourthPly),
+        source = "後手が4手目に4四角と上がる指し方の通称",
+        samples = listOf(
+            sample("成立する手順（後手に付く）", "2g2f 3c3d 2f2e 2b4d", matches = true),
+            sample("4手目が3三角なので成立しない", "2g2f 3c3d 2f2e 2b3c", matches = false),
         ),
     ),
 )

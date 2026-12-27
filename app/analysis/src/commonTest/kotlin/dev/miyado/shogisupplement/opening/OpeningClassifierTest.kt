@@ -131,7 +131,7 @@ class OpeningClassifierTest {
 
     @Test
     fun 代表の戦型は具体的なものから選ぶ() {
-        // 角換わりと棒銀が両方成立する対局では、代表は角換わり（棒銀は攻めの形なので代表にしない）。
+        // 角換わりと棒銀が両方成立する対局では、代表は角換わり（棒銀は他に代表が無いときだけ選ぶ）。
         val kakugawari = OpeningClassifier.classify(
             usi("7g7f 8c8d 2g2f 4a3b 2f2e 8d8e 8h7g 3c3d 7i6h 2b7g+ 6h7g 3a2b"),
         ).black

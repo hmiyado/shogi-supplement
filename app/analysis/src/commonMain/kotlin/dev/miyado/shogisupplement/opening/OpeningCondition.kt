@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.opening
 
+import dev.miyado.shogisupplement.board.ShogiMove
 import dev.miyado.shogisupplement.board.Side
 
 /** 条件を評価するときに見えるもの。既に決まったタグも見る（前提と排他のため）。 */
@@ -260,7 +261,56 @@ internal data object BishopPathOpenBeforeAchievement : OpeningCondition {
 internal data object UreshinoFirstMove : OpeningCondition {
     override fun describe() = "自分の最初の着手が6八銀（後手4二銀）である"
     override fun holds(context: OpeningContext, side: Side): Boolean {
-        val move = context.events.firstMoves[side] ?: return false
+        val move = context.events.openingMoves.getValue(side).firstOrNull() ?: return false
         return move.from == BfSquare(7, 9).toSquare(side) && move.to == BfSquare(6, 8).toSquare(side)
     }
 }
+
+/** 対抗形の居飛車側（相手だけが振り飛車）。 */
+internal data object AgainstFuribisha : OpeningCondition {
+    override fun describe() = "相手が振り飛車に振っていて、自分は振り飛車に振っていない"
+    override fun holds(context: OpeningContext, side: Side): Boolean =
+        context.styles.getValue(side.opponent()) in FURIBISHA_STYLE_LABELS &&
+            context.styles.getValue(side) !in FURIBISHA_STYLE_LABELS
+}
+
+internal data object NoCaptureBeforeAchievement : OpeningCondition {
+    override fun describe() = "その形が成立するまでに、どちらも駒を取っていない"
+    override fun holds(context: OpeningContext, side: Side): Boolean {
+        val achievement = context.achievementPly ?: return false
+        val capture = context.events.firstCapturePly ?: return true
+        return capture > achievement
+    }
+}
+
+internal data object NoBishopExchangeBeforeYokofu : OpeningCondition {
+    override fun describe() = "横歩を取るまでに角交換が成立していない"
+    override fun holds(context: OpeningContext, side: Side): Boolean {
+        val yokofu = context.events.yokofuPly ?: return false
+        val exchange = context.events.bishopExchangePly ?: return true
+        return exchange > yokofu
+    }
+}
+
+internal data class OnigoroshiJump(val plyCap: Int) : OpeningCondition {
+    override fun describe() =
+        "${plyCap}手以内に7五（後手3五）の歩を突き、桂を7七から6五（後手3三から4五）へ跳ねる。" +
+            "それまでに角道を止める歩（先手6六・後手4四）を突いていない"
+
+    override fun holds(context: OpeningContext, side: Side): Boolean {
+        val pawn = context.events.sideRookPawnPly[side] ?: return false
+        val knight = context.events.sideKnightJumpPly[side] ?: return false
+        val completed = maxOf(pawn, knight)
+        val closed = context.events.bishopPathClosedPly[side]
+        return completed <= plyCap && (closed == null || closed > completed)
+    }
+}
+
+internal data object BishopToFourFourOnFourthPly : OpeningCondition {
+    private val moves = listOf("3c3d", "2b4d").map(ShogiMove::fromUsi)
+    override fun describe() = "後手の2手目が3四歩、4手目が4四角である"
+    override fun holds(context: OpeningContext, side: Side): Boolean =
+        side == Side.WHITE && context.events.openingMoves.getValue(side) == moves
+}
+
+private fun Side.opponent(): Side = if (this == Side.BLACK) Side.WHITE else Side.BLACK
