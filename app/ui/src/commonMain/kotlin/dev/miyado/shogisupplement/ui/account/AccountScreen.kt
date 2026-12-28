@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.account
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import org.jetbrains.compose.resources.vectorResource
 
 import dev.miyado.shogisupplement.ui.text.UiStrings
@@ -66,6 +67,7 @@ fun AccountScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.account_section_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

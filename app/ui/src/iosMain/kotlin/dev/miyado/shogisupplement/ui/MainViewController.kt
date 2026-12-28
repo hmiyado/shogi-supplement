@@ -1,5 +1,10 @@
 package dev.miyado.shogisupplement.ui
 
+import dev.miyado.shogisupplement.ui.navigation.LocalNativeRootTabs
+import dev.miyado.shogisupplement.ui.navigation.WindowControlsMeter
+import dev.miyado.shogisupplement.ui.navigation.rootTabHostController
+import dev.miyado.shogisupplement.ui.common.thinTopBarScaffoldInsets
+import dev.miyado.shogisupplement.ui.common.LocalWindowControlsArea
 import dev.miyado.shogisupplement.repertoire.forRepertoire
 import dev.miyado.shogisupplement.ui.text.title
 
@@ -106,7 +111,6 @@ import dev.miyado.shogisupplement.ui.strength.StrengthDetailData
 import dev.miyado.shogisupplement.ui.strength.StrengthDetailViewModel
 import dev.miyado.shogisupplement.ui.common.LocalBoardBaseHeight
 import dev.miyado.shogisupplement.ui.common.LocalScaffoldContentInsets
-import dev.miyado.shogisupplement.ui.common.scaffoldContentInsets
 import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import dev.miyado.shogisupplement.ui.common.LocalWindowWidthClass
 import dev.miyado.shogisupplement.ui.common.windowWidthClassOf
@@ -146,7 +150,7 @@ import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 
 /** Supabase設定時、未同意なら他ルートを遮断し、同意処理の完了後だけホームへ進める。 */
 @OptIn(ExperimentalNativeApi::class)
-fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navigation.rootTabHostController {
+fun MainViewController(windowControlsMeter: WindowControlsMeter): UIViewController = rootTabHostController(windowControlsMeter) {
     val walkthroughTest = remember {
         if (Platform.isDebugBinary) platform.Foundation.NSProcessInfo.processInfo.arguments
             .filterIsInstance<String>().firstOrNull { it.matches(Regex("walkthrough-[A-Fa-f0-9-]{36}")) }
@@ -215,16 +219,18 @@ fun MainViewController(): UIViewController = dev.miyado.shogisupplement.ui.navig
             val windowWidthClass = with(LocalDensity.current) {
                 windowWidthClassOf(LocalWindowInfo.current.containerSize.width.toDp())
             }
+            val windowControls = LocalNativeRootTabs.current.windowControls
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 // 盤の基準はsafe areaを引いた高さ。引く前だと盤がその分だけ大きくなり画面下が入らない。
                 val boardBaseHeight = maxHeight - with(density) {
                     (contentInsets.getTop(density) + contentInsets.getBottom(density)).toDp()
-                }
+                } + windowControls.height
                 CompositionLocalProvider(
                     LocalBoardBaseHeight provides boardBaseHeight,
                     LocalScaffoldContentInsets provides contentInsets,
                     LocalWindowWidthClass provides windowWidthClass,
+                    LocalWindowControlsArea provides windowControls,
                 ) {
                     val decision = forceUpdateDecision
                     val services = supabaseServices
@@ -1224,7 +1230,7 @@ private fun IosDrillScreen(
         }
     }
 
-    Scaffold(contentWindowInsets = scaffoldContentInsets()) { padding ->
+    Scaffold(contentWindowInsets = thinTopBarScaffoldInsets()) { padding ->
         val bottomContentPadding = padding.calculateBottomPadding()
         Column(modifier = Modifier.fillMaxSize().scaffoldTopAndSides(padding)) {
             ShogiThinTopBar(title = stringResource(if (mode == DrillMode.MATE) Res.string.drill_mate_title else Res.string.drill_title), onBack = leave)

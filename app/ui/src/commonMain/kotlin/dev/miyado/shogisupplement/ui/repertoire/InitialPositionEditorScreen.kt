@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.repertoire
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import org.jetbrains.compose.resources.stringResource
 
 import org.jetbrains.compose.resources.vectorResource
@@ -112,6 +113,7 @@ fun InitialPositionEditorScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(labelInitialPositionCreate) },
                 actions = { TextButton(onClick = { flip = !flip }) { Text(labelBoardFlip) } },
                 navigationIcon = { IconButton(onClick = onClose) { Icon(vectorResource(Res.drawable.ic_auto_mirrored_filled_arrow_back), labelBack) } },

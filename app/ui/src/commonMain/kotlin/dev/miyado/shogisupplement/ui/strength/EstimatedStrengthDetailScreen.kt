@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.strength
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import androidx.compose.ui.platform.testTag
 import dev.miyado.shogisupplement.ui.common.CompactSelector
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,6 +84,7 @@ fun EstimatedStrengthDetailScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.strength_detail_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
