@@ -488,10 +488,6 @@ class SqlDelightGameRepository(private val database: ShogiSupplementDatabase) : 
     override fun setStatisticsMode(owner: String, mode: String) {
         stats.setMode(owner, mode)
     }
-    override fun statisticsConfirmed(owner: String) = stats.confirmed(owner).executeAsOneOrNull() == 1L
-    override fun confirmStatisticsMode(owner: String) {
-        stats.confirmMode(owner)
-    }
     override fun statsBase(gameId: Long, owner: String, generation: String) =
         stats.base(gameId, owner, generation).executeAsOneOrNull()?.let { it.revision to (it.use_remote == 1L) }
 

@@ -8,8 +8,6 @@ interface GameRepository {
 
     fun statisticsMode(owner: String): String? = null
     fun setStatisticsMode(owner: String, mode: String) = Unit
-    fun statisticsConfirmed(owner: String): Boolean = false
-    fun confirmStatisticsMode(owner: String) = Unit
     fun statsBase(gameId: Long, owner: String, generation: String): Pair<Long?, Boolean>? = null
     fun chooseStatistics(gameId: Long, owner: String, generation: String, remote: StatsChange, local: Boolean): Boolean = false
     fun statisticsOwners(gameId: Long): Set<String> = emptySet()

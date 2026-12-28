@@ -20,7 +20,12 @@ class FakeUploadRepository(
     override suspend fun statisticsStage(owner: String): String? = stage
 
     override suspend fun statisticsPage(owner: String, after: Long) =
-        dev.miyado.shogisupplement.db.StatsPage(after, emptyList())
+        dev.miyado.shogisupplement.db.StatsPage(
+            maxOf(after, statistics.maxOfOrNull { it.revision } ?: after),
+            statistics.filter { it.revision > after },
+        )
+
+    var statistics = emptyList<dev.miyado.shogisupplement.db.StatsChange>()
 
     var remoteState: UploadRepository.AnalysisRemoteState? = UploadRepository.AnalysisRemoteState(null, false)
     var analysisOutcome: UploadRepository.AnalysisUploadOutcome? = null
