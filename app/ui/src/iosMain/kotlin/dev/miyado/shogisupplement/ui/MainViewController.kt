@@ -134,9 +134,11 @@ import platform.LinkPresentation.LPLinkMetadata
 import platform.UIKit.UIWindowScene
 import platform.UIKit.UIWindow
 import platform.UIKit.UIViewController
+import platform.UIKit.popoverPresentationController
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.UIKit.UIGraphicsBeginImageContextWithOptions
 import platform.UIKit.UIGraphicsEndImageContext
@@ -1548,14 +1550,17 @@ private fun shareCurrentScreen(title: String, url: String? = null) {
     UIGraphicsEndImageContext()
     if (image == null) return
     val presenter = window.rootViewController ?: return
-    presenter.presentViewController(
-        UIActivityViewController(
-            activityItems = listOfNotNull(ScreenshotActivityItemSource(image, title), url?.let { NSURL.URLWithString(it) }),
-            applicationActivities = null,
-        ),
-        animated = true,
-        completion = null,
+    val activity = UIActivityViewController(
+        activityItems = listOfNotNull(ScreenshotActivityItemSource(image, title), url?.let { NSURL.URLWithString(it) }),
+        applicationActivities = null,
     )
+    // iPadではポップオーバーになり、表示位置がないとUIKitが例外で落とす。
+    activity.popoverPresentationController?.apply {
+        sourceView = view
+        sourceRect = size.useContents { CGRectMake(width / 2, height / 2, 0.0, 0.0) }
+        permittedArrowDirections = 0uL
+    }
+    presenter.presentViewController(activity, animated = true, completion = null)
 }
 
 private class ScreenshotActivityItemSource(

@@ -60,7 +60,10 @@ internal class NativeRootTabs {
             child.tabBarItem.title = titles[index]
         }
         controller.selectedIndex = selected.ordinal.toULong()
-        controller.tabBar.tintColor = UIColor(red = tint.red.toDouble(), green = tint.green.toDouble(), blue = tint.blue.toDouble(), alpha = 1.0)
+        val tintColor = UIColor(red = tint.red.toDouble(), green = tint.green.toDouble(), blue = tint.blue.toDouble(), alpha = 1.0)
+        controller.tabBar.tintColor = tintColor
+        // iPadの上部タブはtabBarの色を引き継がない。
+        controller.view.tintColor = tintColor
         controller.parentViewController?.view?.setNeedsLayout()
     }
 }
@@ -80,7 +83,8 @@ private class NativeTabTouchView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)
         val target = super.hitTest(point, withEvent) ?: return null
         var ancestor: UIView? = target
         while (ancestor != null && ancestor !== this) {
-            if (ancestor is UIControl) return target
+            // iPadの上部タブの項目はUIControlではなくセルで組まれている。
+            if (ancestor is UIControl || ancestor is UICollectionViewCell) return target
             ancestor = ancestor.superview
         }
         return null
@@ -113,12 +117,20 @@ private class RootTabHostController(
         compose.view.setFrame(view.bounds)
         // Duoの縦型バーは96ptを超えるため、ネイティブコンテナを下端だけに閉じ込めない。
         view.bounds.useContents {
-            tabTouchView.setFrame(CGRectMake(0.0, 0.0, (size.width - RootTabActionWidthPoints).coerceAtLeast(0.0), size.height))
+            val actionWidth = if (showsTabsAtTop()) 0 else RootTabActionWidthPoints
+            tabTouchView.setFrame(CGRectMake(0.0, 0.0, (size.width - actionWidth).coerceAtLeast(0.0), size.height))
         }
         tabs.view.setFrame(tabTouchView.bounds)
         tabs.view.layoutIfNeeded()
         updateComposeInsets()
     }
+
+    /** 上部タブは右下の追加ボタンと重ならないため、全幅の中央に置ける。 */
+    private fun showsTabsAtTop(): Boolean =
+        traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
+            traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular &&
+            NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 18 }
+
     private fun updateComposeInsets() {
         val insets = if (tabs.view.hidden || tabs.viewControllers.isNullOrEmpty()) {
             HorizontalInsets(0.0, 0.0)
