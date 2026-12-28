@@ -3,13 +3,14 @@ require "fileutils"
 
 module StoreScreenshotUpload
   DUO_SCENES = %w[01_report_graph 02_blunder_list 03_drill_question 04_home 05_drill_result].freeze
+  IPAD_SCENES = (DUO_SCENES + %w[06_home_dark]).freeze
   DISPLAY_TYPE = Spaceship::ConnectAPI::AppScreenshotSet::DisplayType
 
   def self.plan(project_dir: File.expand_path("..", __dir__))
     normal_root = File.join(project_dir, "fastlane/screenshots")
     normal = Dir.glob(File.join(normal_root, "*", "*.png")).sort.map do |path|
       image = Deliver::AppScreenshot.new(path, File.basename(File.dirname(path)))
-      raise "Unsupported standard screenshot: #{path}" if image.display_type.nil? || image.display_type == DISPLAY_TYPE::APP_IPHONE_DUO
+      raise "Unsupported standard screenshot: #{path}" if image.display_type.nil? || [DISPLAY_TYPE::APP_IPHONE_DUO, DISPLAY_TYPE::APP_IPAD_PRO_3GEN_129].include?(image.display_type)
       image
     end
     raise "No standard screenshots found" if normal.empty?
@@ -25,7 +26,16 @@ module StoreScreenshotUpload
         end
       end
     end
-    images = normal + duo
+    ipad = normal.map(&:language).uniq.flat_map do |language|
+      IPAD_SCENES.map do |scene|
+        path = File.join(project_dir, "fastlane/ipad_screenshots", language, "#{scene}_ipad.png")
+        raise "Missing iPad screenshot: #{path}" unless File.file?(path)
+        image = Deliver::AppScreenshot.new(path, language)
+        raise "Unexpected iPad screenshot dimensions: #{path}" unless image.display_type == DISPLAY_TYPE::APP_IPAD_PRO_3GEN_129
+        image
+      end
+    end
+    images = normal + duo + ipad
     # 内外は同じ表示区分に入るため、合計でも上限10枚を超えないようにする。
     images.group_by { |image| [image.language, image.display_type] }.each do |group, screenshots|
       raise "More than 10 screenshots for #{group.join('/')}" if screenshots.length > 10

@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -97,26 +99,20 @@ class StoreImageTest {
         val source = ImageIO.read(File(path))
         finalizeImage(source, File(path), OutputWidthPx, OutputHeightPx)
         finalizeImage(source, File("../iosApp/fastlane/screenshots/ja/${fileName}_6.5.png"), 1284, 2778)
-        captureDuo(fileName, caption, inner = false, screen)
-        captureDuo(fileName, caption, inner = true, screen)
+        FramedDisplay.entries.forEach { captureFramed(fileName, caption, it, screen) }
     }
 
-    private fun captureDuo(fileName: String, caption: String, inner: Boolean, screen: @Composable () -> Unit) {
+    private fun captureFramed(fileName: String, caption: String, display: FramedDisplay, screen: @Composable () -> Unit) {
         val night = if (fileName == "06_home_dark") "-night" else "-notnight"
-        val canvasWidth = if (inner) 1084 else 652
-        val canvasHeight = if (inner) 763 else 949
-        RuntimeEnvironment.setQualifiers("w${canvasWidth}dp-h${canvasHeight}dp$night-xxhdpi")
-        val suffix = if (inner) "inner" else "outer"
-        val file = File("../iosApp/fastlane/duo_screenshots/ja/${fileName}_duo_$suffix.png")
+        RuntimeEnvironment.setQualifiers("w${display.canvasWidthDp}dp-h${display.canvasHeightDp}dp$night-xxhdpi")
+        val file = File("../iosApp/fastlane/${display.directory}/ja/${fileName}_${display.suffix}.png")
         checkNotNull(file.parentFile).mkdirs()
         captureRoboImage(filePath = file.path, roborazziOptions = storeRoborazziOptions) {
-            DuoStoreCard(caption, inner, screen)
+            FramedStoreCard(caption, display, screen)
         }
         val source = ImageIO.read(file)
-        val width = if (inner) 2853 else 1398
-        val height = if (inner) 2007 else 2034
-        check(source.width >= width && source.height >= height) { "Store images must not be upscaled" }
-        finalizeImage(source, file, width, height)
+        check(source.width >= display.outputWidthPx && source.height >= display.outputHeightPx) { "Store images must not be upscaled" }
+        finalizeImage(source, file, display.outputWidthPx, display.outputHeightPx)
     }
 
     /**
@@ -359,37 +355,65 @@ private fun StoreCard(caption: String, screen: @Composable () -> Unit) {
     }
 }
 
-/** Duo用の台紙。内側は画面を約77%の面積で表示し、OSの装飾は追加しない。 */
+/** 画面全体を台紙に載せる表示枠。端末の見た目や寸法の違いはここだけで持つ。 */
+private enum class FramedDisplay(
+    val directory: String,
+    val suffix: String,
+    val canvasWidthDp: Int,
+    val canvasHeightDp: Int,
+    val outputWidthPx: Int,
+    val outputHeightPx: Int,
+    val appWidth: Dp,
+    val appHeight: Dp,
+    val captionTop: Dp,
+    val captionSize: TextUnit,
+    val captionLineHeight: TextUnit,
+    val deviceTop: Dp,
+    val singleLineCaption: Boolean,
+) {
+    DUO_OUTER(
+        "duo_screenshots", "duo_outer", 652, 949, 1398, 2034,
+        466.dp, 466.dp * (2034f / 1398f), 36.dp, 54.sp, 76.sp, 210.dp, singleLineCaption = false,
+    ),
+    DUO_INNER(
+        "duo_screenshots", "duo_inner", 1084, 763, 2853, 2007,
+        950.dp, 950.dp * (2007f / 2853f), 12.dp, 42.sp, 54.sp, 76.dp, singleLineCaption = true,
+    ),
+    IPAD(
+        "ipad_screenshots", "ipad", 1320, 990, 2752, 2064,
+        1210.dp, 834.dp, 28.dp, 54.sp, 70.sp, 120.dp, singleLineCaption = true,
+    ),
+}
+
+/** 画面の面積を優先し、OSの装飾は追加しない。 */
 @Composable
-private fun DuoStoreCard(caption: String, inner: Boolean, screen: @Composable () -> Unit) {
-    val appWidth = if (inner) 950.dp else 466.dp
-    val appHeight = if (inner) appWidth * (2007f / 2853f) else appWidth * (2034f / 1398f)
+private fun FramedStoreCard(caption: String, display: FramedDisplay, screen: @Composable () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(
             Brush.linearGradient(listOf(LightBg, LightPrimarySoft), Offset.Zero, Offset.Infinite),
         ),
     ) {
         Text(
-            text = if (inner) caption.replace("\n", "") else caption,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = if (inner) 12.dp else 36.dp),
+            text = if (display.singleLineCaption) caption.replace("\n", "") else caption,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = display.captionTop),
             style = TextStyle(
                 fontFamily = ShipporiMinchoFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (inner) 42.sp else 54.sp,
-                lineHeight = if (inner) 54.sp else 76.sp,
+                fontSize = display.captionSize,
+                lineHeight = display.captionLineHeight,
                 textAlign = TextAlign.Center,
                 color = LightInk,
             ),
         )
         Box(
             Modifier.align(Alignment.TopCenter)
-                .offset(y = if (inner) 76.dp else 210.dp)
+                .offset(y = display.deviceTop)
                 .shadow(12.dp, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(LightSurface)
                 .padding(6.dp),
         ) {
-            Box(Modifier.requiredSize(appWidth, appHeight).clip(RoundedCornerShape(10.dp))) {
+            Box(Modifier.requiredSize(display.appWidth, display.appHeight).clip(RoundedCornerShape(10.dp))) {
                 ShogiTheme { Surface { screen() } }
             }
         }

@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.transfercode
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import org.jetbrains.compose.resources.vectorResource
 
 import dev.miyado.shogisupplement.ui.text.UiStrings
@@ -86,6 +87,7 @@ fun TransferCodeScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.transfer_code_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

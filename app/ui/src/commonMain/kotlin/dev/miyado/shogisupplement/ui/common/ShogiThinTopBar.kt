@@ -36,7 +36,7 @@ fun ShogiThinTopBar(
         modifier = modifier
             .fillMaxWidth()
             .height(32.dp)
-            .padding(horizontal = 4.dp),
+            .padding(start = 4.dp + LocalWindowControlsArea.current.width, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {

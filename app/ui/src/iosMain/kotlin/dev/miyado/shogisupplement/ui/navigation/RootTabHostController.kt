@@ -1,5 +1,10 @@
 package dev.miyado.shogisupplement.ui.navigation
 
+import dev.miyado.shogisupplement.ui.common.WindowControlsArea
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -17,6 +22,16 @@ import platform.darwin.NSObject
 
 internal const val RootTabActionWidthPoints = 72
 
+/**
+ * ウィンドウ操作ボタンの範囲（pt）を測る。実装はSwift側に置く。
+ * UIViewLayoutRegionはiOS 26以降のクラスで、Kotlin/Nativeから参照すると強参照になり、
+ * それより古いiOSではアプリが起動できない。
+ */
+interface WindowControlsMeter {
+    fun width(view: UIView): Double
+    fun height(view: UIView): Double
+}
+
 internal val LocalNativeRootTabs = staticCompositionLocalOf<NativeRootTabs> {
     error("Native root tab host is required")
 }
@@ -24,6 +39,8 @@ internal val LocalNativeRootTabs = staticCompositionLocalOf<NativeRootTabs> {
 @OptIn(ExperimentalForeignApi::class)
 internal class NativeRootTabs {
     var onSelect: ((RootTab) -> Unit)? = null
+    var windowControls by mutableStateOf(WindowControlsArea(0.dp, 0.dp))
+        internal set
     private val delegate = object : NSObject(), UITabBarControllerDelegateProtocol {
         override fun tabBarController(tabBarController: UITabBarController, didSelectViewController: UIViewController) {
             RootTab.entries.getOrNull(tabBarController.selectedIndex.toInt())?.let { onSelect?.invoke(it) }
@@ -60,18 +77,24 @@ internal class NativeRootTabs {
             child.tabBarItem.title = titles[index]
         }
         controller.selectedIndex = selected.ordinal.toULong()
-        controller.tabBar.tintColor = UIColor(red = tint.red.toDouble(), green = tint.green.toDouble(), blue = tint.blue.toDouble(), alpha = 1.0)
+        val tintColor = UIColor(red = tint.red.toDouble(), green = tint.green.toDouble(), blue = tint.blue.toDouble(), alpha = 1.0)
+        controller.tabBar.tintColor = tintColor
+        // iPadの上部タブはtabBarの色を引き継がない。
+        controller.view.tintColor = tintColor
         controller.parentViewController?.view?.setNeedsLayout()
     }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-internal fun rootTabHostController(content: @Composable () -> Unit): UIViewController {
+internal fun rootTabHostController(
+    windowControlsMeter: WindowControlsMeter,
+    content: @Composable () -> Unit,
+): UIViewController {
     val tabs = NativeRootTabs()
     val compose = ComposeUIViewController {
         CompositionLocalProvider(LocalNativeRootTabs provides tabs) { content() }
     }
-    return RootTabHostController(compose, tabs.controller)
+    return RootTabHostController(compose, tabs, windowControlsMeter)
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -80,7 +103,8 @@ private class NativeTabTouchView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)
         val target = super.hitTest(point, withEvent) ?: return null
         var ancestor: UIView? = target
         while (ancestor != null && ancestor !== this) {
-            if (ancestor is UIControl) return target
+            // iPadの上部タブの項目はUIControlではなくセルで組まれている。
+            if (ancestor is UIControl || ancestor is UICollectionViewCell) return target
             ancestor = ancestor.superview
         }
         return null
@@ -90,8 +114,10 @@ private class NativeTabTouchView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)
 @OptIn(ExperimentalForeignApi::class)
 private class RootTabHostController(
     private val compose: UIViewController,
-    private val tabs: UITabBarController,
+    private val host: NativeRootTabs,
+    private val windowControlsMeter: WindowControlsMeter,
 ) : UIViewController(nibName = null, bundle = null) {
+    private val tabs = host.controller
     private val tabTouchView = NativeTabTouchView()
     private var appliedInsets: HorizontalInsets? = null
 
@@ -111,14 +137,23 @@ private class RootTabHostController(
     override fun viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         compose.view.setFrame(view.bounds)
+        host.windowControls = WindowControlsArea(windowControlsMeter.width(view).dp, windowControlsMeter.height(view).dp)
         // Duoの縦型バーは96ptを超えるため、ネイティブコンテナを下端だけに閉じ込めない。
         view.bounds.useContents {
-            tabTouchView.setFrame(CGRectMake(0.0, 0.0, (size.width - RootTabActionWidthPoints).coerceAtLeast(0.0), size.height))
+            val actionWidth = if (showsTabsAtTop()) 0 else RootTabActionWidthPoints
+            tabTouchView.setFrame(CGRectMake(0.0, 0.0, (size.width - actionWidth).coerceAtLeast(0.0), size.height))
         }
         tabs.view.setFrame(tabTouchView.bounds)
         tabs.view.layoutIfNeeded()
         updateComposeInsets()
     }
+
+    /** 上部タブは右下の追加ボタンと重ならないため、全幅の中央に置ける。 */
+    private fun showsTabsAtTop(): Boolean =
+        traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
+            traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular &&
+            NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion >= 18 }
+
     private fun updateComposeInsets() {
         val insets = if (tabs.view.hidden || tabs.viewControllers.isNullOrEmpty()) {
             HorizontalInsets(0.0, 0.0)

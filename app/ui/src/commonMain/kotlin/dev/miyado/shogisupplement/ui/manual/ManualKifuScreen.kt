@@ -1,6 +1,7 @@
 package dev.miyado.shogisupplement.ui.manual
 
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import org.jetbrains.compose.resources.vectorResource
 
 import org.jetbrains.compose.resources.stringResource
@@ -186,6 +187,7 @@ fun ManualKifuScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.manual_kifu_title)) },
                 navigationIcon = {
                     IconButton(onClick = ::closeOrConfirm) {
@@ -408,6 +410,7 @@ private fun ManualGameInfoScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.manual_kifu_info_title)) },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(vectorResource(Res.drawable.ic_auto_mirrored_filled_arrow_back), contentDescription = stringResource(Res.string.back)) } },
                 actions = { TextButton(onClick = onDone) { Text(stringResource(Res.string.done)) } },
