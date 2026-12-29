@@ -9,7 +9,6 @@ import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** ワーカーが受け取った、利用中のアプリ版の記録。 */
 interface AppUsageRepository {
     suspend fun record(userId: String, platform: String, build: Int)
 }

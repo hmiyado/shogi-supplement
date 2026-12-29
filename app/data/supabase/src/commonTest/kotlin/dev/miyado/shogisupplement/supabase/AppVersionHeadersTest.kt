@@ -30,5 +30,6 @@ class AppVersionHeadersTest {
         assertEquals(listOf("ios-dev"), headers.getAll(ApiHeaders.APP_PLATFORM))
         assertEquals(listOf("28"), headers.getAll(ApiHeaders.APP_BUILD))
         assertEquals("key", headers["apikey"])
+        assertEquals("Bearer key", headers["Authorization"])
     }
 }

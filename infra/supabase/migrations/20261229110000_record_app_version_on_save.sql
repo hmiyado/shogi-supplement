@@ -3,8 +3,10 @@
 --
 -- Why not 引数で受け取る: 版を送らない配布済みのアプリも同じRPCを呼ぶため、
 -- 署名を変えずにヘッダの有無で区別する。
+--
+-- Why not 既定の待ち時間: statement_timeout による中断は when others で捕まらず、保存まで失敗する。
 create function public.record_app_version(p_user uuid) returns void
-language plpgsql set search_path = '' as $$
+language plpgsql set search_path = '' set lock_timeout = '500ms' as $$
 declare
   headers jsonb;
   platform_name text;
