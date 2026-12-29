@@ -36,38 +36,33 @@ class UploadOrchestrator(
     private val uploadMutex = Mutex()
 
     private val statsMutex = Mutex()
-    sealed interface Prompt {
-        val owner: String
-        data class Notice(override val owner: String) : Prompt
-        data class Conflict(
-            override val owner: String,
-            val gameId: Long,
-            val name: String,
-            val generation: String,
-            val remote: dev.miyado.shogisupplement.db.StatsChange,
-        ) : Prompt
-    }
+    data class Conflict(
+        val owner: String,
+        val gameId: Long,
+        val name: String,
+        val generation: String,
+        val remote: dev.miyado.shogisupplement.db.StatsChange,
+    )
 
-    private val prompt = kotlinx.coroutines.flow.MutableStateFlow<Prompt?>(null)
-    val statisticsPrompt: kotlinx.coroutines.flow.StateFlow<Prompt?> get() = prompt
-    private val deferred = mutableSetOf<Prompt>()
-    private val waiting = mutableMapOf<Long, String>()
+    private val conflict = kotlinx.coroutines.flow.MutableStateFlow<Conflict?>(null)
+    val statisticsConflict: kotlinx.coroutines.flow.StateFlow<Conflict?> get() = conflict
+    private val deferred = mutableSetOf<Conflict>()
     val statisticsOwner get() = authRepository.currentUser.value?.id
 
     @OptIn(ExperimentalUuidApi::class)
     suspend fun syncStatistics(): Boolean = statsMutex.withLock {
         val owner = statisticsOwner
         try {
-            if (prompt.value?.owner != owner) prompt.value = null
+            if (conflict.value?.owner != owner) conflict.value = null
             // Why not 未ログインなら消す: 保存済みセッションの読み込み中や更新失敗でもnullになり、
-            // 本人が確認した記録まで失う。
+            // 本人の同期済みの統計まで失う。
             if (owner == null) return@withLock true
             deferred.removeAll { it.owner != owner }
             dbRepository.clearOtherStatistics(owner)
             val stage = uploadRepository.statisticsStage(owner) ?: return@withLock false
             check(statisticsOwner == owner)
             dbRepository.setStatisticsMode(owner, stage)
-            if (stage != "write") prompt.value = null
+            if (stage != "write") conflict.value = null
             if (stage == "off") return@withLock true
             suspend fun pull() {
                 val previous = dbRepository.statisticsCursor(owner)
@@ -83,10 +78,6 @@ class UploadOrchestrator(
                 dbRepository.commitStatistics(owner, previous, delta.latest, staged + delta.rows)
             }
             pull()
-            if (stage == "write" && !dbRepository.statisticsConfirmed(owner)) {
-                prompt.value = Prompt.Notice(owner).takeUnless { it in deferred }
-                return@withLock true
-            }
             if (stage == "write" && settingsRepository.getAutoUpload()) {
                 val incomplete = dbRepository.remoteStatistics(owner).filter {
                     it.generation != null && it.payload?.method == 0
@@ -108,7 +99,7 @@ class UploadOrchestrator(
             }
             if (stage == "write") {
                 val rows = dbRepository.remoteStatistics(owner).associateBy { it.hash }
-                prompt.value = dbRepository.localStatistics(owner).firstNotNullOfOrNull { local ->
+                conflict.value = dbRepository.localStatistics(owner).firstNotNullOfOrNull { local ->
                     val generation = local.generation
                     val row = rows[local.hash]
                     if (!local.pending || generation == null || row?.payload == null ||
@@ -116,7 +107,7 @@ class UploadOrchestrator(
                         (local.base == row.generation && local.expectedRevision == row.revision)
                     ) return@firstNotNullOfOrNull null
                     val game = dbRepository.getGameById(local.id) ?: return@firstNotNullOfOrNull null
-                    Prompt.Conflict(owner, local.id, game.fileName, generation, row).takeUnless { it in deferred }
+                    Conflict(owner, local.id, game.fileName, generation, row).takeUnless { it in deferred }
                 }
             }
             true
@@ -127,29 +118,18 @@ class UploadOrchestrator(
         }
     }
 
-    suspend fun answerPrompt(shown: Prompt, local: Boolean?) {
-        val retry = uploadMutex.withLock {
+    suspend fun answerConflict(shown: Conflict, local: Boolean?) {
+        val accepted = uploadMutex.withLock {
             statsMutex.withLock {
-                if (shown.owner != statisticsOwner || !prompt.compareAndSet(shown, null)) return
+                if (shown.owner != statisticsOwner || !conflict.compareAndSet(shown, null)) return
                 if (local == null) {
                     deferred.add(shown)
                     return
                 }
-                when (shown) {
-                    is Prompt.Notice -> {
-                        dbRepository.confirmStatisticsMode(shown.owner)
-                        waiting.filterValues { it == shown.owner }.keys.toList().also { waiting.clear() }
-                    }
-                    is Prompt.Conflict -> {
-                        val accepted = dbRepository.chooseStatistics(
-                            shown.gameId, shown.owner, shown.generation, shown.remote, local,
-                        )
-                        if (accepted && local) listOf(shown.gameId) else emptyList()
-                    }
-                }
+                dbRepository.chooseStatistics(shown.gameId, shown.owner, shown.generation, shown.remote, local)
             }
         }
-        for (id in retry) uploadForOwner(id, shown.owner)
+        if (accepted && local == true) uploadForOwner(shown.gameId, shown.owner)
     }
 
     override suspend fun syncPendingAttempts() = maybeAutoUploadDrillAttempts()
@@ -179,13 +159,6 @@ class UploadOrchestrator(
                 throw cancel
             } catch (_: Exception) {
                 null
-            }
-            if (stage == "write" && !dbRepository.statisticsConfirmed(user.id)) {
-                waiting[gameId] = user.id
-                statsMutex.withLock {
-                    prompt.value = Prompt.Notice(user.id).takeUnless { it in deferred }
-                }
-                return@withLock UploadResult.Failure("同期の確認を待っています")
             }
             if (dbRepository.statsBase(gameId, user.id, generation)?.second == true) {
                 return@withLock UploadResult.Duplicate

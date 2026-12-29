@@ -144,14 +144,7 @@ mode:
 SELECT mode FROM stats_mode WHERE owner=?;
 
 setMode:
-INSERT OR REPLACE INTO stats_mode(owner,mode,confirmed)
-VALUES (:owner,:mode,coalesce((SELECT confirmed FROM stats_mode WHERE owner=:owner),0));
-
-confirmed:
-SELECT confirmed FROM stats_mode WHERE owner=?;
-
-confirmMode:
-UPDATE stats_mode SET confirmed=1 WHERE owner=?;
+INSERT OR REPLACE INTO stats_mode(owner,mode) VALUES (?,?);
 
 base:
 SELECT revision,use_remote FROM stats_write_base WHERE game_id=? AND owner=? AND generation=?;

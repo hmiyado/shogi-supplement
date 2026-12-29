@@ -8,11 +8,13 @@ import dev.miyado.shogisupplement.auth.FakeAuthRepository
 import dev.miyado.shogisupplement.classify.ClassificationResult
 import dev.miyado.shogisupplement.db.DrillRepository
 import dev.miyado.shogisupplement.db.GameRepository
+import dev.miyado.shogisupplement.db.GameStats
 import dev.miyado.shogisupplement.db.SettingsRepository
 import dev.miyado.shogisupplement.db.ShogiSupplementDatabase
 import dev.miyado.shogisupplement.db.SqlDelightDrillRepository
 import dev.miyado.shogisupplement.db.SqlDelightGameRepository
 import dev.miyado.shogisupplement.db.SqlDelightSettingsRepository
+import dev.miyado.shogisupplement.db.StatsChange
 import dev.miyado.shogisupplement.judge.Judgement
 import dev.miyado.shogisupplement.judge.VerdictKind
 import dev.miyado.shogisupplement.pipeline.BlunderReport
@@ -37,25 +39,83 @@ class UploadOrchestratorTest {
     }
 
     @Test
-    fun `ログイン情報を読み終える前に同期しても確認済みの案内を出し直さない`() = runTest {
+    fun `保存段階のアカウントは確認の操作なしで解析結果を送信できる`() = runTest {
+        for (syncFirst in listOf(true, false)) {
+            val built = buildOrchestrator()
+            built.upload.stage = "write"
+            val id = saveGame(built.game)
+            if (syncFirst) assertTrue(built.orchestrator.syncStatistics())
+
+            assertEquals(UploadResult.Success, built.orchestrator.uploadGame(id))
+
+            assertEquals("write", built.upload.analysisTargets.single().stage)
+            assertNull(built.orchestrator.statisticsConflict.value)
+        }
+    }
+
+    @Test
+    fun `ログイン情報を読み終える前に同期しても同期済みの統計を消さない`() = runTest {
         val auth = FakeAuthRepository(initialUser = AuthUser("owner"))
         val built = buildOrchestrator(auth = auth)
         built.upload.stage = "write"
-        built.orchestrator.syncStatistics()
-        val notice = built.orchestrator.statisticsPrompt.value
-        assertEquals(UploadOrchestrator.Prompt.Notice("owner"), notice)
-        built.orchestrator.answerPrompt(notice!!, true)
+        built.upload.statistics = listOf(StatsChange("a", 3, "remote", GameStats()))
+        assertTrue(built.orchestrator.syncStatistics())
 
         auth.signOut()
         built.orchestrator.syncStatistics()
-        auth.restore(AuthUser("owner"))
-        built.orchestrator.syncStatistics()
-        assertNull(built.orchestrator.statisticsPrompt.value)
+        assertEquals(listOf("a"), built.game.remoteStatistics("owner").map { it.hash })
 
         auth.restore(AuthUser("another"))
         built.orchestrator.syncStatistics()
-        assertEquals(UploadOrchestrator.Prompt.Notice("another"), built.orchestrator.statisticsPrompt.value)
-        assertTrue(!built.game.statisticsConfirmed("owner"))
+        assertTrue(built.game.remoteStatistics("owner").isEmpty())
+    }
+
+    @Test
+    fun `解析結果の競合は選ぶまで知らせ端末の結果を選ぶと送信する`() = runTest {
+        val built = buildOrchestrator()
+        built.upload.stage = "write"
+        val id = saveGame(built.game)
+        built.upload.statistics = listOf(StatsChange("hash-test", 3, "remote", GameStats()))
+
+        built.orchestrator.syncStatistics()
+        val conflict = built.orchestrator.statisticsConflict.value
+        assertEquals(id, conflict?.gameId)
+        built.orchestrator.answerConflict(conflict!!, true)
+
+        assertNull(built.orchestrator.statisticsConflict.value)
+        assertEquals("remote", built.upload.analysisTargets.single().expectedGeneration)
+        assertNotNull(built.game.getGameById(id)?.uploadedAt)
+    }
+
+    @Test
+    fun `競合でサーバーの結果を選ぶと送信せず再び知らせない`() = runTest {
+        val built = buildOrchestrator()
+        built.upload.stage = "write"
+        val id = saveGame(built.game)
+        built.upload.statistics = listOf(StatsChange("hash-test", 3, "remote", GameStats()))
+        built.orchestrator.syncStatistics()
+
+        built.orchestrator.answerConflict(built.orchestrator.statisticsConflict.value!!, false)
+        built.orchestrator.syncStatistics()
+
+        assertNull(built.orchestrator.statisticsConflict.value)
+        assertEquals(UploadResult.Duplicate, built.orchestrator.uploadGame(id))
+        assertTrue(built.upload.analysisTargets.isEmpty())
+    }
+
+    @Test
+    fun `競合の選択を後回しにすると次の同期では知らせない`() = runTest {
+        val built = buildOrchestrator()
+        built.upload.stage = "write"
+        saveGame(built.game)
+        built.upload.statistics = listOf(StatsChange("hash-test", 3, "remote", GameStats()))
+        built.orchestrator.syncStatistics()
+
+        built.orchestrator.answerConflict(built.orchestrator.statisticsConflict.value!!, null)
+        built.orchestrator.syncStatistics()
+
+        assertNull(built.orchestrator.statisticsConflict.value)
+        assertTrue(built.upload.analysisTargets.isEmpty())
     }
 
     @Test
