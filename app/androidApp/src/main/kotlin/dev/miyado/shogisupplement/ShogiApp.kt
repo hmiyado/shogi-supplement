@@ -17,6 +17,7 @@ import dev.miyado.shogisupplement.policy.ForceUpdatePolicyChecker
 import dev.miyado.shogisupplement.policy.SupabasePolicyRepository
 import dev.miyado.shogisupplement.policy.currentBuildNumber
 import dev.miyado.shogisupplement.policy.resolvePolicyPlatform
+import dev.miyado.shogisupplement.supabase.sendAppVersion
 import dev.miyado.shogisupplement.upload.SupabaseUploadRepository
 import dev.miyado.shogisupplement.upload.UploadOrchestrator
 import dev.miyado.shogisupplement.upload.UploadRepository
@@ -46,6 +47,7 @@ class ShogiApp : Application() {
         ) {
             install(Auth)
             install(Postgrest)
+            sendAppVersion(policyPlatform)
         }
     }
 
