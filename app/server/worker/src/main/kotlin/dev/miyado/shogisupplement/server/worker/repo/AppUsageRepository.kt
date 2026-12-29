@@ -9,10 +9,6 @@ import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * 利用中のアプリ版の記録。どの版がどれだけ使われているかを知る唯一の経路
- * （Supabaseへの直接リクエストにはワーカー宛てのヘッダが乗らない）。
- */
 interface AppUsageRepository {
     suspend fun record(userId: String, platform: String, build: Int)
 }
