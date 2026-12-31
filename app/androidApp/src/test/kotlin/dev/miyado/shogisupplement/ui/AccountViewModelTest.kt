@@ -118,6 +118,15 @@ class AccountViewModelTest {
     }
 
     @Test
+    fun signInAnonymously_afterDeclining_keepsTermsAccepted() {
+        val repos = createDb()
+        repos.settings.saveAccountDeclined(true)
+        buildVm(repos = repos).signInAnonymously()
+        assertEquals(false, repos.settings.isAccountDeclined())
+        assertTrue(repos.settings.getConsentAcceptedAt() != null)
+    }
+
+    @Test
     fun signInAnonymously_success_callsSignInOnce() {
         val fakeAuth = FakeAuthRepository()
         val vm = buildVm(auth = fakeAuth)

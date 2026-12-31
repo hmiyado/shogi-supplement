@@ -1,5 +1,8 @@
 package dev.miyado.shogisupplement.kifu
 
+import dev.miyado.shogisupplement.analytics.AnalyticsEvent
+import dev.miyado.shogisupplement.analytics.AnalyticsTracker
+import dev.miyado.shogisupplement.analytics.NoopAnalyticsTracker
 import dev.miyado.shogisupplement.db.RatingDeclaration
 import dev.miyado.shogisupplement.db.SettingsRepository
 import dev.miyado.shogisupplement.db.saveRatingSettingsBundle
@@ -43,6 +46,7 @@ data class KifImportRequest(
     val ratingRaw: Long?,
     val ratingRule: String?,
     val ratingDeclaredAt: Long?,
+    val origin: KifOrigin = KifOrigin.FILE,
 )
 
 /**
@@ -57,6 +61,7 @@ class KifImportController(
     private val scope: CoroutineScope,
     private val analysisWouldCreateAccount: () -> Boolean = { false },
     private val dateTimeLabel: () -> String = { "" },
+    private val analyticsTracker: AnalyticsTracker = NoopAnalyticsTracker,
     private val onImport: suspend (KifImportRequest) -> Unit,
 ) {
 
@@ -103,11 +108,14 @@ class KifImportController(
         fileName: String,
         origin: KifOrigin,
     ) {
+        analyticsTracker.track(AnalyticsEvent.KifuImportStarted(origin))
         if (text.isNullOrBlank()) {
+            analyticsTracker.track(AnalyticsEvent.KifuImportFailed(origin, "empty"))
             _step.value = Step.Failed(InvalidKifReason.EMPTY, origin)
             return
         }
         if (!ClipboardKifValidator.isValidKif(text)) {
+            analyticsTracker.track(AnalyticsEvent.KifuImportFailed(origin, "invalid"))
             _step.value = Step.Failed(InvalidKifReason.INVALID, origin)
             return
         }
@@ -246,6 +254,7 @@ class KifImportController(
             ratingRaw = rank?.rankRaw?.toLong() ?: declared?.ratingRaw?.takeIf { it > 0 }?.toLong(),
             ratingRule = rank?.ruleId ?: declared?.ratingRule,
             ratingDeclaredAt = declared?.declaredAt?.takeIf { it > 0 },
+            origin = currentStep.kif.origin,
         )
         scope.launch {
             try {

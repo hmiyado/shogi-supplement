@@ -183,6 +183,8 @@
     <string name="settings_section_data">データ</string>
     <string name="settings_row_account">アカウント</string>
     <string name="settings_row_account_sub">ログイン・棋譜のアップロード・削除</string>
+    <string name="settings_row_analytics">利用状況の送信</string>
+    <string name="settings_row_analytics_sub">アプリ改善のため、操作の記録を匿名で送信</string>
     <string name="settings_section_display">表示</string>
     <string name="settings_row_theme">テーマ</string>
     <string name="theme_dialog_title">テーマ</string>
@@ -688,6 +690,7 @@
     <string-array name="consent_without_account_points">
         <item>解析は端末内で行います。棋譜はサーバーに送信されません</item>
     </string-array>
+    <string name="consent_analytics_notice">アプリ改善のため、操作の記録（棋譜の内容は含みません）を匿名で送信します。設定からいつでもオフにできます。</string>
     <string name="hand_black_native">☗持駒</string>
     <string name="hand_white_native">☖持駒</string>
     <string name="hand_black_web">▲持駒</string>

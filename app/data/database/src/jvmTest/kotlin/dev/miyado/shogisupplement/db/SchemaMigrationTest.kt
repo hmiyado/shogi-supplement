@@ -394,4 +394,46 @@ class SchemaMigrationTest {
         val repo = SqlDelightSettingsRepository(ShogiSupplementDatabase(driver))
         assertEquals(false, repo.hasUserSavedRatingSettings())
     }
+
+    private fun databaseWithGameAt(version: Long): JdbcSqliteDriver {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        createV1Schema(driver)
+        createRankTables(driver)
+        ShogiSupplementDatabase.Schema.migrate(driver, 1, version)
+        driver.execute(null, "UPDATE game SET user_side = 'sente'", 0)
+        driver.execute(null, "INSERT OR IGNORE INTO user_settings (id) VALUES (1)", 0)
+        driver.execute(null, "UPDATE user_settings SET consent_accepted_at = 1234 WHERE id = 1", 0)
+        return driver
+    }
+
+    private fun assertUpgradeKeepsDataAndLeavesAnalyticsOff(oldVersion: Long): ShogiSupplementDatabase {
+        val driver = databaseWithGameAt(oldVersion)
+        val before = SqlDelightGameRepository(ShogiSupplementDatabase(driver)).getGameById(1)!!
+
+        ShogiSupplementDatabase.Schema.migrate(driver, oldVersion, ShogiSupplementDatabase.Schema.version)
+
+        val database = ShogiSupplementDatabase(driver)
+        assertEquals(before, SqlDelightGameRepository(database).getGameById(1))
+        assertEquals(1234L, SqlDelightSettingsRepository(database).getConsentAcceptedAt())
+        val analytics = SqlDelightAnalyticsStorage(database)
+        assertEquals(false, analytics.isEnabled())
+        assertNull(analytics.getChoiceSource())
+        assertNull(analytics.getDistinctId())
+        assertEquals(emptyList(), analytics.peekBatch(10))
+        analytics.setEnabled(true)
+        analytics.enqueue("uuid-app_opened", "app_opened", analytics.getOrCreateDistinctId { "id" }, "{}", "2026-01-01T00:00:00Z")
+        assertEquals(1, analytics.peekBatch(10).size)
+        return database
+    }
+
+    @Test
+    fun `v33からの更新は棋譜と同意を保持し戦型の付け直しを積み計測を既定オフで追加する`() {
+        val database = assertUpgradeKeepsDataAndLeavesAnalyticsOff(33)
+        assertEquals(listOf(1L), database.gameListQueries.staleOpenings().executeAsList().map { it.id })
+    }
+
+    @Test
+    fun `v34からの更新は棋譜と同意を保持し計測を既定オフで追加する`() {
+        assertUpgradeKeepsDataAndLeavesAnalyticsOff(34)
+    }
 }

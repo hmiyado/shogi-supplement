@@ -404,6 +404,7 @@ private fun RepertoireStudyScreen(
             StudyPromoteDialog(current.showPromoteDialog, controller::onStudyPromoteDecision)
             StudyNavRow(current, ShogiBoard.fromSfen(sfen).turn == Side.BLACK, controller::studyStepBack,
                 { controller.onChipTapped(current.moves.size + 1) }, null)
+            val analytics = dev.miyado.shogisupplement.ui.common.LocalAnalyticsTracker.current
             BoardTabRow(
                 listOf(
                     labelRepertoireTitle,
@@ -412,7 +413,23 @@ private fun RepertoireStudyScreen(
                     labelReportTabStudy,
                 ),
                 tab,
-                { tab = it },
+                { next ->
+                    if (next != tab) {
+                        tab = next
+                        val tabName = when (next) {
+                            0 -> "repertoire"
+                            1 -> "games"
+                            2 -> "position_label"
+                            else -> "study"
+                        }
+                        analytics.track(
+                            dev.miyado.shogisupplement.analytics.AnalyticsEvent.TabSelected(
+                                screenName = "repertoire",
+                                tabName = tabName,
+                            ),
+                        )
+                    }
+                },
             )
             when (tab) {
                 0 -> Column(

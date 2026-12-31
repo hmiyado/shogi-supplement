@@ -23,6 +23,7 @@ object DatabaseFactory {
     private var gameRepositoryInstance: GameRepository? = null
     private var drillRepositoryInstance: DrillRepository? = null
     private var settingsRepositoryInstance: SettingsRepository? = null
+    private var analyticsStorageInstance: dev.miyado.shogisupplement.analytics.AnalyticsStorage? = null
 
     fun gameRepository(): GameRepository =
         gameRepositoryInstance ?: SqlDelightGameRepository(getDatabase()).also { gameRepositoryInstance = it }
@@ -32,6 +33,9 @@ object DatabaseFactory {
 
     fun settingsRepository(): SettingsRepository =
         settingsRepositoryInstance ?: SqlDelightSettingsRepository(getDatabase()).also { settingsRepositoryInstance = it }
+
+    fun analyticsStorage(): dev.miyado.shogisupplement.analytics.AnalyticsStorage =
+        analyticsStorageInstance ?: SqlDelightAnalyticsStorage(getDatabase()).also { analyticsStorageInstance = it }
 
     fun repertoireRepository(): dev.miyado.shogisupplement.repertoire.RepertoireRepository =
         SqlDelightRepertoireRepository(getDatabase())
