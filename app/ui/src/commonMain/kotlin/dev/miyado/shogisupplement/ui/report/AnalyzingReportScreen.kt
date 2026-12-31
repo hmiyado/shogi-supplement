@@ -1,7 +1,16 @@
 package dev.miyado.shogisupplement.ui.report
 
-import org.jetbrains.compose.resources.vectorResource
 
+import dev.miyado.shogisupplement.ui.common.thinTopBarScaffoldInsets
+import dev.miyado.shogisupplement.ui.common.rememberWindowWidthClass
+import dev.miyado.shogisupplement.ui.common.adaptiveContentWidth
+import dev.miyado.shogisupplement.ui.common.WindowWidthClass
+import dev.miyado.shogisupplement.ui.common.TwoPaneBoardHeightFraction
+import dev.miyado.shogisupplement.ui.common.ShogiThinTopBar
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import dev.miyado.shogisupplement.ui.text.UiStrings
 
 import org.jetbrains.compose.resources.stringResource
@@ -18,12 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,16 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.miyado.shogisupplement.board.ShogiMove
 import dev.miyado.shogisupplement.pipeline.ProgressiveReportState
 import dev.miyado.shogisupplement.ui.common.ShogiBoardView
 import dev.miyado.shogisupplement.ui.theme.IbmPlexMonoFamily
-import dev.miyado.shogisupplement.ui.theme.ShipporiMinchoFamily
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 
 /** 解析中の読み取り専用レポート画面。 @param titleHint 暫定タイトル。 @param moves 棋譜のUSI手列。 @param userSide ユーザーの先後。 @param progressive 現在の累積状態。 @param onBack 戻る処理。 */
@@ -76,45 +77,13 @@ fun AnalyzingReportScreen(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenHeight = maxHeight
-        Scaffold { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(32.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_auto_mirrored_filled_arrow_back),
-                            contentDescription = stringResource(Res.string.back),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Text(
-                        text = titleHint,
-                        style = TextStyle(
-                            fontFamily = ShipporiMinchoFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 2.dp),
-                    )
-                }
-
+        val twoPane = rememberWindowWidthClass(maxWidth) == WindowWidthClass.EXPANDED
+        Scaffold(contentWindowInsets = thinTopBarScaffoldInsets()) { padding ->
+            val boardPane: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = screenHeight * 0.45f),
+                        .heightIn(max = screenHeight * if (twoPane) TwoPaneBoardHeightFraction else 0.45f),
                 ) {
                     ShogiBoardView(
                         sfen = currentSfen,
@@ -122,6 +91,8 @@ fun AnalyzingReportScreen(
                         lastMoveDest = lastMoveDest,
                         onSquareTapped = null,
                         onHandPieceTapped = null,
+                        // 完了後は盤の左に形勢グラフが付く。幅だけ先に取り、切り替わりで盤を動かさない。
+                        leadingSideSlot = if (twoPane && moves.isNotEmpty()) { _, _ -> } else null,
                     )
                     Box(
                         modifier = Modifier
@@ -135,12 +106,9 @@ fun AnalyzingReportScreen(
                     text = UiStrings.analyzingProgress(latestPly, maxPly),
                     textColor = MaterialTheme.shogiColors.ink2,
                 )
+            }
 
-                HorizontalDivider(
-                    color = MaterialTheme.shogiColors.line,
-                    modifier = Modifier.testTag("report_divider"),
-                )
-
+            val bodyPane: @Composable () -> Unit = {
                 // 解析完了でReportScreenへ入れ替わる。同じ位置にタブ行を置かないと
                 // その瞬間に本文が44dpずれる（DESIGN.md No-jitter原則）。
                 ReportTabRow(
@@ -150,7 +118,12 @@ fun AnalyzingReportScreen(
                 )
                 Spacer(Modifier.height(4.dp))
 
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .adaptiveContentWidth()
+                        .then(if (twoPane) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                ) {
                     EvalGraphCard(
                         points = evalGraphPoints,
                         maxPly = maxPly,
@@ -160,6 +133,32 @@ fun AnalyzingReportScreen(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                     AnalyzingSummaryCard(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                ShogiThinTopBar(title = titleHint, onBack = onBack)
+
+                if (twoPane) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) { boardPane() }
+                        VerticalDivider(
+                            color = MaterialTheme.shogiColors.line,
+                            modifier = Modifier.testTag("report_divider"),
+                        )
+                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) { bodyPane() }
+                    }
+                } else {
+                    boardPane()
+                    HorizontalDivider(
+                        color = MaterialTheme.shogiColors.line,
+                        modifier = Modifier.testTag("report_divider"),
+                    )
+                    bodyPane()
                 }
             }
         }

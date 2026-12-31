@@ -1,6 +1,7 @@
 package dev.miyado.shogisupplement.ui.report
 
 
+import dev.miyado.shogisupplement.ui.common.thinTopBarScaffoldInsets
 import dev.miyado.shogisupplement.ui.text.UiStrings
 
 import org.jetbrains.compose.resources.getString
@@ -65,7 +66,6 @@ import dev.miyado.shogisupplement.ui.common.DeleteGameConfirmDialog
 import dev.miyado.shogisupplement.ui.common.PvExtState
 import dev.miyado.shogisupplement.ui.common.ReportBackHandler
 import dev.miyado.shogisupplement.ui.common.SfenPosition
-import dev.miyado.shogisupplement.ui.common.scaffoldContentInsets
 import dev.miyado.shogisupplement.ui.common.scaffoldTopAndSides
 import dev.miyado.shogisupplement.ui.theme.shogiColors
 import dev.miyado.shogisupplement.upload.DeleteGameOutcome
@@ -384,7 +384,7 @@ fun ReportScreen(
         }
 
         Scaffold(
-            contentWindowInsets = scaffoldContentInsets(),
+            contentWindowInsets = thinTopBarScaffoldInsets(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
             val bottomContentPadding = padding.calculateBottomPadding()

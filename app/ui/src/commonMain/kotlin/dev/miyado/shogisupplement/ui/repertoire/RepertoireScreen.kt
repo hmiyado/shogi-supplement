@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.repertoire
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import dev.miyado.shogisupplement.ui.common.RootTabTopBar
 import dev.miyado.shogisupplement.ui.text.title
 
@@ -385,7 +386,7 @@ private fun RepertoireStudyScreen(
     ReportBackHandler(onBack = ::leave)
     Scaffold(
         contentWindowInsets = scaffoldContentInsets(),
-        topBar = { TopAppBar(title = { Text(labelRepertoireTitle) }, navigationIcon = {
+        topBar = { TopAppBar(windowInsets = topAppBarInsets(), title = { Text(labelRepertoireTitle) }, navigationIcon = {
             IconButton(onClick = ::leave) { Icon(vectorResource(Res.drawable.ic_auto_mirrored_filled_arrow_back), labelBack) }
         }, actions = {
             TextButton(onClick = { flip = !flip }) { Text(labelBoardFlip) }

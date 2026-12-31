@@ -27,8 +27,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 /**
  * supabase-kt の型は公開APIに出さない（AuthRepository 等のインターフェースのみを公開する）。
  * @param transferSecretStore private_enc暗号化用のK_enc導出元（端末シークレットSの永続化）。
- * @param platform 強制アップデート判定（[forceUpdatePolicyChecker]）の対象プラットフォーム行。
- *   `app_policy.platform`と同じ語彙（"android" / "ios"、Debugは末尾"-dev"）。
+ * @param platform `app_policy.platform`と同じ語彙（"android" / "ios"、Debugは末尾"-dev"）。
  */
 class SupabaseServices(
     supabaseUrl: String,
@@ -48,6 +47,7 @@ class SupabaseServices(
             if (authStorage != null) sessionManager = IsolatedSessionManager(authStorage)
         }
         install(Postgrest)
+        sendAppVersion(platform)
     }
 
     val authRepository: AuthRepository = SupabaseAuthRepository(client, signupPlatform = platform)

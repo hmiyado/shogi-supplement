@@ -7,6 +7,8 @@ import dev.miyado.shogisupplement.crash.NoopCrashReporter
 import dev.miyado.shogisupplement.crash.isAlreadyReported
 import dev.miyado.shogisupplement.db.GameRepository
 import dev.miyado.shogisupplement.db.PositionEvalRow
+import dev.miyado.shogisupplement.db.toStats
+import dev.miyado.shogisupplement.db.toStored
 import dev.miyado.shogisupplement.judge.CoefficientTable
 import dev.miyado.shogisupplement.kifu.KifParser
 import dev.miyado.shogisupplement.kifu.KifuDecomposer
@@ -139,11 +141,7 @@ class AnalysisOrchestrator(
                 "sente" -> OpeningClassifier.classify(game.moves).black
                 "gote" -> OpeningClassifier.classify(game.moves).white
                 else -> null
-            }
-            // 判定が付かなかった対局は列を空のままにする。画面の絞り込みは保存済みの値から
-            // 選択肢を作るため、「未分類」を保存すると選べる項目として出てしまう。
-            fun classified(value: String?): String? = value?.takeIf { it != OpeningClassifier.UNCLASSIFIED }
-
+            }?.toStats()?.toStored()
             val saveRequest = GameRepository.AnalysisSaveRequest(
                 requestId = requestId,
                 fileName = fileName,
@@ -163,13 +161,9 @@ class AnalysisOrchestrator(
                 sourcePlace = sourcePlaceOverride ?: source.wireValue,
                 gameWinner = game.winner,
                 endReason = game.endReason,
-                openingStyle = classified(opening?.style),
-                openingCastle = classified(opening?.castle),
-                // 並び順は代表の戦型から。画面はこの順のまま並べて出す。
-                openingTags = opening?.tags?.let { tags ->
-                    val ordered = OpeningClassifier.PRIMARY_STYLE_PRIORITY.filter { it in tags }
-                    (ordered + (tags - ordered.toSet()).sorted()).joinToString("|")
-                },
+                openingStyle = opening?.style,
+                openingCastle = opening?.castle,
+                openingTags = opening?.tags,
                 senteRating = players.senteRating,
                 goteRating = players.goteRating,
                 timeControlRaw = game.headers["持ち時間"],

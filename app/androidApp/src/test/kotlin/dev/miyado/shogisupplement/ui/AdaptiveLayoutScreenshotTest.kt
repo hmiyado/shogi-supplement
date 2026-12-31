@@ -1,5 +1,9 @@
 package dev.miyado.shogisupplement.ui
 
+import dev.miyado.shogisupplement.ui.report.AnalyzingReportScreen
+import dev.miyado.shogisupplement.pipeline.ProgressiveReportState
+import dev.miyado.shogisupplement.blunder.Score
+import dev.miyado.shogisupplement.engine.PvInfo
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -86,6 +90,21 @@ class AdaptiveLayoutScreenshotTest {
     )
 
     @Composable
+    private fun AnalyzingReportUnderTest() {
+        val moves = reportGame().movesUsi
+        val progressive = listOf(50, -30, 180).foldIndexed(ProgressiveReportState.initial(moves)) { ply, state, cp ->
+            state.withPosition(ply, listOf(PvInfo(multipv = 1, score = Score.Cp(cp), pv = emptyList(), nodes = 0L)))
+        }
+        AnalyzingReportScreen(
+            titleHint = "miyado_game1.kif",
+            moves = moves,
+            userSide = "sente",
+            progressive = progressive,
+            onBack = {},
+        )
+    }
+
+    @Composable
     private fun ReportUnderTest() {
         ReportScreen(
             game = reportGame(),
@@ -141,6 +160,18 @@ class AdaptiveLayoutScreenshotTest {
             roborazziOptions = screenshotRoborazziOptions,
         ) {
             ShogiTheme { Surface { ReportUnderTest() } }
+        }
+    }
+
+    /** 完了後のレポートと同じ割り方になり、盤の位置も変わらないこと。 */
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-xxhdpi")
+    fun analyzingReport_expanded() {
+        captureRoboImage(
+            filePath = "src/test/snapshots/adaptive_analyzing_report_expanded.png",
+            roborazziOptions = screenshotRoborazziOptions,
+        ) {
+            ShogiTheme { Surface { AnalyzingReportUnderTest() } }
         }
     }
 

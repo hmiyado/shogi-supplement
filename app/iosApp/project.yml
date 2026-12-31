@@ -81,7 +81,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios
         PRODUCT_NAME: iosApp
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         # CADisableMinimumFrameDurationOnPhone は GENERATE_INFOPLIST_FILE の
         # INFOPLIST_KEY_ 機構（既知キーのみ対応）では注入できないため、実ファイルを使用。
         GENERATE_INFOPLIST_FILE: NO
@@ -399,7 +399,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.ShareExtension
         PRODUCT_NAME: ShareExtension
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         DEVELOPMENT_TEAM: C8DX3743C6
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: ShareExtension/Info.plist
@@ -456,7 +456,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.miyado.shogisupplement.ios.iosAppUITests
         PRODUCT_NAME: iosAppUITests
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         DEVELOPMENT_TEAM: C8DX3743C6
         GENERATE_INFOPLIST_FILE: YES
     dependencies:

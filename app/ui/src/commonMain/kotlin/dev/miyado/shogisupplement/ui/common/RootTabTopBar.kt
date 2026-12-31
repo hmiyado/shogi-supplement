@@ -20,6 +20,7 @@ internal fun RootTabTopBar(
 ) {
     TopAppBar(
         expandedHeight = 64.dp,
+        windowInsets = topAppBarInsets(),
         title = { ProvideTextStyle(MaterialTheme.typography.headlineMedium, title) },
         navigationIcon = navigationIcon,
         actions = actions,

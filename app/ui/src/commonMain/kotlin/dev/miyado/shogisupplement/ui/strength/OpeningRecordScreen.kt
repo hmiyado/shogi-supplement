@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.strength
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,6 +104,7 @@ private fun OpeningRecordContent(games: List<OpeningGame>, onBack: () -> Unit, o
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.opening_record_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

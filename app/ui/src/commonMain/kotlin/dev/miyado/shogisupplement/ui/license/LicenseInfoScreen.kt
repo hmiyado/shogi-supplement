@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.license
 
+import dev.miyado.shogisupplement.ui.common.topAppBarInsets
 import org.jetbrains.compose.resources.vectorResource
 
 import dev.miyado.shogisupplement.ui.text.UiStrings
@@ -46,6 +47,7 @@ fun LicenseInfoScreen(
         contentWindowInsets = scaffoldContentInsets(),
         topBar = {
             TopAppBar(
+                windowInsets = topAppBarInsets(),
                 title = { Text(stringResource(Res.string.license_screen_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

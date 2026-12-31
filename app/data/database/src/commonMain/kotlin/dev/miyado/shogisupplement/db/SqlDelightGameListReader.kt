@@ -27,6 +27,7 @@ class SqlDelightGameListReader(
     }
 
     override fun indexBatch(): Int = database.transactionWithResult {
+        val reclassified = reclassifyOpenings()
         val pendingGames = queries.unindexedGames().executeAsList()
         for (row in pendingGames) {
             val game = row.toGameRecord()
@@ -50,7 +51,20 @@ class SqlDelightGameListReader(
             }
             queries.markLabelIndexed(entry.owner, entry.id)
         }
-        pendingGames.size + labels.size
+        reclassified + pendingGames.size + labels.size
+    }
+
+    private fun reclassifyOpenings(): Int {
+        val stale = queries.staleOpenings().executeAsList()
+        for (row in stale) {
+            val game = row.toGameRecord()
+            val (black, white) = game.classifyOpening()
+            (if (game.userSide == "sente") black else white)?.toStored()?.let {
+                queries.updateOpening(style = it.style, castle = it.castle, tags = it.tags, id = game.id)
+            }
+            queries.finishReclassify(game.id)
+        }
+        return stale.size
     }
 
     override fun page(owner: String?, filter: GameListFilter, after: GamePageCursor?, limit: Int): GamePage = database.transactionWithResult {

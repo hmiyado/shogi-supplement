@@ -3,6 +3,7 @@ package dev.miyado.shogisupplement.opening
 import dev.miyado.shogisupplement.board.PieceType
 import dev.miyado.shogisupplement.board.ShogiMove
 import dev.miyado.shogisupplement.board.ShogiPiece
+import dev.miyado.shogisupplement.board.ShogiSquare
 import dev.miyado.shogisupplement.board.Side
 import dev.miyado.shogisupplement.opening.OpeningClassifier.bfFile
 import dev.miyado.shogisupplement.opening.OpeningClassifier.ROOK_HOME_RANK
@@ -46,7 +47,15 @@ class OpeningEvents private constructor(
     /** 自陣の最下段を通して飛車を端筋へ回した手数。 */
     val chikatetsuPly: Map<Side, Int>,
     private val rooksHomeAtPly: Set<Int>,
-    val firstMoves: Map<Side, ShogiMove>,
+    /** 角交換の最後の手が、7七の角を銀で取り返す手だったか。 */
+    val bishopRetakenBySilver: Boolean,
+    /** 振る前の飛車を、浮いた段のまま7六か8六へ回した手数（飛車先の歩が2五にあるか無いとき）。 */
+    val raisedRookTurnPly: Map<Side, Int>,
+    /** 双方の最初の2手。 */
+    val openingMoves: Map<Side, List<ShogiMove>>,
+    val firstCapturePly: Int?,
+    /** 桂を7七から6五へ跳ねた手数。 */
+    val sideKnightJumpPly: Map<Side, Int>,
 ) {
 
     /** 双方が飛車先を伸ばし切った手数（遅い方）。 */
@@ -91,6 +100,14 @@ class OpeningEvents private constructor(
         /** 早石田で突く歩（先手7五）。 */
         internal val SIDE_ROOK_PAWN = BfSquare(7, 5)
 
+        private val BISHOP_FRONT = BfSquare(7, 7)
+        private const val RAISED_ROOK_RANK = 6
+        private val RAISED_ROOK_FILES = setOf(7, 8)
+        private const val ROOK_PAWN_HOME_RANK = 7
+
+        private val SIDE_KNIGHT_SQUARE = BfSquare(7, 7)
+        private val SIDE_KNIGHT_JUMP = BfSquare(6, 5)
+
         /** 角道を止める歩（先手6六）。 */
         internal val BISHOP_PATH_PAWN = BfSquare(6, 6)
 
@@ -112,7 +129,9 @@ class OpeningEvents private constructor(
 
     /** 1パスで出来事を拾う。判定はここでは行わない。 */
     private class Builder {
-        private val firstMoves = mutableMapOf<Side, ShogiMove>()
+        private val openingMoves = Side.entries.associateWith { mutableListOf<ShogiMove>() }
+        private var firstCapturePly: Int? = null
+        private val sideKnightJumpPly = mutableMapOf<Side, Int>()
         private val rookFile = mutableMapOf(Side.BLACK to ROOK_FILE, Side.WHITE to ROOK_FILE)
         private val furibishaPly = mutableMapOf<Side, Int>()
         private val rookPawnPushPly = mutableMapOf<Side, Int>()
@@ -122,6 +141,10 @@ class OpeningEvents private constructor(
         private var firstBishopCapture: BishopCapture? = null
         private var bishopExchangePly: Int? = null
         private var bishopDropPly: Int? = null
+        private var bishopRetakenBySilver = false
+        private var previousTo: ShogiSquare? = null
+        private val raisedRookTurnPly = mutableMapOf<Side, Int>()
+        private val rookPawnRank = mutableMapOf(Side.BLACK to ROOK_PAWN_HOME_RANK, Side.WHITE to ROOK_PAWN_HOME_RANK)
         private var pawnTradePly: Int? = null
         private var yokofuPly: Int? = null
         private val sujichigaiDropPly = mutableMapOf<Side, Int>()
@@ -133,7 +156,8 @@ class OpeningEvents private constructor(
         private val chikatetsuPly = mutableMapOf<Side, Int>()
 
         fun observe(ply: Int, move: ShogiMove, mover: Side, moving: ShogiPiece?, captured: ShogiPiece?) {
-            if (mover !in firstMoves) firstMoves[mover] = move
+            openingMoves.getValue(mover).let { if (it.size < 2) it += move }
+            if (captured != null && firstCapturePly == null) firstCapturePly = ply
             val opponent = if (mover == Side.BLACK) Side.WHITE else Side.BLACK
             // 出来事はこの手を指す前の陣形で見る（横歩を取る手は飛車自身が筋を離れるため）。
             if (rookFile.values.all { it == ROOK_FILE }) rooksHomeAtPly += ply
@@ -151,7 +175,12 @@ class OpeningEvents private constructor(
                     )
                 }
                 bishopCaptures++
-                if (bishopCaptures >= 2 && bishopExchangePly == null) bishopExchangePly = ply
+                if (bishopCaptures >= 2 && bishopExchangePly == null) {
+                    bishopExchangePly = ply
+                    bishopRetakenBySilver = moving?.type == PieceType.SILVER &&
+                        move.to == BISHOP_FRONT.toSquare(mover) &&
+                        firstBishopCapture?.ply == ply - 1 && previousTo == move.to
+                }
             }
 
             if (moving == null && move.dropType == PieceType.BISHOP &&
@@ -197,6 +226,28 @@ class OpeningEvents private constructor(
                 }
             }
 
+            if (moving?.type == PieceType.KNIGHT && mover !in sideKnightJumpPly &&
+                move.from == SIDE_KNIGHT_SQUARE.toSquare(mover) && move.to == SIDE_KNIGHT_JUMP.toSquare(mover)
+            ) {
+                sideKnightJumpPly[mover] = ply
+            }
+
+            if (captured?.type == PieceType.PAWN && bfFile(move.to.file, opponent) == ROOK_FILE) {
+                rookPawnRank -= opponent
+            }
+            val movedPawn = moving?.type == PieceType.PAWN || move.dropType == PieceType.PAWN
+            if (movedPawn && toFile == ROOK_FILE) {
+                if (move.promote) rookPawnRank -= mover else rookPawnRank[mover] = toRank
+            }
+
+            if (moving?.type == PieceType.ROOK && mover !in raisedRookTurnPly && mover !in furibishaPly &&
+                toFile in RAISED_ROOK_FILES && toRank == RAISED_ROOK_RANK &&
+                move.from?.let { bfRank(it.rank, mover) } == RAISED_ROOK_RANK &&
+                rookPawnRank[mover].let { it == null || it == ROOK_PAWN_RANK }
+            ) {
+                raisedRookTurnPly[mover] = ply
+            }
+
             if (isRookMove) {
                 if (mover !in sangenbishaPly && toFile == SANGEN_FILE && toRank == ROOK_HOME_RANK) {
                     sangenbishaPly[mover] = ply
@@ -222,6 +273,7 @@ class OpeningEvents private constructor(
                     furibishaPly[mover] = ply
                 }
             }
+            previousTo = move.to
         }
 
         fun build() = OpeningEvents(
@@ -240,7 +292,11 @@ class OpeningEvents private constructor(
             hineriPly = hineriPly.toMap(),
             chikatetsuPly = chikatetsuPly.toMap(),
             rooksHomeAtPly = rooksHomeAtPly.toSet(),
-            firstMoves = firstMoves.toMap(),
+            bishopRetakenBySilver = bishopRetakenBySilver,
+            raisedRookTurnPly = raisedRookTurnPly.toMap(),
+            openingMoves = openingMoves.mapValues { it.value.toList() },
+            firstCapturePly = firstCapturePly,
+            sideKnightJumpPly = sideKnightJumpPly.toMap(),
         )
     }
 }

@@ -1,15 +1,6 @@
-CREATE TABLE IF NOT EXISTS analytics_state (
-    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-    enabled INTEGER NOT NULL DEFAULT 0,
-    distinct_id TEXT,
-    first_kifu_recorded INTEGER NOT NULL DEFAULT 0,
-    choice_source TEXT
+CREATE TABLE IF NOT EXISTS opening_reclassify_pending (
+    game_id INTEGER NOT NULL PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE
 );
-
-CREATE TABLE IF NOT EXISTS analytics_event_queue (
-    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-    event_name TEXT NOT NULL,
-    distinct_id TEXT NOT NULL,
-    properties_json TEXT NOT NULL,
-    timestamp_iso TEXT NOT NULL
-);
+INSERT OR IGNORE INTO opening_reclassify_pending(game_id)
+SELECT id FROM game WHERE analysis_status = 'completed' AND user_side IS NOT NULL;
+DELETE FROM local_game_stats;
