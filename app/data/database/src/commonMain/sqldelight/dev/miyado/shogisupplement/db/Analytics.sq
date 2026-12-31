@@ -26,6 +26,9 @@ UPDATE analytics_state SET enabled = ?, choice_source = ? WHERE id = 1;
 updateAnalyticsDistinctId:
 UPDATE analytics_state SET distinct_id = ? WHERE id = 1;
 
+savedGameCount:
+SELECT count(*) FROM game;
+
 updateFirstKifuRecorded:
 UPDATE analytics_state SET first_kifu_recorded = 1 WHERE id = 1;
 

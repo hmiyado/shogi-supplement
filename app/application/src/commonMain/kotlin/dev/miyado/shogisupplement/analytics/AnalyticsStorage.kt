@@ -29,6 +29,7 @@ interface AnalyticsStorage {
     fun getDistinctId(): String?
     fun getOrCreateDistinctId(generator: () -> String): String
     fun clearDistinctId()
+    /** 棋譜の保存後に呼ぶ。保存済みの棋譜がその1局だけで、過去に記録がないときだけ true。 */
     fun markFirstKifuSavedIfUnrecorded(): Boolean
     fun enqueue(
         eventName: String,

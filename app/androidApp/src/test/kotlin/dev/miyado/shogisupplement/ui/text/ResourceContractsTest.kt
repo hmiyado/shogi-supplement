@@ -38,7 +38,7 @@ class ResourceContractsTest {
         assertEquals(listOf("serious", "casual", "fischer", "short"), LocalizedStrings.kiouRules().map { it.first })
         assertEquals("将棋ウォーズ", LocalizedStrings.serviceLabel("shogi_wars"))
         assertEquals("unknown", LocalizedStrings.serviceLabel("unknown"))
-        assertEquals(3, getStringArray(Res.array.consent_with_account_points).size)
+        assertEquals(4, getStringArray(Res.array.consent_with_account_points).size)
         assertEquals(1, getStringArray(Res.array.consent_without_account_points).size)
     }
 }

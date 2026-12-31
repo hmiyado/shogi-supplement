@@ -901,7 +901,10 @@ private fun DemoApp(
                 session = gameListSession,
                 onBack = { navigate(DemoRoute.Home, NavigationEvent.Back) },
                 onGameClick = { game -> navigate(DemoRoute.Report(game.id)) },
-                onAddGame = { showKifSourceDialog = true },
+                onAddGame = {
+                    analytics.track(AnalyticsEvent.ActionPerformed("open_kifu_source", currentScreenName, "list_cta"))
+                    showKifSourceDialog = true
+                },
             )
         }
         DemoRoute.GameRestore -> {

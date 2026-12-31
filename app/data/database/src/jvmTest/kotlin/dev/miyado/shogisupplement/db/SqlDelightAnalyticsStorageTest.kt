@@ -54,6 +54,23 @@ class SqlDelightAnalyticsStorageTest {
     }
 
     @Test
+    fun existingGamesPreventLaterSaveFromCountingAsFirst() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        ShogiSupplementDatabase.Schema.create(driver)
+        val database = ShogiSupplementDatabase(driver)
+        val games = SqlDelightGameRepository(database)
+        listOf("restored", "new").forEach { hash ->
+            games.saveAnalysis(
+                fileName = "$hash.kif", contentHash = hash, moves = listOf("7g7f"),
+                headers = emptyMap(), reports = emptyList(), rating = 1750, coefVersion = "hao_v1",
+            )
+        }
+        val storage = SqlDelightAnalyticsStorage(database)
+        assertFalse(storage.markFirstKifuSavedIfUnrecorded())
+        assertFalse(storage.markFirstKifuSavedIfUnrecorded())
+    }
+
+    @Test
     fun enqueuesPeeksTrimsAndDeletesEvents() {
         val storage = createStorage()
         storage.enqueue("e1", "id1", """{"a":"1"}""", "2026-12-26T00:00:01Z", maxQueueSize = 2)

@@ -66,7 +66,8 @@ class SqlDelightAnalyticsStorage(
                 false
             } else {
                 queries.updateFirstKifuRecorded()
-                true
+                // Why not 記録の有無だけで決める: 計測の導入前や引き継ぎで棋譜を持つ端末では、記録がなくても初回ではない。
+                queries.savedGameCount().executeAsOne() <= 1L
             }
         }
 
