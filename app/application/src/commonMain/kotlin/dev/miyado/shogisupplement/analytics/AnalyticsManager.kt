@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,21 +37,15 @@ class AnalyticsManager(
     private val sendMutex = Mutex()
     private val json = Json
 
+    // Why not 表示側で別に読む: 片方の読み取りだけが失敗すると、オフと表示したまま送信しうる。
+    private val _enabled = MutableStateFlow(runCatching { storage.isEnabled() }.getOrDefault(false))
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
     override fun track(event: AnalyticsEvent) {
         val occurredAt = timestampProvider()
         scope.launch {
             runSafe {
-                withStorage {
-                    if (!canSend()) return@withStorage
-                    storage.enqueue(
-                        eventUuid = uuidGenerator(),
-                        eventName = event.eventName,
-                        distinctId = storage.getOrCreateDistinctId(uuidGenerator),
-                        propertiesJson = json.encodeToString(event.properties()),
-                        timestampIso = occurredAt,
-                        maxQueueSize = maxQueueSize,
-                    )
-                }
+                withStorage { enqueueIfAllowed(event, occurredAt) }
                 sendPending()
             }
         }
@@ -60,11 +57,18 @@ class AnalyticsManager(
         }
     }
 
-    /** 有効/無効を永続化し、確定後の状態を返す。送信中の通信の完了は待たない。 */
-    suspend fun updateEnabled(enabled: Boolean): Boolean = withStorage { storage.applyUserChoice(enabled) }
+    /** 送信中の通信の完了は待たない。 */
+    suspend fun updateEnabled(enabled: Boolean) = withStorage { _enabled.value = storage.applyUserChoice(enabled) }
 
-    /** 規約への同意を反映し、確定後の状態を返す。 */
-    suspend fun enableForNewConsent(): Boolean = withStorage { storage.applyNewConsent() }
+    /** [event] の保存までを終えてから戻る。送信の完了は待たない。 */
+    suspend fun enableForNewConsent(event: AnalyticsEvent) {
+        val occurredAt = timestampProvider()
+        withStorage {
+            _enabled.value = storage.applyNewConsent()
+            enqueueIfAllowed(event, occurredAt)
+        }
+        flush()
+    }
 
     override fun flush() {
         scope.launch {
@@ -82,7 +86,22 @@ class AnalyticsManager(
         }
     }
 
-    private fun canSend(): Boolean = storage.isEnabled() && isConsentGranted()
+    private fun enqueueIfAllowed(event: AnalyticsEvent, occurredAt: String) {
+        if (!canSend()) return
+        storage.enqueue(
+            eventUuid = uuidGenerator(),
+            eventName = event.eventName,
+            distinctId = storage.getOrCreateDistinctId(uuidGenerator),
+            propertiesJson = json.encodeToString(event.properties()),
+            timestampIso = occurredAt,
+            maxQueueSize = maxQueueSize,
+        )
+    }
+
+    private fun canSend(): Boolean {
+        _enabled.value = storage.isEnabled()
+        return _enabled.value && isConsentGranted()
+    }
 
     private suspend fun <T> withStorage(block: () -> T): T =
         storageMutex.withLock { withContext(ioDispatcher) { block() } }

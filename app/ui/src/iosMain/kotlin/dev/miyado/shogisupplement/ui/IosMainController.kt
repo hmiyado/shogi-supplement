@@ -395,17 +395,21 @@ class IosMainController(
     /** 盤と駒の表示スタイル（'normal'/'simple'）。 */
     val boardStyle: StateFlow<String> = appSettings.boardStyle
 
-    private val _analyticsEnabled = MutableStateFlow(
+    private val analyticsManager = analyticsTracker as? AnalyticsManager
+
+    /** 計測の設定がないビルドで、設定の表示だけを保つ値。 */
+    private val unsentAnalyticsEnabled = MutableStateFlow(
         runCatching { analyticsStorage?.isEnabled() }.getOrNull() ?: false,
     )
-    val analyticsEnabled: StateFlow<Boolean> = _analyticsEnabled.asStateFlow()
+    val analyticsEnabled: StateFlow<Boolean> = analyticsManager?.enabled ?: unsentAnalyticsEnabled.asStateFlow()
 
     fun saveAnalyticsEnabled(enabled: Boolean) {
         scope.launch {
             guardAnalytics("analytics.settings.save") {
-                _analyticsEnabled.value = when (val tracker = analyticsTracker) {
-                    is AnalyticsManager -> tracker.updateEnabled(enabled)
-                    else -> withContext(defaultIoDispatcher) { analyticsStorage?.applyUserChoice(enabled) } ?: false
+                if (analyticsManager != null) {
+                    analyticsManager.updateEnabled(enabled)
+                } else {
+                    updateUnsentAnalytics { it.applyUserChoice(enabled) }
                 }
             }
         }
@@ -413,13 +417,17 @@ class IosMainController(
 
     suspend fun enableAnalyticsForNewConsent(withAccount: Boolean) {
         guardAnalytics("analytics.consent.enable") {
-            val enabled = when (val tracker = analyticsTracker) {
-                is AnalyticsManager -> tracker.enableForNewConsent()
-                else -> withContext(defaultIoDispatcher) { analyticsStorage?.applyNewConsent() } ?: false
+            if (analyticsManager != null) {
+                analyticsManager.enableForNewConsent(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
+            } else {
+                updateUnsentAnalytics { it.applyNewConsent() }
             }
-            _analyticsEnabled.value = enabled
-            if (enabled) analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
         }
+    }
+
+    private suspend fun updateUnsentAnalytics(update: (AnalyticsStorage) -> Boolean) {
+        val storage = analyticsStorage ?: return
+        unsentAnalyticsEnabled.value = withContext(defaultIoDispatcher) { update(storage) }
     }
 
     private suspend fun trackKifuSaved(origin: KifOrigin) {
@@ -431,7 +439,6 @@ class IosMainController(
         }
     }
 
-    /** 計測の失敗を診断へ送り、アプリ本体の処理は続ける。 */
     private suspend fun guardAnalytics(operation: String, block: suspend () -> Unit) {
         try {
             block()

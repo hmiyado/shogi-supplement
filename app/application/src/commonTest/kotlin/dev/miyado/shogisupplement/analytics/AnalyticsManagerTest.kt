@@ -3,6 +3,8 @@ package dev.miyado.shogisupplement.analytics
 import dev.miyado.shogisupplement.kifu.KifOrigin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -251,7 +253,8 @@ class AnalyticsManagerTest {
         advanceUntilIdle()
         assertEquals(1, transport.sentBatches.size)
 
-        assertFalse(manager.updateEnabled(false))
+        manager.updateEnabled(false)
+        assertFalse(manager.enabled.value)
         assertTrue(storage.queue.isEmpty())
         assertNull(storage.getDistinctId())
 
@@ -301,14 +304,46 @@ class AnalyticsManagerTest {
     @Test
     fun newConsentEnablesUndecidedStateButKeepsUserChoice() = runTest {
         val storage = InMemoryAnalyticsStorage().apply { disableAndClear(AnalyticsChoiceSource.NEW_CONSENT) }
-        val manager = manager(storage, FakeTransport())
+        val transport = FakeTransport().apply { beforeReply = { awaitCancellation() } }
+        val manager = manager(storage, transport)
 
-        assertTrue(manager.enableForNewConsent())
+        manager.enableForNewConsent(AnalyticsEvent.TermsAccepted(withAccount = true))
+        assertTrue(manager.enabled.value)
+        assertEquals(listOf("terms_accepted"), storage.queue.map { it.eventName })
         assertEquals(AnalyticsChoiceSource.NEW_CONSENT, storage.getChoiceSource())
 
         manager.updateEnabled(false)
-        assertFalse(manager.enableForNewConsent())
+        manager.enableForNewConsent(AnalyticsEvent.TermsAccepted(withAccount = true))
+        assertFalse(manager.enabled.value)
+        assertTrue(storage.queue.isEmpty())
         assertEquals(AnalyticsChoiceSource.USER_OFF, storage.getChoiceSource())
+        advanceUntilIdle()
+        coroutineContext.cancelChildren()
+    }
+
+    @Test
+    fun neverSendsWhileShownAsDisabledAfterInitialReadFailure() = runTest {
+        val delegate = InMemoryAnalyticsStorage()
+        var failures = 2
+        val storage = object : AnalyticsStorage by delegate {
+            override fun isEnabled(): Boolean {
+                if (failures-- > 0) error("read failure")
+                return delegate.isEnabled()
+            }
+        }
+        val transport = FakeTransport()
+        val manager = manager(storage, transport)
+        val shownWhenSent = mutableListOf<Boolean>()
+        transport.beforeReply = { shownWhenSent += manager.enabled.value }
+
+        manager.track(AnalyticsEvent.AppOpened)
+        advanceUntilIdle()
+        assertFalse(manager.enabled.value)
+        assertTrue(transport.sentBatches.isEmpty())
+
+        manager.track(AnalyticsEvent.ScreenViewed("home"))
+        advanceUntilIdle()
+        assertEquals(listOf(true), shownWhenSent)
     }
 
     @Test

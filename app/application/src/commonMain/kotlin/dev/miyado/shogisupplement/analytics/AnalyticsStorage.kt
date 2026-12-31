@@ -49,13 +49,12 @@ interface AnalyticsStorage {
     }
 }
 
-/** 利用者の操作による切り替えを反映し、確定後の状態を返す。 */
 fun AnalyticsStorage.applyUserChoice(enabled: Boolean): Boolean {
     if (enabled) setEnabled(true, AnalyticsChoiceSource.USER_ON) else disableAndClear(AnalyticsChoiceSource.USER_OFF)
     return isEnabled()
 }
 
-/** 規約への同意で有効にし、確定後の状態を返す。利用者が自分で切り替えた後の再同意では、その選択を変えない。 */
+/** 利用者が自分で切り替えた後の再同意では、その選択を変えない。 */
 fun AnalyticsStorage.applyNewConsent(): Boolean {
     when (getChoiceSource()) {
         AnalyticsChoiceSource.USER_ON, AnalyticsChoiceSource.USER_OFF -> Unit

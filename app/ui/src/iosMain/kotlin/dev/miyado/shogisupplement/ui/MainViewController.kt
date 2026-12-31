@@ -76,6 +76,7 @@ import dev.miyado.shogisupplement.policy.currentBuildNumber
 import dev.miyado.shogisupplement.policy.resolvePolicyPlatform
 import dev.miyado.shogisupplement.supabase.SupabaseServices
 import dev.miyado.shogisupplement.analytics.AnalyticsEvent
+import dev.miyado.shogisupplement.crash.sanitizeRecoveryDiagnostic
 import dev.miyado.shogisupplement.analytics.AnalyticsManager
 import dev.miyado.shogisupplement.analytics.AnalyticsTracker
 import dev.miyado.shogisupplement.analytics.NoopAnalyticsTracker
@@ -336,14 +337,21 @@ private fun IosConsentScreenHost(
             if (!isSubmitting) {
                 isSubmitting = true
                 scope.launch {
-                    if (withAccount) {
-                        services.consentOrchestrator.acceptConsent(onConsentSaved = { onConsentSaved(true) })
-                    } else {
-                        services.consentOrchestrator.declineAccount()
-                        onConsentSaved(false)
+                    try {
+                        if (withAccount) {
+                            services.consentOrchestrator.acceptConsent(onConsentSaved = { onConsentSaved(true) })
+                        } else {
+                            services.consentOrchestrator.declineAccount()
+                            onConsentSaved(false)
+                        }
+                        onAccepted()
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (e: Exception) {
+                        CrashDiagnosticBridge.report(sanitizeRecoveryDiagnostic("consent.save", e))
+                    } finally {
+                        isSubmitting = false
                     }
-                    isSubmitting = false
-                    onAccepted()
                 }
             }
         },
