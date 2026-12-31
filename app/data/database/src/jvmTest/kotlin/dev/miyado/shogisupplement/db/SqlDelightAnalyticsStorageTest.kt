@@ -33,7 +33,7 @@ class SqlDelightAnalyticsStorageTest {
 
         assertEquals("test-uuid-1", storage.getOrCreateDistinctId { "test-uuid-1" })
         assertEquals("test-uuid-1", storage.getOrCreateDistinctId { "test-uuid-2" })
-        storage.enqueue("app_opened", "test-uuid-1", "{}", "2026-12-26T00:00:00Z")
+        storage.enqueue("uuid-app_opened", "app_opened", "test-uuid-1", "{}", "2026-12-26T00:00:00Z")
 
         storage.disableAndClear(AnalyticsChoiceSource.USER_OFF)
         assertFalse(storage.isEnabled())
@@ -73,12 +73,13 @@ class SqlDelightAnalyticsStorageTest {
     @Test
     fun enqueuesPeeksTrimsAndDeletesEvents() {
         val storage = createStorage()
-        storage.enqueue("e1", "id1", """{"a":"1"}""", "2026-12-26T00:00:01Z", maxQueueSize = 2)
-        storage.enqueue("e2", "id1", """{"a":"2"}""", "2026-12-26T00:00:02Z", maxQueueSize = 2)
-        storage.enqueue("e3", "id1", """{"a":"3"}""", "2026-12-26T00:00:03Z", maxQueueSize = 2)
+        storage.enqueue("uuid-e1", "e1", "id1", """{"a":"1"}""", "2026-12-26T00:00:01Z", maxQueueSize = 2)
+        storage.enqueue("uuid-e2", "e2", "id1", """{"a":"2"}""", "2026-12-26T00:00:02Z", maxQueueSize = 2)
+        storage.enqueue("uuid-e3", "e3", "id1", """{"a":"3"}""", "2026-12-26T00:00:03Z", maxQueueSize = 2)
 
         val batch = storage.peekBatch(10)
         assertEquals(listOf("e2", "e3"), batch.map { it.eventName })
+        assertEquals(listOf("uuid-e2", "uuid-e3"), batch.map { it.eventUuid })
 
         storage.deleteByIds(listOf(batch.first().id))
         assertEquals(listOf("e3"), storage.peekBatch(10).map { it.eventName })

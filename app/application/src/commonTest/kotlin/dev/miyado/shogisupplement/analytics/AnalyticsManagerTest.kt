@@ -1,8 +1,10 @@
 package dev.miyado.shogisupplement.analytics
 
 import dev.miyado.shogisupplement.kifu.KifOrigin
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -52,6 +54,7 @@ class AnalyticsManagerTest {
         }
 
         override fun enqueue(
+            eventUuid: String,
             eventName: String,
             distinctId: String,
             propertiesJson: String,
@@ -60,6 +63,7 @@ class AnalyticsManagerTest {
         ) {
             queue += QueuedAnalyticsEvent(
                 id = nextId++,
+                eventUuid = eventUuid,
                 eventName = eventName,
                 distinctId = distinctId,
                 propertiesJson = propertiesJson,
@@ -85,10 +89,12 @@ class AnalyticsManagerTest {
     private class FakeTransport(var shouldSucceed: Boolean = true) : AnalyticsTransport {
         val sentBatches = mutableListOf<List<QueuedAnalyticsEvent>>()
         var throwError: Boolean = false
+        var beforeReply: suspend () -> Unit = {}
 
         override suspend fun sendBatch(events: List<QueuedAnalyticsEvent>): Boolean {
             if (throwError) error("network failure")
             sentBatches += events
+            beforeReply()
             return shouldSucceed
         }
     }
@@ -173,7 +179,8 @@ class AnalyticsManagerTest {
 
         manager.track(AnalyticsEvent.KifuImportStarted(KifOrigin.CLIPBOARD))
         advanceUntilIdle()
-        assertEquals("uuid-1", storage.getDistinctId())
+        val firstId = storage.getDistinctId()
+        assertTrue(firstId != null)
         assertEquals(1, storage.queue.size)
 
         manager.setEnabled(false)
@@ -191,8 +198,8 @@ class AnalyticsManagerTest {
         manager.track(AnalyticsEvent.ActionPerformed(action = "open_add_kifu", screenName = "home"))
         advanceUntilIdle()
 
-        assertEquals("uuid-2", storage.getDistinctId())
-        assertNotEquals("uuid-1", storage.getDistinctId())
+        assertTrue(storage.getDistinctId() != null)
+        assertNotEquals(firstId, storage.getDistinctId())
         assertEquals("ui_action", transport.sentBatches.last().single().eventName)
     }
 
@@ -217,10 +224,91 @@ class AnalyticsManagerTest {
         assertEquals(1, storage.queue.size)
     }
 
+    private fun TestScope.manager(
+        storage: AnalyticsStorage,
+        transport: AnalyticsTransport,
+        batchSize: Int = AnalyticsManager.DEFAULT_BATCH_SIZE,
+        timestampProvider: () -> String = { "2026-12-26T00:00:00Z" },
+    ) = AnalyticsManager(
+        storage = storage,
+        transport = transport,
+        scope = this,
+        isConsentGranted = { true },
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+        batchSize = batchSize,
+        timestampProvider = timestampProvider,
+    )
+
     @Test
-    fun generatesValidIsoUtcTimestamp() {
-        assertEquals("1970-01-01T00:00:00Z", currentIsoUtcTimestamp(0L))
-        assertEquals("2026-12-26T01:09:44Z", currentIsoUtcTimestamp(1798247384L))
+    fun disablingDuringSendTakesEffectImmediatelyAndStopsRemainingBatches() = runTest {
+        val storage = InMemoryAnalyticsStorage()
+        repeat(4) { storage.enqueue("uuid-$it", "event-$it", "id", "{}", "2026-12-26T00:00:00Z", 500) }
+        val reply = CompletableDeferred<Unit>()
+        val transport = FakeTransport().apply { beforeReply = { reply.await() } }
+        val manager = manager(storage, transport, batchSize = 2)
+
+        manager.flush()
+        advanceUntilIdle()
+        assertEquals(1, transport.sentBatches.size)
+
+        assertFalse(manager.updateEnabled(false))
+        assertTrue(storage.queue.isEmpty())
+        assertNull(storage.getDistinctId())
+
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, transport.sentBatches.size)
+    }
+
+    @Test
+    fun eventsDuringSendArePersistedWithOccurrenceTimeAndSentAfterwards() = runTest {
+        val storage = InMemoryAnalyticsStorage()
+        val reply = CompletableDeferred<Unit>()
+        val transport = FakeTransport().apply { beforeReply = { reply.await() } }
+        var now = "t1"
+        val manager = manager(storage, transport, timestampProvider = { now })
+
+        manager.track(AnalyticsEvent.AppOpened)
+        advanceUntilIdle()
+        now = "t2"
+        manager.track(AnalyticsEvent.ScreenViewed("home"))
+        now = "t3"
+        advanceUntilIdle()
+        assertEquals(listOf("t1", "t2"), storage.queue.map { it.timestampIso })
+
+        reply.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(storage.queue.isEmpty())
+        assertEquals(listOf("app_opened", "\$screen"), transport.sentBatches.flatten().map { it.eventName })
+    }
+
+    @Test
+    fun retriesKeepTheSameEventUuid() = runTest {
+        val storage = InMemoryAnalyticsStorage()
+        val transport = FakeTransport(shouldSucceed = false)
+        val manager = manager(storage, transport)
+
+        manager.track(AnalyticsEvent.AppOpened)
+        advanceUntilIdle()
+        transport.shouldSucceed = true
+        manager.flush()
+        advanceUntilIdle()
+
+        assertEquals(2, transport.sentBatches.size)
+        assertEquals(1, transport.sentBatches.flatten().map { it.eventUuid }.distinct().size)
+    }
+
+    @Test
+    fun newConsentEnablesUndecidedStateButKeepsUserChoice() = runTest {
+        val storage = InMemoryAnalyticsStorage().apply { disableAndClear(AnalyticsChoiceSource.NEW_CONSENT) }
+        val manager = manager(storage, FakeTransport())
+
+        assertTrue(manager.enableForNewConsent())
+        assertEquals(AnalyticsChoiceSource.NEW_CONSENT, storage.getChoiceSource())
+
+        manager.updateEnabled(false)
+        assertFalse(manager.enableForNewConsent())
+        assertEquals(AnalyticsChoiceSource.USER_OFF, storage.getChoiceSource())
     }
 
     @Test

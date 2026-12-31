@@ -59,6 +59,8 @@ class PostHogAnalyticsTransport(
                         }.getOrElse { emptyMap() }
                         add(
                             buildJsonObject {
+                                // 応答を失って再送しても、受信側が同じIDの重複を除ける。
+                                put("uuid", event.eventUuid)
                                 put("event", event.eventName)
                                 put("distinct_id", event.distinctId)
                                 put("timestamp", event.timestampIso)

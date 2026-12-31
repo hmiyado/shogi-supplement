@@ -1,6 +1,5 @@
 package dev.miyado.shogisupplement.analytics
 
-import dev.miyado.shogisupplement.util.currentEpochSeconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +11,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.random.Random
+import kotlin.time.Clock
 
 /**
  * 同意状態・オプトアウト・オフライン再送を一元管理する [AnalyticsTracker] 実装。
@@ -26,30 +26,30 @@ class AnalyticsManager(
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
     private val maxQueueSize: Int = AnalyticsStorage.DEFAULT_MAX_QUEUE_SIZE,
     private val uuidGenerator: () -> String = ::generateRandomUuidV4,
-    private val timestampProvider: () -> String = ::currentIsoUtcTimestamp,
+    private val timestampProvider: () -> String = { Clock.System.now().toString() },
 ) : AnalyticsTracker {
 
-    private val operationMutex = Mutex()
+    // Why not 1つのロック: 通信の間も保持すると、オフの操作が送信の完了まで反映されない。
+    private val storageMutex = Mutex()
+    private val sendMutex = Mutex()
     private val json = Json
 
     override fun track(event: AnalyticsEvent) {
+        val occurredAt = timestampProvider()
         scope.launch {
             runSafe {
-                operationMutex.withLock {
-                    withContext(ioDispatcher) {
-                        if (!storage.isEnabled() || !isConsentGranted()) return@withContext
-                        val distinctId = storage.getOrCreateDistinctId(uuidGenerator)
-                        val propsJson = json.encodeToString(event.properties())
-                        storage.enqueue(
-                            eventName = event.eventName,
-                            distinctId = distinctId,
-                            propertiesJson = propsJson,
-                            timestampIso = timestampProvider(),
-                            maxQueueSize = maxQueueSize,
-                        )
-                    }
-                    flushLocked()
+                withStorage {
+                    if (!canSend()) return@withStorage
+                    storage.enqueue(
+                        eventUuid = uuidGenerator(),
+                        eventName = event.eventName,
+                        distinctId = storage.getOrCreateDistinctId(uuidGenerator),
+                        propertiesJson = json.encodeToString(event.properties()),
+                        timestampIso = occurredAt,
+                        maxQueueSize = maxQueueSize,
+                    )
                 }
+                sendPending()
             }
         }
     }
@@ -60,47 +60,32 @@ class AnalyticsManager(
         }
     }
 
-    /** 有効/無効を直列化して永続化し、確定後の状態を返す。 */
-    suspend fun updateEnabled(
-        enabled: Boolean,
-        source: AnalyticsChoiceSource = if (enabled) AnalyticsChoiceSource.USER_ON else AnalyticsChoiceSource.USER_OFF,
-    ): Boolean = operationMutex.withLock {
-        withContext(ioDispatcher) {
-            if (enabled) {
-                storage.setEnabled(true, source)
-            } else {
-                // オフにした時点で保持していたランダムIDと未送信キューも単一トランザクションで破棄する。
-                storage.disableAndClear(source)
-            }
-            storage.isEnabled()
-        }
-    }
+    /** 有効/無効を永続化し、確定後の状態を返す。送信中の通信の完了は待たない。 */
+    suspend fun updateEnabled(enabled: Boolean): Boolean = withStorage { storage.applyUserChoice(enabled) }
+
+    /** 規約への同意を反映し、確定後の状態を返す。 */
+    suspend fun enableForNewConsent(): Boolean = withStorage { storage.applyNewConsent() }
 
     override fun flush() {
         scope.launch {
-            runSafe {
-                operationMutex.withLock {
-                    flushLocked()
-                }
-            }
+            runSafe { sendPending() }
         }
     }
 
-    private suspend fun flushLocked() {
+    private suspend fun sendPending(): Unit = sendMutex.withLock {
         while (true) {
-            val batch = withContext(ioDispatcher) {
-                if (!storage.isEnabled() || !isConsentGranted()) return@withContext emptyList()
-                storage.peekBatch(batchSize)
-            }
+            val batch = withStorage { if (canSend()) storage.peekBatch(batchSize) else emptyList() }
             if (batch.isEmpty()) return
-            val sent = transport.sendBatch(batch)
-            if (!sent) return
-            withContext(ioDispatcher) {
-                storage.deleteByIds(batch.map { it.id })
-            }
+            if (!transport.sendBatch(batch)) return
+            withStorage { storage.deleteByIds(batch.map { it.id }) }
             if (batch.size < batchSize) return
         }
     }
+
+    private fun canSend(): Boolean = storage.isEnabled() && isConsentGranted()
+
+    private suspend fun <T> withStorage(block: () -> T): T =
+        storageMutex.withLock { withContext(ioDispatcher) { block() } }
 
     private suspend inline fun runSafe(block: () -> Unit) {
         try {
@@ -130,44 +115,4 @@ internal fun generateRandomUuidV4(random: Random = Random.Default): String {
         sb.append(hex[v and 0x0F])
     }
     return sb.toString()
-}
-
-internal fun currentIsoUtcTimestamp(epochSeconds: Long = currentEpochSeconds()): String {
-    val days = floorDiv(epochSeconds, 86_400L)
-    val secOfDay = (epochSeconds - days * 86_400L).toInt()
-    val hour = secOfDay / 3600
-    val minute = (secOfDay % 3600) / 60
-    val second = secOfDay % 60
-    val (year, month, day) = civilFromDays(days)
-    return "${pad4(year)}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:${pad2(second)}Z"
-}
-
-private fun floorDiv(a: Long, b: Long): Long {
-    var q = a / b
-    if ((a xor b) < 0 && q * b != a) q--
-    return q
-}
-
-// Howard Hinnant のアルゴリズムで 1970-01-01 起算の日数から UTC 年月日を算出する。
-private fun civilFromDays(z: Long): Triple<Int, Int, Int> {
-    val zz = z + 719_468L
-    val era = (if (zz >= 0) zz else zz - 146_096L) / 146_097L
-    val doe = (zz - era * 146_097L).toInt()
-    val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365
-    val y = yoe + era * 400L
-    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-    val mp = (5 * doy + 2) / 153
-    val d = doy - (153 * mp + 2) / 5 + 1
-    val m = mp + (if (mp < 10) 3 else -9)
-    val year = (y + if (m <= 2) 1 else 0).toInt()
-    return Triple(year, m, d)
-}
-
-private fun pad2(v: Int): String = if (v < 10) "0$v" else "$v"
-
-private fun pad4(v: Int): String = when {
-    v < 10 -> "000$v"
-    v < 100 -> "00$v"
-    v < 1000 -> "0$v"
-    else -> "$v"
 }

@@ -12,12 +12,13 @@ import dev.miyado.shogisupplement.navigation.NavigationMachine
 import dev.miyado.shogisupplement.navigation.NavigationCompletionGuard
 import dev.miyado.shogisupplement.db.GameAnalysisStatus
 
-import dev.miyado.shogisupplement.analytics.AnalyticsChoiceSource
 import dev.miyado.shogisupplement.analytics.AnalyticsEvent
 import dev.miyado.shogisupplement.analytics.AnalyticsManager
 import dev.miyado.shogisupplement.analytics.AnalyticsStorage
 import dev.miyado.shogisupplement.analytics.AnalyticsTracker
 import dev.miyado.shogisupplement.analytics.NoopAnalyticsTracker
+import dev.miyado.shogisupplement.analytics.applyNewConsent
+import dev.miyado.shogisupplement.analytics.applyUserChoice
 import dev.miyado.shogisupplement.auth.AuthRepository
 import dev.miyado.shogisupplement.board.PieceType
 import dev.miyado.shogisupplement.board.ShogiSquare
@@ -57,6 +58,7 @@ import dev.miyado.shogisupplement.engine.shouldResumeAnalysisAfterForeground
 import dev.miyado.shogisupplement.kifu.KifParser
 import dev.miyado.shogisupplement.db.saveRatingSettingsBundle
 import dev.miyado.shogisupplement.kifu.GameImportFlow
+import dev.miyado.shogisupplement.kifu.KifOrigin
 import dev.miyado.shogisupplement.kifu.KifImportController
 import dev.miyado.shogisupplement.kifu.KifImportRequest
 import dev.miyado.shogisupplement.kifu.GameImporter
@@ -393,49 +395,50 @@ class IosMainController(
     /** 盤と駒の表示スタイル（'normal'/'simple'）。 */
     val boardStyle: StateFlow<String> = appSettings.boardStyle
 
-    private val _analyticsEnabled = MutableStateFlow(analyticsStorage?.isEnabled() ?: false)
+    private val _analyticsEnabled = MutableStateFlow(
+        runCatching { analyticsStorage?.isEnabled() }.getOrNull() ?: false,
+    )
     val analyticsEnabled: StateFlow<Boolean> = _analyticsEnabled.asStateFlow()
 
     fun saveAnalyticsEnabled(enabled: Boolean) {
         scope.launch {
-            try {
-                val source = if (enabled) AnalyticsChoiceSource.USER_ON else AnalyticsChoiceSource.USER_OFF
-                val persisted = persistAnalyticsEnabled(enabled, source)
-                _analyticsEnabled.value = persisted
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (e: Exception) {
-                onDiagnostic(sanitizeRecoveryDiagnostic("analytics.settings.save", e))
-            }
-        }
-    }
-
-    /** 新規規約同意の直後に送信を有効化し、確定後に同意イベントを記録する。 */
-    fun enableAnalyticsForNewConsent(withAccount: Boolean) {
-        scope.launch {
-            try {
-                val persisted = persistAnalyticsEnabled(true, AnalyticsChoiceSource.NEW_CONSENT)
-                _analyticsEnabled.value = persisted
-                if (persisted) {
-                    analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
+            guardAnalytics("analytics.settings.save") {
+                _analyticsEnabled.value = when (val tracker = analyticsTracker) {
+                    is AnalyticsManager -> tracker.updateEnabled(enabled)
+                    else -> withContext(defaultIoDispatcher) { analyticsStorage?.applyUserChoice(enabled) } ?: false
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (e: Exception) {
-                onDiagnostic(sanitizeRecoveryDiagnostic("analytics.consent.enable", e))
             }
         }
     }
 
-    private suspend fun persistAnalyticsEnabled(
-        enabled: Boolean,
-        source: AnalyticsChoiceSource,
-    ): Boolean = when (val tracker = analyticsTracker) {
-        is AnalyticsManager -> tracker.updateEnabled(enabled, source)
-        else -> withContext(defaultIoDispatcher) {
-            val storage = analyticsStorage ?: return@withContext enabled
-            if (enabled) storage.setEnabled(true, source) else storage.disableAndClear(source)
-            storage.isEnabled()
+    suspend fun enableAnalyticsForNewConsent(withAccount: Boolean) {
+        guardAnalytics("analytics.consent.enable") {
+            val enabled = when (val tracker = analyticsTracker) {
+                is AnalyticsManager -> tracker.enableForNewConsent()
+                else -> withContext(defaultIoDispatcher) { analyticsStorage?.applyNewConsent() } ?: false
+            }
+            _analyticsEnabled.value = enabled
+            if (enabled) analyticsTracker.track(AnalyticsEvent.TermsAccepted(withAccount = withAccount))
+        }
+    }
+
+    private suspend fun trackKifuSaved(origin: KifOrigin) {
+        guardAnalytics("analytics.kifu.saved") {
+            val isFirstKifu = withContext(defaultIoDispatcher) {
+                analyticsStorage?.markFirstKifuSavedIfUnrecorded() ?: false
+            }
+            analyticsTracker.track(AnalyticsEvent.KifuSaved(origin = origin, isFirstKifu = isFirstKifu))
+        }
+    }
+
+    /** 計測の失敗を診断へ送り、アプリ本体の処理は続ける。 */
+    private suspend fun guardAnalytics(operation: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            onDiagnostic(sanitizeRecoveryDiagnostic(operation, e))
         }
     }
 
@@ -703,18 +706,11 @@ class IosMainController(
         )
         when (next) {
             is GameImportFlow.Next.Analyze -> {
-                val isFirstKifu = withContext(defaultIoDispatcher) {
-                    analyticsStorage?.markFirstKifuSavedIfUnrecorded() ?: false
-                }
-                analyticsTracker.track(
-                    AnalyticsEvent.KifuSaved(
-                        origin = request.origin,
-                        isFirstKifu = isFirstKifu,
-                    ),
-                )
+                trackKifuSaved(request.origin)
                 analyzeStoredGame(next.game)
             }
             is GameImportFlow.Next.OpenReport -> {
+                if (next.newlySaved) trackKifuSaved(request.origin)
                 _importState.value = ImportState.Idle
                 reloadHome()
                 _completedAnalysis.value = CompletedAnalysis(next.gameId, completionGuard.snapshot(), justCompleted = false)

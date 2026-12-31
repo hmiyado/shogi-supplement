@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS analytics_state (
 
 CREATE TABLE IF NOT EXISTS analytics_event_queue (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    event_uuid TEXT NOT NULL,
     event_name TEXT NOT NULL,
     distinct_id TEXT NOT NULL,
     properties_json TEXT NOT NULL,
@@ -33,11 +34,11 @@ updateFirstKifuRecorded:
 UPDATE analytics_state SET first_kifu_recorded = 1 WHERE id = 1;
 
 enqueueAnalyticsEvent:
-INSERT INTO analytics_event_queue(event_name, distinct_id, properties_json, timestamp_iso)
-VALUES (?, ?, ?, ?);
+INSERT INTO analytics_event_queue(event_uuid, event_name, distinct_id, properties_json, timestamp_iso)
+VALUES (?, ?, ?, ?, ?);
 
 peekAnalyticsEvents:
-SELECT id, event_name, distinct_id, properties_json, timestamp_iso
+SELECT id, event_uuid, event_name, distinct_id, properties_json, timestamp_iso
 FROM analytics_event_queue
 ORDER BY id ASC
 LIMIT ?;

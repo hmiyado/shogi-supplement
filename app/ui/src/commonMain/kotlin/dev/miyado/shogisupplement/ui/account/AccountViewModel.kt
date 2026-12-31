@@ -1,5 +1,6 @@
 package dev.miyado.shogisupplement.ui.account
 
+import dev.miyado.shogisupplement.util.currentEpochSeconds
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -98,6 +99,10 @@ class AccountViewModel(
                 onSuccess = {
                     // この画面から作った場合も、オンボーディングで作った場合と同じ状態にする。
                     withContext(ioDispatcher) {
+                        // アカウントなしで始めた端末は同意日時を持たない。辞退の記録だけを消すと、同意済みなのに未同意へ戻る。
+                        if (settingsRepository.isAccountDeclined() && settingsRepository.getConsentAcceptedAt() == null) {
+                            settingsRepository.saveConsentAcceptedAt(currentEpochSeconds())
+                        }
                         settingsRepository.saveAccountDeclined(false)
                         settingsRepository.saveAutoUpload(true)
                     }

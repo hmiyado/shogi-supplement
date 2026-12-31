@@ -12,7 +12,7 @@ class GameImportFlow(private val gameRepository: GameRepository) {
         data class Analyze(val game: GameRecord) : Next
 
         /** 解析済み、または保存直後の棋譜を読み出せなかった場合。 */
-        data class OpenReport(val gameId: Long) : Next
+        data class OpenReport(val gameId: Long, val newlySaved: Boolean = false) : Next
 
         data class Failed(val message: String) : Next
     }
@@ -43,7 +43,7 @@ class GameImportFlow(private val gameRepository: GameRepository) {
         is GameImporter.Outcome.Failed -> Next.Failed(outcome.message)
         is GameImporter.Outcome.Imported -> {
             val game = if (outcome.alreadyExisted) null else gameRepository.getGameById(outcome.gameId)
-            if (game != null) Next.Analyze(game) else Next.OpenReport(outcome.gameId)
+            if (game != null) Next.Analyze(game) else Next.OpenReport(outcome.gameId, newlySaved = !outcome.alreadyExisted)
         }
     }
 }

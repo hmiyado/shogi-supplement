@@ -4,7 +4,6 @@ import dev.miyado.shogisupplement.analytics.AnalyticsChoiceSource
 import dev.miyado.shogisupplement.analytics.AnalyticsStorage
 import dev.miyado.shogisupplement.analytics.QueuedAnalyticsEvent
 
-/** [AnalyticsStorage] の SQLDelight 永続化実装。 */
 class SqlDelightAnalyticsStorage(
     private val database: ShogiSupplementDatabase,
 ) : AnalyticsStorage {
@@ -72,6 +71,7 @@ class SqlDelightAnalyticsStorage(
         }
 
     override fun enqueue(
+        eventUuid: String,
         eventName: String,
         distinctId: String,
         propertiesJson: String,
@@ -80,6 +80,7 @@ class SqlDelightAnalyticsStorage(
     ) {
         database.transaction {
             queries.enqueueAnalyticsEvent(
+                event_uuid = eventUuid,
                 event_name = eventName,
                 distinct_id = distinctId,
                 properties_json = propertiesJson,
@@ -96,6 +97,7 @@ class SqlDelightAnalyticsStorage(
         return queries.peekAnalyticsEvents(limit.toLong()).executeAsList().map { row ->
             QueuedAnalyticsEvent(
                 id = row.id,
+                eventUuid = row.event_uuid,
                 eventName = row.event_name,
                 distinctId = row.distinct_id,
                 propertiesJson = row.properties_json,

@@ -299,10 +299,8 @@ fun MainViewController(windowControlsMeter: WindowControlsMeter): UIViewControll
                             if (showConsent && services != null) {
                                 IosConsentScreenHost(
                                     services = services,
-                                    onAccepted = { withAccount ->
-                                        showConsent = false
-                                        controller.enableAnalyticsForNewConsent(withAccount = withAccount)
-                                    },
+                                    onConsentSaved = controller::enableAnalyticsForNewConsent,
+                                    onAccepted = { showConsent = false },
                                 )
                             } else {
                                 DemoApp(
@@ -326,7 +324,8 @@ fun MainViewController(windowControlsMeter: WindowControlsMeter): UIViewControll
 @Composable
 private fun IosConsentScreenHost(
     services: SupabaseServices,
-    onAccepted: (withAccount: Boolean) -> Unit,
+    onConsentSaved: suspend (withAccount: Boolean) -> Unit,
+    onAccepted: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var isSubmitting by remember { mutableStateOf(false) }
@@ -335,16 +334,16 @@ private fun IosConsentScreenHost(
         isSubmitting = isSubmitting,
         onAccept = { withAccount ->
             if (!isSubmitting) {
-                if (!withAccount) {
-                    services.consentOrchestrator.declineAccount()
-                    onAccepted(false)
-                    return@ConsentScreen
-                }
                 isSubmitting = true
                 scope.launch {
-                    services.consentOrchestrator.acceptConsent()
+                    if (withAccount) {
+                        services.consentOrchestrator.acceptConsent(onConsentSaved = { onConsentSaved(true) })
+                    } else {
+                        services.consentOrchestrator.declineAccount()
+                        onConsentSaved(false)
+                    }
                     isSubmitting = false
-                    onAccepted(true)
+                    onAccepted()
                 }
             }
         },

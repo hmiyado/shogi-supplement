@@ -22,9 +22,11 @@ class ConsentOrchestrator(
         settingsRepository.saveAutoUpload(false)
     }
 
-    suspend fun acceptConsent() {
+    /** @param onConsentSaved 同意の保存後、通信の前に呼ばれる。通信中に終了しても、同意に伴う処理を落とさない。 */
+    suspend fun acceptConsent(onConsentSaved: suspend () -> Unit = {}) {
         settingsRepository.saveAccountDeclined(false)
         settingsRepository.saveConsentAcceptedAt(currentEpochSeconds())
+        onConsentSaved()
 
         if (authRepository.currentUser.value == null) {
             authRepository.signInAnonymously()

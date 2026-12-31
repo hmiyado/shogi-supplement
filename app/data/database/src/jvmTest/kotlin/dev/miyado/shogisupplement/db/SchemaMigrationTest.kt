@@ -421,7 +421,7 @@ class SchemaMigrationTest {
         assertNull(analytics.getDistinctId())
         assertEquals(emptyList(), analytics.peekBatch(10))
         analytics.setEnabled(true)
-        analytics.enqueue("app_opened", analytics.getOrCreateDistinctId { "id" }, "{}", "2026-01-01T00:00:00Z")
+        analytics.enqueue("uuid-app_opened", "app_opened", analytics.getOrCreateDistinctId { "id" }, "{}", "2026-01-01T00:00:00Z")
         assertEquals(1, analytics.peekBatch(10).size)
         return database
     }

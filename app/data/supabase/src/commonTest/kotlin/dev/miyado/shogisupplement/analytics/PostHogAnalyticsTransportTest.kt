@@ -49,6 +49,7 @@ class PostHogAnalyticsTransportTest {
                 listOf(
                     QueuedAnalyticsEvent(
                         id = 1L,
+                        eventUuid = "event-uuid",
                         eventName = "\$screen",
                         distinctId = "random-id-1",
                         propertiesJson = """{"${'$'}screen_name":"home"}""",
@@ -62,6 +63,7 @@ class PostHogAnalyticsTransportTest {
             val root = Json.parseToJsonElement(requireNotNull(capturedBody)).jsonObject
             assertEquals("phc_test_key", root["api_key"]?.jsonPrimitive?.content)
             val event = root["batch"]!!.jsonArray.single().jsonObject
+            assertEquals("event-uuid", event["uuid"]?.jsonPrimitive?.content)
             assertEquals("\$screen", event["event"]?.jsonPrimitive?.content)
             assertEquals("random-id-1", event["distinct_id"]?.jsonPrimitive?.content)
             val props = event["properties"]!!.jsonObject
@@ -94,6 +96,7 @@ class PostHogAnalyticsTransportTest {
                 listOf(
                     QueuedAnalyticsEvent(
                         id = 1L,
+                        eventUuid = "event-uuid",
                         eventName = "app_opened",
                         distinctId = "random-id-1",
                         propertiesJson = "{}",

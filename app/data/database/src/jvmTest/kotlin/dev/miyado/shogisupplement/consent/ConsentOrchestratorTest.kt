@@ -97,6 +97,22 @@ class ConsentOrchestratorTest {
     }
 
     @Test
+    fun `同意に伴う処理は同意の保存後かつサインインの前に行われる`() = runBlocking {
+        val settings = newSettingsRepository()
+        val auth = FakeAuthRepository()
+        val orchestrator = ConsentOrchestrator(settings, auth, FakeTransferSecretRegistrar())
+        var calls = 0
+
+        orchestrator.acceptConsent(onConsentSaved = {
+            calls++
+            assertNotNull(settings.getConsentAcceptedAt())
+            assertEquals(0, auth.signInAnonymouslyCalls)
+        })
+
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun `既にログイン済みなら匿名サインインを呼び直さない`() = runBlocking {
         val settings = newSettingsRepository()
         val auth = FakeAuthRepository()
