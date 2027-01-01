@@ -87,7 +87,7 @@ cd app && ./gradlew :androidApp:recordRoborazziDebug --tests "*StoreImageTest*" 
 - 書き出し先は `app/iosApp/fastlane/screenshots/ja/`。6.9インチ枠（1290x2796）と
   6.5インチ枠（1284x2778・ファイル名末尾 `_6.5`）を各6枚、同じ見出し・画面から生成する。
   Duo内外各6枚は `app/iosApp/fastlane/duo_screenshots/ja/` へ生成する。
-  iPad 13インチ枠（2752x2064・横向き）の6枚は `app/iosApp/fastlane/ipad_screenshots/ja/` へ生成する。
+  iPad 13インチ枠（2064x2752・縦向き）の6枚は `app/iosApp/fastlane/ipad_screenshots/ja/` へ生成する。
   fastlane 2.241.2以降で提出用に通常12枚・Duo10枚・iPad6枚を`app/iosApp/build/store_screenshots/ja/`へまとめる。
   Duoは内外で同一区分のため、ホーム・形勢グラフ・悪手一覧・出題・結果を各5枚に絞る。
   `submit` が再生成と準備処理を実行し、`deliver` はこの提出用フォルダを使う。

@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -370,6 +372,7 @@ private enum class FramedDisplay(
     val captionLineHeight: TextUnit,
     val deviceTop: Dp,
     val singleLineCaption: Boolean,
+    val centerCaption: Boolean = false,
 ) {
     DUO_OUTER(
         "duo_screenshots", "duo_outer", 652, 949, 1398, 2034,
@@ -380,8 +383,8 @@ private enum class FramedDisplay(
         950.dp, 950.dp * (2007f / 2853f), 12.dp, 42.sp, 54.sp, 76.dp, singleLineCaption = true,
     ),
     IPAD(
-        "ipad_screenshots", "ipad", 1320, 990, 2752, 2064,
-        1210.dp, 834.dp, 28.dp, 54.sp, 70.sp, 120.dp, singleLineCaption = true,
+        "ipad_screenshots", "ipad", 918, 1224, 2064, 2752,
+        834.dp, 1194.dp, 0.dp, 58.sp, 80.sp, 212.dp, singleLineCaption = false, centerCaption = true,
     ),
 }
 
@@ -395,7 +398,11 @@ private fun FramedStoreCard(caption: String, display: FramedDisplay, screen: @Co
     ) {
         Text(
             text = if (display.singleLineCaption) caption.replace("\n", "") else caption,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = display.captionTop),
+            modifier = if (display.centerCaption) {
+                Modifier.align(Alignment.TopCenter).height(display.deviceTop).wrapContentHeight()
+            } else {
+                Modifier.align(Alignment.TopCenter).padding(top = display.captionTop)
+            },
             style = TextStyle(
                 fontFamily = ShipporiMinchoFamily,
                 fontWeight = FontWeight.Bold,
